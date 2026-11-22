@@ -27,6 +27,8 @@
    not bought are changed. Items typed by hand stay as they are. Ticking an item as bought takes it off the list (with
    Undo) and remembers the purchase (ShoppingHistory): "Buy again" under the add box offers the things bought again and
    again (what is due first), one tap each, with a few staples while the history is short. Typing filters them.
+   "Buy later" in an item's sheet puts it aside for another trip: it waits under "Later" at the end, is not counted or
+   shared, and goes back to the list with one tap (it stays in the database list, so the plan keeps its amount up to date).
    While syncing with a friend the list is shared (it lives with the friend who asked), its amounts count both
    people's servings, and it updates live when either of you changes it. *@
 <div class="mk-page mk-shopping" dir="@Loc.Direction">
@@ -44,7 +46,7 @@
                     </span>
                 }
             </div>
-            <button class="mk-icon-btn" aria-label="@Loc["nut_share_list"]" disabled="@(isLoading || !AllItems.Any(x => !x.Item.IsBought))" @onclick="ShareListAsync">
+            <button class="mk-icon-btn" aria-label="@Loc["nut_share_list"]" disabled="@(isLoading || !AllItems.Any(x => !x.Item.IsBought && !x.Item.Later))" @onclick="ShareListAsync">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
             </button>
         </div>
@@ -63,7 +65,9 @@
     }
     else
     {
-        var all = AllItems;
+        var everything = AllItems;
+        var later = Ordered(everything.Where(x => x.Item.Later && !x.Item.IsBought)).ToList();
+        var all = everything.Where(x => !x.Item.Later || x.Item.IsBought).ToList();
         var left = all.Count(x => !x.Item.IsBought);
         <main class="mk-stack">
             <section class="mk-planned" aria-labelledby="planned-h">
@@ -113,7 +117,7 @@
                     <input placeholder="@Loc["shopping_add_item"]" aria-label="@Loc["shopping_add_item"]" @bind="newItemName" @bind:event="oninput" enterkeyhint="done" autocomplete="off" />
                     <button type="submit" class="mk-quickadd-add" disabled="@(string.IsNullOrWhiteSpace(newItemName) || isBusy)">@Loc["add"]</button>
                 </form>
-                @{ var suggestions = Suggestions(all); }
+                @{ var suggestions = Suggestions(everything); }
                 @if (suggestions.Count > 0 || editingSuggestions)
                 {
                     <div class="mk-buy-again" role="group" aria-labelledby="buy-again-h">
@@ -156,7 +160,7 @@
                     </div>
                 }
 
-                @if (all.Count == 0)
+                @if (all.Count == 0 && later.Count == 0)
                 {
                     <p class="mk-subtitle mk-shop-empty">@Loc["nut_shop_empty"]</p>
                 }
@@ -193,12 +197,49 @@
 
                 @if (all.Count > 0) { <p class="mk-shop-hint">@Loc["nut_swipe_hint"]</p> }
 
+                @if (later.Count > 0)
+                {
+                    @* Put aside for another trip: not counted, not shared, one tap back to the list. *@
+                    <div class="mk-later">
+                        <div class="mk-later-head">
+                            <button type="button" class="mk-later-toggle" aria-expanded="@(showLater ? "true" : "false")" aria-controls="mk-later-list" @onclick="() => showLater = !showLater">
+                                <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="@(showLater ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6")"/></svg>
+                                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+                                <span>@Loc.T("nut_later_count", Loc.Num(later.Count))</span>
+                            </button>
+                            @if (showLater && later.Count > 1)
+                            {
+                                <button type="button" class="mk-link-btn" disabled="@isBusy" @onclick="() => BackToListAsync(later)">@Loc["nut_later_all_back"]</button>
+                            }
+                        </div>
+                        @if (showLater)
+                        {
+                            <div id="mk-later-list">
+                                @foreach (var (shop, item) in later)
+                                {
+                                    var (sh, it) = (shop, item);
+                                    <div class="mk-shop-item is-later">
+                                        <button class="mk-shop-item-name" aria-label="@Loc.T("nut_slot_entry", Loc["nut_edit_item"], it.Name)" @onclick="() => OpenEdit(sh, it)">
+                                            <span>@it.Name</span>
+                                            @if (shops.Count > 1) { <span class="mk-subtitle">@sh.Name</span> }
+                                        </button>
+                                        @if (QuantityText(it) is { Length: > 0 } qty) { <b class="mk-shop-amount">@qty</b> }
+                                        <button type="button" class="mk-later-back" disabled="@isBusy" aria-label="@Loc.T("nut_later_back_named", it.Name)" @onclick="() => BackToListAsync([(sh, it)])">
+                                            <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>@Loc["nut_later_back"]
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+
                 @if (Clearable.Count > 0)
                 {
                     <button class="mk-btn is-soft is-sm is-block mk-clear-bought" disabled="@isBusy" @onclick="ClearBoughtAsync">@Loc.T("nut_clear_bought", Loc.Num(Clearable.Count))</button>
                 }
 
-                @if (all.Count > 0)
+                @if (everything.Count > 0)
                 {
                     <button type="button" class="mk-link-btn is-danger-text mk-clear-list" @onclick="() => confirmClear = true">
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>@Loc["nut_clear_list"]
@@ -278,6 +319,20 @@
                 <p class="mk-subtitle">@Loc["nut_shop_auto_note"]</p>
             }
             <button class="mk-btn is-lg is-block" disabled="@string.IsNullOrWhiteSpace(editName)" @onclick="SaveEditAsync">@Loc["save"]</button>
+            @if (!editing.IsBought)
+            {
+                <button class="mk-btn is-soft is-block mk-buy-later" @onclick="ToggleLaterAsync">
+                    @if (editing.Later)
+                    {
+                        <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>@Loc["nut_later_back"]
+                    }
+                    else
+                    {
+                        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>@Loc["nut_buy_later"]
+                    }
+                </button>
+                @if (!editing.Later) { <p class="mk-subtitle mk-buy-later-note">@Loc["nut_buy_later_note"]</p> }
+            }
             @* Any item can go. One the plan added stays away until the plan needs more of it. *@
             <button class="mk-btn is-soft is-block is-danger-text" @onclick="DeleteEditingAsync">@Loc["delete"]</button>
         </div>
@@ -345,7 +400,7 @@
     // One change at a time. A live update that arrives meanwhile (often the echo of this very change) waits and
     // is applied once afterwards, so the list is never read half way through a change.
     private readonly SemaphoreSlim gate = new(1, 1);
-    private bool isBusy, refreshWaiting, editingSuggestions;
+    private bool isBusy, refreshWaiting, editingSuggestions, showLater;
     // What the household bought before (ShoppingHistory.Key → entry), for "Buy again".
     private Dictionary<string, ShoppingHistoryEntry> history = new();
     private readonly HashSet<string> askedLogos = new();
@@ -675,6 +730,29 @@
         });
     }
 
+    // From the item's sheet: aside for another trip, or back on the list. Putting aside offers Undo.
+    private async Task ToggleLaterAsync()
+    {
+        if (editing is not { } item || editingShop is not { } shop) return;
+        CloseEdit();
+        if (item.Later) { await BackToListAsync([(shop, item)]); return; }
+        item.Later = true;                                          // optimistic
+        if (!await ChangeAsync(() => ShoppingListService.SetLaterAsync(uid, [(shop.Id, item.Id)], true))) return;
+        Toasts.Hide();
+        Undo.Offer(Loc.T("nut_later_moved", item.Name), async () =>
+        {
+            if (!await ChangeAsync(() => ShoppingListService.SetLaterAsync(uid, [(shop.Id, item.Id)], false))) throw new InvalidOperationException();
+            await InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private async Task BackToListAsync(List<(ShoppingShop Shop, ShoppingItem Item)> items)
+    {
+        foreach (var (_, item) in items) item.Later = false;      // optimistic
+        if (await ChangeAsync(() => ShoppingListService.SetLaterAsync(uid, items.Select(x => (x.Shop.Id, x.Item.Id)), false)))
+            Toasts.Show(items.Count == 1 ? Loc.T("nut_later_back_done", items[0].Item.Name) : Loc.T("nut_later_all_back_done", Loc.Num(items.Count)));
+    }
+
     private async Task DeleteEditingAsync()
     {
         if (editing is not { } item || editingShop is not { } shop) return;
@@ -734,7 +812,7 @@
     // The open items as text, by store and in shop order, for WhatsApp and the like.
     private async Task ShareListAsync()
     {
-        var all = AllItems.Where(x => !x.Item.IsBought).ToList();
+        var all = AllItems.Where(x => !x.Item.IsBought && !x.Item.Later).ToList();
         var groups = shops.Count > 1
             ? OrderedShops.Select(sh => new ShareGroup(sh.Name, Ordered(all.Where(x => x.Shop.Id == sh.Id)).Select(x => new ShareLine(x.Item.Name, PlainQuantity(x.Item))).ToList()))
             : [new ShareGroup(null, Ordered(all).Select(x => new ShareLine(x.Item.Name, PlainQuantity(x.Item))).ToList())];

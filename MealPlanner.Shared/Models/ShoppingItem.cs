@@ -7,6 +7,8 @@ public class ShoppingItem
     public bool IsBought { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? BoughtAtUtc { get; set; }
+    /// <summary>Put aside for another trip: shown under "Later", not counted or shared, until moved back to the list.</summary>
+    public bool Later { get; set; }
 
     /// <summary>How many (or how much, together with <see cref="Unit"/>). Items from before quantities existed read as 1.</summary>
     public int Quantity { get; set; } = 1;

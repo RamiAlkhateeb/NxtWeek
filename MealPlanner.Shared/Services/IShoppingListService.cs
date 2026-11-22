@@ -21,6 +21,8 @@ public interface IShoppingListService
     Task<ShoppingItem> AddItemAsync(string uid, string shopId, string name, ShoppingItemOptions? options = null);
     Task UpdateItemAsync(string uid, string shopId, string itemId, string name, int quantity, string? unit);
     Task SetItemBoughtAsync(string uid, string shopId, string itemId, bool isBought);
+    /// <summary>Puts items aside for another trip ("Later") or back on the list, in one write.</summary>
+    Task SetLaterAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items, bool later);
     /// <summary>Updates the amount of an item the plan made, when the plan changed.</summary>
     Task UpdateAutoItemAsync(string uid, string shopId, string itemId, int quantity, int usedIn, string? sourceMeal);
     Task DeleteItemAsync(string uid, string shopId, string itemId);
