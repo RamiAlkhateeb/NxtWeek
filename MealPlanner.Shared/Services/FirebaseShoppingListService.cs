@@ -89,6 +89,12 @@ public sealed class FirebaseShoppingListService(FirebaseRest db, IShoppingListOw
         await db.PatchAsync(ShoppingPaths.Item(await owner.GetAsync(uid), shopId, itemId),
             new { isBought, boughtAtUtc = isBought ? DateTime.UtcNow : (DateTime?)null });
 
+    public async Task SetLaterAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items, bool later)
+    {
+        var update = items.ToDictionary(i => $"{ShoppingPaths.ItemInList(i.ShopId, i.ItemId)}/later", _ => (object?)(later ? true : null));
+        if (update.Count > 0) await db.PatchAsync(ShoppingPaths.List(await owner.GetAsync(uid)), update);
+    }
+
     public async Task UpdateAutoItemAsync(string uid, string shopId, string itemId, int quantity, int usedIn, string? sourceMeal) =>
         await db.PatchAsync(ShoppingPaths.Item(await owner.GetAsync(uid), shopId, itemId),
             new { quantity = Math.Max(1, quantity), usedIn, sourceMeal });

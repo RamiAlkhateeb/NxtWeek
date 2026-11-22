@@ -1334,3 +1334,18 @@ html, body { background: var(--nxt-page); }
 .mk-buy-chip.is-editing { padding: 0 9px 0 12px; }
 .mk-buy-chip.is-editing svg { color: var(--mk-accent); opacity: 1; }
 .mk-buy-chip:disabled { opacity: .6; cursor: default; }
+
+/* Shopping: "Later" — items put aside for another trip, collapsed at the end of the list */
+.mk-later { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--nxt-border); }
+.mk-later-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mk-later-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 2px; border: 0; background: none;
+  font: inherit; font-size: 14px; font-weight: 700; color: var(--mk-muted); cursor: pointer; }
+.mk-later-toggle svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.mk-shop-item.is-later { padding-inline-start: 8px; }
+.mk-shop-item.is-later .mk-shop-item-name > span:first-child, .mk-shop-item.is-later .mk-shop-amount { color: var(--mk-muted); }
+.mk-later-back { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 0; border-radius: 99px;
+  background: var(--nxt-inset); color: var(--nxt-text); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.mk-later-back svg, .mk-buy-later svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.mk-later-back:disabled { opacity: .6; }
+.mk-buy-later { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.mk-buy-later-note { margin: -4px 0 0; text-align: center; font-size: 12.5px; }

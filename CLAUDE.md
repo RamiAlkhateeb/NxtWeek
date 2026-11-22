@@ -146,7 +146,9 @@ that follows them. Ticking an item buys it: it leaves the list with Undo, a plan
 purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" under the add box is two scrolling
 rows of one-tap chips from that history (`ShoppingHistory.Suggest`, pure and tested: what is due by its usual interval first,
 then the most bought; never what is on the list or hidden; the `nut_staples` list fills a short history; typing filters
-them); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. With more than one store the list is grouped by store; moving an item
+them); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. "Buy later" in an item's sheet
+sets its `later` flag (`SetLaterAsync`): it waits in a collapsed "Later" section at the end of the list, not counted, shared or
+swiped, with "Move to list" per item and "Move all back"; it stays a list item, so the plan keeps its amount current. With more than one store the list is grouped by store; moving an item
 to a store remembers it for next time (`users/{owner}/shoppingRoutes/{StoreRoute.Key}`), and plan items without a
 remembered store go to the first store made (`ShoppingStores`, pure and tested). Moving an item and deleting a store
 (its items go to the default store) are single multi-path writes, so no reader ever sees an item in two stores. Items are
