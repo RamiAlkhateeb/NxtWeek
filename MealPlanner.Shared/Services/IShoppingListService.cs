@@ -29,12 +29,27 @@ public interface IShoppingListService
     /// needed) so the list does not add them back until the plan needs more (<see cref="ShoppingAggregator.Sync"/>).
     /// </summary>
     Task RemoveItemsAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items, IReadOnlyDictionary<string, int>? dismiss = null);
+    /// <summary>
+    /// Ticks items as bought: they leave the list, plan items are remembered like a removal (<paramref name="dismiss"/>),
+    /// and each purchase is added to the history behind "Buy again" (<paramref name="history"/>, by
+    /// <see cref="ShoppingHistory.Key"/>), all in one write.
+    /// </summary>
+    Task BuyItemsAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items, IReadOnlyDictionary<string, int> dismiss,
+        IReadOnlyDictionary<string, ShoppingHistoryEntry> history);
+    /// <summary>What the household bought before, by <see cref="ShoppingHistory.Key"/>.</summary>
+    Task<Dictionary<string, ShoppingHistoryEntry>> GetHistoryAsync(string uid);
+    /// <summary>Takes a thing out of the "Buy again" suggestions (it comes back when it is bought again).</summary>
+    Task HideSuggestionAsync(string uid, string historyKey, string name);
     /// <summary>Empties the whole list in one write (the stores stay), remembering the plan items as removed.</summary>
     Task ClearAsync(string uid, IReadOnlyDictionary<string, int> dismiss);
     /// <summary>Plan items the user removed, by <see cref="ShoppingAggregator.DismissKey"/>, with the amount needed then.</summary>
     Task<Dictionary<string, int>> GetDismissedAsync(string uid);
-    /// <summary>Puts removed items back where they were (Undo), forgetting their dismissals, in one write.</summary>
-    Task RestoreItemsAsync(string uid, IEnumerable<(string ShopId, ShoppingItem Item)> items, IEnumerable<string> undismiss);
+    /// <summary>
+    /// Puts removed or bought items back where they were (Undo), forgetting their dismissals and putting the history back
+    /// as it was (a null entry is deleted), in one write.
+    /// </summary>
+    Task RestoreItemsAsync(string uid, IEnumerable<(string ShopId, ShoppingItem Item)> items, IEnumerable<string> undismiss,
+        IReadOnlyDictionary<string, ShoppingHistoryEntry?>? history = null);
     /// <summary>Forgets removals that no longer apply.</summary>
     Task UndismissAsync(string uid, IEnumerable<string> keys);
 }

@@ -24,7 +24,9 @@
 @* Shopping by servings: the meals still to cook from today to Sunday (servings and meal prep change the plan
    itself), and one list grouped by aisle that follows them. The list is brought in line with the plan on
    every visit and after every change here (ShoppingAggregator.Sync): only items it made itself and that are
-   not bought are changed. Items typed by hand stay as they are. Bought items stay in their store, struck through, after the items still to buy.
+   not bought are changed. Items typed by hand stay as they are. Ticking an item as bought takes it off the list (with
+   Undo) and remembers the purchase (ShoppingHistory): "Buy again" under the add box offers the things bought again and
+   again (what is due first), one tap each, with a few staples while the history is short. Typing filters them.
    While syncing with a friend the list is shared (it lives with the friend who asked), its amounts count both
    people's servings, and it updates live when either of you changes it. *@
 <div class="mk-page mk-shopping" dir="@Loc.Direction">
@@ -111,6 +113,38 @@
                     <input placeholder="@Loc["shopping_add_item"]" aria-label="@Loc["shopping_add_item"]" @bind="newItemName" @bind:event="oninput" enterkeyhint="done" autocomplete="off" />
                     <button type="submit" class="mk-quickadd-add" disabled="@(string.IsNullOrWhiteSpace(newItemName) || isBusy)">@Loc["add"]</button>
                 </form>
+                @{ var suggestions = Suggestions(all); }
+                @if (suggestions.Count > 0 || editingSuggestions)
+                {
+                    <div class="mk-buy-again" role="group" aria-labelledby="buy-again-h">
+                        <div class="mk-buy-again-head">
+                            <span id="buy-again-h" class="mk-label">@Loc["nut_buy_again"]</span>
+                            @if (suggestions.Count > 0 || editingSuggestions)
+                            {
+                                <button type="button" class="mk-link-btn" aria-pressed="@(editingSuggestions ? "true" : "false")" @onclick="() => editingSuggestions = !editingSuggestions">@(editingSuggestions ? Loc["done_action"] : Loc["nut_edit"])</button>
+                            }
+                        </div>
+                        <div class="mk-buy-again-chips">
+                            @foreach (var s in suggestions)
+                            {
+                                var sug = s;
+                                @if (editingSuggestions)
+                                {
+                                    <button type="button" class="mk-chip mk-buy-chip is-editing" aria-label="@Loc.T("nut_buy_again_hide", sug.Name)" @onclick="() => HideSuggestionAsync(sug)">
+                                        @sug.Name<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="mk-chip mk-buy-chip @(sug.Due ? "is-due" : "")" disabled="@isBusy" aria-label="@Loc.T(sug.Due ? "nut_buy_again_add_due" : "nut_buy_again_add", sug.Name)" @onclick="() => AddSuggestionAsync(sug)">
+                                        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>@sug.Name
+                                    </button>
+                                }
+                            }
+                            @if (editingSuggestions && suggestions.Count == 0) { <span class="mk-subtitle">@Loc["nut_buy_again_none"]</span> }
+                        </div>
+                    </div>
+                }
                 @if (shops.Count > 1)
                 {
                     <div class="mk-store-chips" role="group" aria-label="@Loc["shopping_which_store"]">
@@ -311,7 +345,9 @@
     // One change at a time. A live update that arrives meanwhile (often the echo of this very change) waits and
     // is applied once afterwards, so the list is never read half way through a change.
     private readonly SemaphoreSlim gate = new(1, 1);
-    private bool isBusy, refreshWaiting;
+    private bool isBusy, refreshWaiting, editingSuggestions;
+    // What the household bought before (ShoppingHistory.Key → entry), for "Buy again".
+    private Dictionary<string, ShoppingHistoryEntry> history = new();
     private readonly HashSet<string> askedLogos = new();
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
@@ -444,6 +480,7 @@
         shops = await shopsTask;
         try { routes = await Stores.GetStoreRoutesAsync(uid); } catch { routes = new(); }
         try { dismissed = await ShoppingListService.GetDismissedAsync(uid); } catch { dismissed = new(); }
+        try { history = await ShoppingListService.GetHistoryAsync(uid); } catch { /* keep the last one; suggestions are a bonus */ }
         catalog = (await catalogTask).ToDictionary(m => m.Id);
         slotPrefs = await prefsTask;
         planned = ShoppingAggregator.PlannedEntries(await daysTask, catalog, Today, Sunday, slotPrefs);
@@ -535,17 +572,63 @@
         });
     }
 
+    // Ticking an item buys it: it leaves the list. An item ticked before this version can still be unticked.
     private async Task ToggleItemAsync(ShoppingShop shop, ShoppingItem item)
     {
-        item.IsBought = !item.IsBought;                       // optimistic: the list reacts immediately
-        if (item.IsBought) await BuzzAsync();
-        item.BoughtAtUtc = item.IsBought ? DateTime.UtcNow : null;
-        try { await ShoppingListService.SetItemBoughtAsync(uid, shop.Id, item.Id, item.IsBought); }
+        if (!item.IsBought) { await BuyAsync(shop, item); return; }
+        item.IsBought = false;
+        item.BoughtAtUtc = null;
+        try { await ShoppingListService.SetItemBoughtAsync(uid, shop.Id, item.Id, false); }
         catch
         {
-            item.IsBought = !item.IsBought;
+            item.IsBought = true;
             Toasts.Show(Loc["nut_save_error"], isError: true);
         }
+    }
+
+    // Takes a bought item off the list, with Undo, and remembers the purchase for "Buy again". A plan item stays away
+    // until the plan needs more of it, like a removed one.
+    private async Task BuyAsync(ShoppingShop shop, ShoppingItem item)
+    {
+        _ = BuzzAsync();
+        var removal = ShoppingAggregator.DismissFor(item, ShoppingAggregator.Merge(planned.Concat(partnerPlanned)));
+        var dismiss = removal is { } r ? new Dictionary<string, int> { [r.Key] = r.Amount } : new Dictionary<string, int>();
+        var key = ShoppingHistory.Key(item.Name);
+        var before = history.GetValueOrDefault(key);
+        var bought = new Dictionary<string, ShoppingHistoryEntry> { [key] = ShoppingHistory.Record(before, item, DateTime.UtcNow) };
+        shop.Items.Remove(item.Id);                                // optimistic: the row goes at once
+        StateHasChanged();
+        if (await ChangeAsync(() => ShoppingListService.BuyItemsAsync(uid, [(shop.Id, item.Id)], dismiss, bought)))
+            OfferUndo(Loc.T("nut_item_bought", item.Name), [(shop.Id, item)], dismiss.Keys.ToList(),
+                new Dictionary<string, ShoppingHistoryEntry?> { [key] = before });
+    }
+
+    private List<string> Staples => Loc["nut_staples"].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+
+    private List<BuyAgain> Suggestions(List<(ShoppingShop Shop, ShoppingItem Item)> all) =>
+        ShoppingHistory.Suggest(history, all.Where(x => !x.Item.IsBought).Select(x => x.Item.Name), Staples, DateTime.UtcNow, newItemName);
+
+    // One tap puts it on the list, in the store it was last moved to, with the amount bought last time.
+    private async Task AddSuggestionAsync(BuyAgain suggestion)
+    {
+        if (isBusy) return;
+        newItemName = "";
+        _ = BuzzAsync();
+        await ChangeAsync(async () =>
+        {
+            var shop = ShoppingStores.Remembered(ShoppingHistory.Key(suggestion.Name), routes, shops)
+                       ?? AddTarget ?? await Stores.GetOrAddDefaultAsync(uid, Loc["ai_plan_default_shop_name"]);
+            var e = suggestion.Entry;
+            await ShoppingListService.AddItemAsync(uid, shop.Id, suggestion.Name, new ShoppingItemOptions(
+                Quantity: e?.Quantity ?? 1, Unit: e?.Unit, Aisle: e?.Aisle ?? Aisles.For(suggestion.Name).Key));
+        });
+    }
+
+    private async Task HideSuggestionAsync(BuyAgain suggestion)
+    {
+        var key = ShoppingHistory.Key(suggestion.Name);
+        if (await ChangeAsync(() => ShoppingListService.HideSuggestionAsync(uid, key, suggestion.Name)))
+            Toasts.Show(Loc.T("nut_buy_again_hidden", suggestion.Name));
     }
 
     private Task ClearBoughtAsync() =>
@@ -608,17 +691,18 @@
             OfferUndo(Loc.T("nut_item_removed", item.Name), [(shop.Id, item)], dismiss?.Keys.ToList() ?? []);
     }
 
-    private void OfferUndo(string text, List<(string ShopId, ShoppingItem Item)> items, List<string> undismiss)
+    private void OfferUndo(string text, List<(string ShopId, ShoppingItem Item)> items, List<string> undismiss,
+        IReadOnlyDictionary<string, ShoppingHistoryEntry?>? historyBefore = null)
     {
         Toasts.Hide();
         Undo.Offer(text, async () =>
         {
-            if (!await ChangeAsync(() => ShoppingListService.RestoreItemsAsync(uid, items, undismiss))) throw new InvalidOperationException();
+            if (!await ChangeAsync(() => ShoppingListService.RestoreItemsAsync(uid, items, undismiss, historyBefore))) throw new InvalidOperationException();
             await InvokeAsync(StateHasChanged);
         });
     }
 
-    // A swipe on a row: "tick" toggles bought, "remove" removes it (with Undo).
+    // A swipe on a row: "tick" buys it, "remove" removes it (both with Undo).
     [JSInvokable]
     public async Task OnSwipe(string id, string action)
     {

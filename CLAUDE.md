@@ -74,6 +74,7 @@ nxtweek.theme
 | Shopping list (stores with items; a store's `logoDomain` and `emoji` come from the AI) | `users/{key}/shopping` |
 | Which store an item goes to, by ingredient key or name | `users/{key}/shoppingRoutes/{key}` |
 | Plan items the user removed from the list, with the amount the plan needed then | `users/{key}/shoppingDismissed/{ingredientKey}` |
+| What the household bought (name, count, first and last time, amount, hidden), for "Buy again" | `users/{key}/shoppingHistory/{ShoppingHistory.Key}` |
 | Day slots (Meal 1, afternoon snack, dinner, evening snack) and glasses of water (`water`, personal, never mirrored) | `users/{key}/days/{yyyy-MM-dd}` (old `weeklyPlan` entries read as Meal 1) |
 | Meal times, which meals are on, track carbs and fat, Ramadan mode (not health data, guests too) | `users/{key}/mealPrefs` |
 | Body data, goal and target overrides (health data, signed-in only) | `users/{key}/nutritionProfile` |
@@ -141,7 +142,11 @@ their own `ramadanTimes`: show slot names with `Loc[prefs.NameKey(slot)]` and ti
 
 Shopping (`/shopping`) is shopping by servings: the meals still to cook from today to Sunday (not eaten, skipped or
 leftover) as small chips in two scrolling rows (a chip opens servings and meal prep), and one list in shop order with quick add
-and bought items struck through at the end of their own store, that follows them. With more than one store the list is grouped by store; moving an item
+that follows them. Ticking an item buys it: it leaves the list with Undo, a plan item is dismissed like a removal, and the
+purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" under the add box is two scrolling
+rows of one-tap chips from that history (`ShoppingHistory.Suggest`, pure and tested: what is due by its usual interval first,
+then the most bought; never what is on the list or hidden; the `nut_staples` list fills a short history; typing filters
+them); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. With more than one store the list is grouped by store; moving an item
 to a store remembers it for next time (`users/{owner}/shoppingRoutes/{StoreRoute.Key}`), and plan items without a
 remembered store go to the first store made (`ShoppingStores`, pure and tested). Moving an item and deleting a store
 (its items go to the default store) are single multi-path writes, so no reader ever sees an item in two stores. Items are
@@ -151,12 +156,12 @@ domain and an emoji (`IStoreLogoService`, cleaned by `StoreLogo.Clean`), the log
 favicon service, else the emoji, else the first letter; asked once per store (`logoChecked`), again after a rename.
 Any item can be deleted. A plan item that is deleted is remembered in `shoppingDismissed` and stays away until the plan
 needs more of it (`ShoppingAggregator.Sync` with `dismissed`, `DismissFor`); "Clear list" empties every store and dismisses
-the plan items the same way, in one write. Rows swipe (`nxtweek.swipeRows`): towards the reading end ticks an item,
+the plan items the same way, in one write. Rows swipe (`nxtweek.swipeRows`): towards the reading end buys an item,
 towards the start removes it.
 The page runs one change at a time and applies a live update that arrives meanwhile right after it. The page brings the list in
 line with the plan on every visit and after each change (`ShoppingAggregator.Sync`), touching only items it made itself
-(`IngredientKey`) that are not bought. Bought items stay in their store, struck through; "Clear bought" removes only typed items
-and ones the plan no longer needs. Old accounts with several stores see all their items together.
+(`IngredientKey`) that are not bought. Items ticked before 3.15 still show struck through and can be unticked; "Clear bought"
+removes only typed items and ones the plan no longer needs. Old accounts with several stores see all their items together.
 
 Friends: each friend's week shows their meals (tap one to add it to your favourites) and, only when they share, calories
 and protein. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
@@ -201,7 +206,7 @@ picked), then up to three chat models the key can reach, and reports a switch in
 
 Changes that are easy to regret offer Undo for six seconds in the bar above the tabs (`UndoService` + `UndoBar` in the
 layout, a Makdous component because Nxt.UI's toast has no action): removing a meal, moving or copying it, deleting or hiding a meal from the library, "No" on the
-check-in, adding or removing a glass of water, removing a shopping item and Clear list. The offer replaces the usual toast. Marking a meal eaten, ticking an
+check-in, adding or removing a glass of water, removing or buying a shopping item and Clear list. The offer replaces the usual toast. Marking a meal eaten, ticking an
 item and swiping one away give a short vibration (`nxtweek.buzz`) where the phone supports it.
 
 ## Recipe steps and cooking mode

@@ -1318,3 +1318,19 @@ html, body { background: var(--nxt-page); }
 .mk-pill-btn.mk-edit-meal svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mk-recalc-q { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.4; }
 .mk-set-advanced .mk-set-hint.is-ai-key { padding: 0 6px; margin-top: -4px; }
+
+/* Shopping: "Buy again" — routine items one tap away, in two rows that scroll sideways */
+.mk-buy-again { margin: 4px 0 10px; }
+.mk-buy-again-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.mk-buy-again-head .mk-link-btn { font-size: 13px; }
+.mk-buy-again-chips { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: max-content; gap: 6px;
+  overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.mk-buy-again-chips::-webkit-scrollbar { display: none; }
+.mk-buy-chip { display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px 0 9px; font-size: 13.5px;
+  background: var(--nxt-card); box-shadow: inset 0 0 0 1px var(--nxt-border); cursor: pointer; }
+.mk-buy-chip svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; opacity: .7; }
+.mk-buy-chip.is-due { background: var(--mk-ok-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mk-ok) 35%, transparent); }
+.mk-buy-chip.is-due svg { color: var(--mk-ok); opacity: 1; }
+.mk-buy-chip.is-editing { padding: 0 9px 0 12px; }
+.mk-buy-chip.is-editing svg { color: var(--mk-accent); opacity: 1; }
+.mk-buy-chip:disabled { opacity: .6; cursor: default; }
