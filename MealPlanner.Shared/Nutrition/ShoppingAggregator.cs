@@ -10,19 +10,15 @@ public sealed record PlannedEntry(DateOnly Date, MealSlot Slot, SlotEntry Entry,
 /// <param name="Unit">"g", "ml", "pc", or null when unmeasured.</param>
 public sealed record MergedIngredient(string Key, string Name, double Quantity, string? Unit, string Aisle, int UsedIn, string FirstMeal);
 
-/// <param name="Undismiss">Dismissals (by <see cref="ShoppingAggregator.DismissKey"/>) that no longer apply: the plan needs more, or no longer needs the item.</param>
-public sealed record ShoppingSync(
-    IReadOnlyList<MergedIngredient> Add,
-    IReadOnlyList<(ShoppingItem Item, MergedIngredient Line)> Update,
-    IReadOnlyList<ShoppingItem> Remove,
-    IReadOnlyList<string> Undismiss)
+/// <summary>What "Add ingredients" does to the list: lines to add, and items already on it whose amount changes.</summary>
+public sealed record PlanAdd(IReadOnlyList<MergedIngredient> Add, IReadOnlyList<(ShoppingItem Item, int Quantity, int UsedIn)> Update)
 {
-    public bool IsEmpty => Add.Count == 0 && Update.Count == 0 && Remove.Count == 0 && Undismiss.Count == 0;
+    public bool IsEmpty => Add.Count == 0 && Update.Count == 0;
 }
 
 /// <summary>
 /// Pure shopping maths: what still has to be cooked from today to Sunday, its ingredients merged
-/// with amounts (per serving × servings × meal-prep batches), and how to bring a shopping list in line.
+/// with amounts (per serving × servings × meal-prep batches), and how to add them to a shopping list when asked.
 /// </summary>
 public static class ShoppingAggregator
 {
@@ -68,60 +64,31 @@ public static class ShoppingAggregator
     public static int StoredQuantity(MergedIngredient line) =>
         line.Unit == IngredientUnit.Pieces ? (int)Math.Ceiling(line.Quantity - 1e-9) : Math.Max(1, (int)Math.Round(line.Quantity, MidpointRounding.AwayFromZero));
 
-    /// <summary>The database key a removed plan item is remembered under (Firebase keys cannot hold . # $ [ ] or /).</summary>
-    public static string DismissKey(string ingredientKey) =>
-        string.Concat(ingredientKey.Select(c => c is '.' or '#' or '$' or '[' or ']' or '/' ? '_' : c));
-
     /// <summary>
-    /// What to remember when the user removes a plan item: the amount the plan needs now, so the item stays away
-    /// until the plan needs more of it. Null for an item typed by hand (nothing would bring it back).
+    /// Adds planned ingredients to the list only when the user asks (nothing is added on its own). An ingredient already
+    /// on the list and not bought is merged into it: with <paramref name="topUp"/> ("Add all" for the week) it is raised
+    /// to what the plan needs, so asking twice adds nothing twice; without it (one meal) the meal's amount is added on top.
+    /// An item typed by hand with the same name counts as already there.
     /// </summary>
-    public static (string Key, int Amount)? DismissFor(ShoppingItem item, IReadOnlyList<MergedIngredient> lines)
+    public static PlanAdd AddFromPlan(IEnumerable<ShoppingItem> existing, IReadOnlyList<MergedIngredient> lines, bool topUp)
     {
-        if (string.IsNullOrEmpty(item.IngredientKey)) return null;
-        var line = lines.FirstOrDefault(l => l.Key == item.IngredientKey);
-        return (DismissKey(item.IngredientKey), line is null ? Math.Max(1, item.Quantity) : StoredQuantity(line));
-    }
-
-    /// <summary>
-    /// Brings the list in line with the plan. Only items this created (they carry an ingredient key) and that
-    /// are not bought are updated or removed; bought items and items typed by hand are never touched, and a
-    /// typed item with the same name stops a duplicate from being added. A plan item the user removed
-    /// (<paramref name="dismissed"/>: its key and the amount needed then) stays away while the plan needs no more of it.
-    /// </summary>
-    public static ShoppingSync Sync(IEnumerable<ShoppingItem> existing, IReadOnlyList<MergedIngredient> lines,
-        IReadOnlyDictionary<string, int>? dismissed = null)
-    {
-        dismissed ??= new Dictionary<string, int>();
-        var undismiss = new List<string>();
-        var items = existing.ToList();
-        var auto = items.Where(i => !string.IsNullOrEmpty(i.IngredientKey)).ToList();
-        var typedNames = items.Where(i => string.IsNullOrEmpty(i.IngredientKey) && !i.IsBought)
-            .Select(i => i.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var open = existing.Where(i => !i.IsBought).ToList();
         var add = new List<MergedIngredient>();
-        var update = new List<(ShoppingItem, MergedIngredient)>();
+        var update = new List<(ShoppingItem, int, int)>();
         foreach (var line in lines)
         {
-            var open = auto.FirstOrDefault(i => i.IngredientKey == line.Key && !i.IsBought);
-            if (open is not null)
+            var needed = StoredQuantity(line);
+            var same = open.FirstOrDefault(i => i.IngredientKey == line.Key);
+            if (same is not null)
             {
-                if (open.Quantity != StoredQuantity(line) || open.UsedIn != line.UsedIn) update.Add((open, line));
+                var quantity = topUp ? Math.Max(same.Quantity, needed) : same.Quantity + needed;
+                var usedIn = topUp ? Math.Max(same.UsedIn, line.UsedIn) : same.UsedIn + line.UsedIn;
+                if (quantity != same.Quantity || usedIn != same.UsedIn) update.Add((same, quantity, usedIn));
             }
-            else if (!auto.Any(i => i.IngredientKey == line.Key) && !typedNames.Contains(line.Name.Trim()))
-            {
-                if (dismissed.TryGetValue(DismissKey(line.Key), out var amount))
-                {
-                    if (StoredQuantity(line) <= amount) continue;   // removed, and the plan needs no more than then
-                    undismiss.Add(DismissKey(line.Key));
-                }
+            else if (!open.Any(i => string.IsNullOrEmpty(i.IngredientKey) && string.Equals(i.Name.Trim(), line.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
                 add.Add(line);
-            }
         }
-        var wanted = lines.Select(l => l.Key).ToHashSet();
-        var remove = auto.Where(i => !i.IsBought && !wanted.Contains(i.IngredientKey!)).ToList();
-        var wantedKeys = lines.Select(l => DismissKey(l.Key)).ToHashSet();
-        undismiss.AddRange(dismissed.Keys.Where(k => !wantedKeys.Contains(k)));
-        return new ShoppingSync(add, update, remove, undismiss);
+        return new PlanAdd(add, update);
     }
 
     /// <summary>"1.2 kg", "750 g", "1.5 l", "3" pieces (the unit word is added by the caller). Null when unmeasured.</summary>
