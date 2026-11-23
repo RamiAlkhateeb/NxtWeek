@@ -21,16 +21,15 @@
 @inject IJSRuntime JS
 @inject UndoService Undo
 
-@* Shopping by servings: the meals still to cook from today to Sunday (servings and meal prep change the plan
-   itself), and one list grouped by aisle that follows them. The list is brought in line with the plan on
-   every visit and after every change here (ShoppingAggregator.Sync): only items it made itself and that are
-   not bought are changed. Items typed by hand stay as they are. Ticking an item as bought takes it off the list (with
-   Undo) and remembers the purchase (ShoppingHistory): "Buy again" under the add box offers the things bought again and
-   again (what is due first), one tap each, with a few staples while the history is short. Typing filters them.
-   "Buy later" in an item's sheet puts it aside for another trip: it waits under "Later" at the end, is not counted or
-   shared, and goes back to the list with one tap (it stays in the database list, so the plan keeps its amount up to date).
-   While syncing with a friend the list is shared (it lives with the friend who asked), its amounts count both
-   people's servings, and it updates live when either of you changes it. *@
+@* Shopping by servings: the meals still to cook from today to Sunday, and one list grouped by aisle. Nothing is added
+   on its own: a planned meal's sheet has "Add ingredients" (its amounts on top of what is there), and "Add all" puts
+   the week's ingredients on the list, raising what is already there to what the plan needs (ShoppingAggregator.AddFromPlan).
+   Ticking an item as bought takes it off the list (with Undo) and remembers the purchase (ShoppingHistory): "Buy again"
+   under the add box offers the things bought again and again (what is due first), one tap each, with a few staples while
+   the history is short. Typing filters them. "Buy later" in an item's sheet puts it aside for another trip: it waits
+   under "Later" at the end, is not counted or shared, and goes back to the list with one tap.
+   While syncing with a friend the list is shared (it lives with the friend who asked), "Add all" counts both people's
+   servings, and it updates live when either of you changes it. *@
 <div class="mk-page mk-shopping" dir="@Loc.Direction">
     <header class="mk-header">
         <div class="mk-header-row">
@@ -71,14 +70,22 @@
         var left = all.Count(x => !x.Item.IsBought);
         <main class="mk-stack">
             <section class="mk-planned" aria-labelledby="planned-h">
-                <h2 id="planned-h" class="mk-shop-h">@Loc["nut_planned_meals"]</h2>
+                <div class="mk-planned-head">
+                    <h2 id="planned-h" class="mk-shop-h">@Loc["nut_planned_meals"]</h2>
+                    @if (planned.Count + partnerPlanned.Count > 0)
+                    {
+                        <button type="button" class="mk-link-btn mk-plan-add-all" disabled="@isBusy" @onclick="() => AddFromPlanAsync(planned.Concat(partnerPlanned), topUp: true)">
+                            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>@Loc["nut_plan_add_all"]
+                        </button>
+                    }
+                </div>
                 @if (planned.Count == 0)
                 {
                     <p class="mk-subtitle">@Loc["nut_nothing_planned"]</p>
                 }
                 else
                 {
-                    @* Two rows of small chips that scroll sideways; a chip opens servings and meal prep. *@
+                    @* Two rows of small chips that scroll sideways; a chip opens servings, meal prep and "Add ingredients". *@
                     <div class="mk-plan-chips" role="list">
                         @foreach (var p in planned)
                         {
@@ -184,7 +191,7 @@
                         </div>
                         @if (open.Count == 0 && boughtHere.Count == 0) { <p class="mk-subtitle mk-store-empty">@Loc["nut_store_empty"]</p> }
                         @foreach (var (shop2, item) in open) { @ItemRow(shop2, item) }
-                        @* Bought items stay with their store, struck through, after the ones still to buy. *@
+                        @* Items ticked before 3.15 stay with their store, struck through, after the ones still to buy. *@
                         @foreach (var (shop2, item) in boughtHere) { @ItemRow(shop2, item) }
                         firstStore = false;
                     }
@@ -284,6 +291,17 @@
                     }
                 </div>
             </div>
+            @{ var count = ShoppingAggregator.Merge([entry]).Count; }
+            @if (count > 0)
+            {
+                <button class="mk-btn is-lg is-block mk-plan-add" disabled="@isBusy" @onclick="() => AddFromPlanAsync([entry], topUp: false)">
+                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>@Loc.T("nut_plan_add_meal", Loc.Num(count))
+                </button>
+            }
+            else
+            {
+                <p class="mk-subtitle">@Loc["nut_plan_add_none_meal"]</p>
+            }
         </div>
     }
 </NxtBottomSheet>
@@ -333,7 +351,7 @@
                 </button>
                 @if (!editing.Later) { <p class="mk-subtitle mk-buy-later-note">@Loc["nut_buy_later_note"]</p> }
             }
-            @* Any item can go. One the plan added stays away until the plan needs more of it. *@
+            @* Any item can go. *@
             <button class="mk-btn is-soft is-block is-danger-text" @onclick="DeleteEditingAsync">@Loc["delete"]</button>
         </div>
     }
@@ -341,7 +359,7 @@
 
 <NxtBottomSheet IsOpen="confirmClear" Title="@Loc["nut_clear_list_q"]" Eyebrow="@Loc["shopping_title"]" OnDismiss="() => confirmClear = false">
     <div class="mk-sheet-body" dir="@Loc.Direction">
-        <p>@(Needed.Count > 0 ? Loc["nut_clear_list_note_plan"] : Loc["nut_clear_list_note"])</p>
+        <p>@Loc["nut_clear_list_note"]</p>
         <button class="mk-btn is-lg is-block is-danger-fill" disabled="@isBusy" @onclick="ClearListAsync">@Loc["nut_clear_list"]</button>
         <button class="mk-btn is-soft is-block" @onclick="() => confirmClear = false">@Loc["cancel"]</button>
     </div>
@@ -376,8 +394,6 @@
 @code {
     private List<ShoppingShop> shops = new();
     private Dictionary<string, string> routes = new();
-    // Plan items the user removed (ShoppingAggregator.DismissKey → amount the plan needed then).
-    private Dictionary<string, int> dismissed = new();
     private List<PlannedEntry> planned = new();
     // The sync partner's meals still to cook: they count in the shared list's amounts but are not shown above.
     private List<PlannedEntry> partnerPlanned = new();
@@ -415,19 +431,8 @@
     private List<(ShoppingShop Shop, ShoppingItem Item)> AllItems =>
         shops.SelectMany(s => s.Items.Values.Select(i => (s, i))).ToList();
 
-    // Ingredient keys the planned meals still need.
-    private HashSet<string> Needed => ShoppingAggregator.Merge(planned.Concat(partnerPlanned)).Select(l => l.Key).ToHashSet();
-
-    // Bought items that can go: typed by hand, or no longer needed by the plan. A bought item the plan still
-    // needs stays ticked, so it does not come back as "to buy".
-    private List<(ShoppingShop Shop, ShoppingItem Item)> Clearable
-    {
-        get
-        {
-            var needed = Needed;
-            return AllItems.Where(x => x.Item.IsBought && (string.IsNullOrEmpty(x.Item.IngredientKey) || !needed.Contains(x.Item.IngredientKey))).ToList();
-        }
-    }
+    // Items ticked before 3.15 (they stayed on the list, struck through) that "Clear bought" removes.
+    private List<(ShoppingShop Shop, ShoppingItem Item)> Clearable => AllItems.Where(x => x.Item.IsBought).ToList();
 
     // Open items read in shop order: by aisle, then by name.
     private IEnumerable<(ShoppingShop Shop, ShoppingItem Item)> Ordered(IEnumerable<(ShoppingShop Shop, ShoppingItem Item)> items)
@@ -472,7 +477,7 @@
     {
         if (isLoading) return;
         if (!await gate.WaitAsync(0)) { refreshWaiting = true; return; }
-        try { await LoadAndSyncAsync(); }
+        try { await LoadAsync(); }
         catch { /* keep what is shown */ }
         finally { gate.Release(); }
         await InvokeAsync(StateHasChanged);
@@ -483,7 +488,7 @@
         isLoading = true;
         loadError = false;
         await gate.WaitAsync();
-        try { await LoadAndSyncAsync(); }
+        try { await LoadAsync(); }
         catch { loadError = true; }
         finally
         {
@@ -493,7 +498,7 @@
         _ = FindLogosAsync();
     }
 
-    // Runs one change, then reads the list again (and brings it in line with the plan). A failed change shows
+    // Runs one change, then reads the list again (and the plan). A failed change shows
     // <paramref name="onError"/> (a toast by default) and the list as it really is.
     // True when the change itself succeeded.
     private async Task<bool> ChangeAsync(Func<Task> change, Action? onError = null)
@@ -506,7 +511,7 @@
             try { await change(); }
             catch { ok = false; (onError ?? (() => Toasts.Show(Loc["nut_save_error"], isError: true)))(); }
             refreshWaiting = false;
-            try { await LoadAndSyncAsync(); } catch { /* keep what is shown */ }
+            try { await LoadAsync(); } catch { /* keep what is shown */ }
         }
         finally
         {
@@ -515,12 +520,6 @@
         }
         if (refreshWaiting) { refreshWaiting = false; await RefreshAsync(); }
         return ok;
-    }
-
-    private async Task LoadAndSyncAsync()
-    {
-        await LoadAsync();
-        if (await SyncWithPlanAsync()) shops = await ShoppingListService.GetShopsAsync(uid);
     }
 
     private async Task LoadAsync()
@@ -534,7 +533,6 @@
         await Task.WhenAll(shopsTask, prefsTask, daysTask, catalogTask, MealImages.EnsureLoadedAsync());
         shops = await shopsTask;
         try { routes = await Stores.GetStoreRoutesAsync(uid); } catch { routes = new(); }
-        try { dismissed = await ShoppingListService.GetDismissedAsync(uid); } catch { dismissed = new(); }
         try { history = await ShoppingListService.GetHistoryAsync(uid); } catch { /* keep the last one; suggestions are a bonus */ }
         catalog = (await catalogTask).ToDictionary(m => m.Id);
         slotPrefs = await prefsTask;
@@ -555,29 +553,35 @@
         }
     }
 
-    // Brings the list in line with the planned meals, servings and meal prep. True when it changed anything.
-    private async Task<bool> SyncWithPlanAsync()
+    // Puts planned ingredients on the list, only when asked: one meal's on top of what is there, or the whole week's
+    // (topUp) raising what is there to what the plan needs. Each goes to the store it was last moved to.
+    private async Task AddFromPlanAsync(IEnumerable<PlannedEntry> entries, bool topUp)
     {
-        var lines = ShoppingAggregator.Merge(planned.Concat(partnerPlanned));
-        var sync = ShoppingAggregator.Sync(AllItems.Select(x => x.Item), lines, dismissed);
-        if (sync.IsEmpty) return false;
-        var storeOf = ShoppingStores.StoreOfItems(shops);
-        var fallback = DefaultShop ?? await Stores.GetOrAddDefaultAsync(uid, Loc["ai_plan_default_shop_name"]);
-        foreach (var line in sync.Add)
+        if (isBusy) return;
+        var lines = ShoppingAggregator.Merge(entries);
+        editing2 = null;
+        if (lines.Count == 0) { Toasts.Show(Loc["nut_plan_add_none_meal"]); return; }
+        PlanAdd? result = null;
+        var ok = await ChangeAsync(async () =>
         {
-            var store = ShoppingStores.Remembered(StoreRoute.Key(line.Key, line.Name), routes, shops) ?? fallback;
-            var aisle = string.IsNullOrEmpty(line.Aisle) ? Aisles.For(line.Name).Key : line.Aisle;
-            await ShoppingListService.AddItemAsync(uid, store.Id, line.Name, new ShoppingItemOptions(
-                Quantity: ShoppingAggregator.StoredQuantity(line), Unit: line.Unit, Aisle: aisle,
-                SourceMeal: line.FirstMeal, IngredientKey: line.Key, UsedIn: line.UsedIn));
-        }
-        foreach (var (item, line) in sync.Update)
-            await ShoppingListService.UpdateAutoItemAsync(uid, storeOf[item.Id], item.Id, ShoppingAggregator.StoredQuantity(line), line.UsedIn, line.FirstMeal);
-        if (sync.Remove.Count > 0)
-            await ShoppingListService.RemoveItemsAsync(uid, sync.Remove.Select(i => (storeOf[i.Id], i.Id)));
-        if (sync.Undismiss.Count > 0)
-            await ShoppingListService.UndismissAsync(uid, sync.Undismiss);
-        return sync.Add.Count + sync.Update.Count + sync.Remove.Count > 0;
+            result = ShoppingAggregator.AddFromPlan(AllItems.Select(x => x.Item), lines, topUp);
+            if (result.IsEmpty) return;
+            var storeOf = ShoppingStores.StoreOfItems(shops);
+            var fallback = DefaultShop ?? await Stores.GetOrAddDefaultAsync(uid, Loc["ai_plan_default_shop_name"]);
+            foreach (var line in result.Add)
+            {
+                var store = ShoppingStores.Remembered(StoreRoute.Key(line.Key, line.Name), routes, shops) ?? fallback;
+                var aisle = string.IsNullOrEmpty(line.Aisle) ? Aisles.For(line.Name).Key : line.Aisle;
+                await ShoppingListService.AddItemAsync(uid, store.Id, line.Name, new ShoppingItemOptions(
+                    Quantity: ShoppingAggregator.StoredQuantity(line), Unit: line.Unit, Aisle: aisle,
+                    SourceMeal: line.FirstMeal, IngredientKey: line.Key, UsedIn: line.UsedIn));
+            }
+            foreach (var (item, quantity, usedIn) in result.Update)
+                await ShoppingListService.UpdateAutoItemAsync(uid, storeOf[item.Id], item.Id, quantity, usedIn, item.SourceMeal);
+        });
+        if (!ok || result is null) return;
+        _ = BuzzAsync();
+        Toasts.Show(result.IsEmpty ? Loc["nut_plan_add_nothing"] : Loc.T("nut_plan_added", Loc.Num(result.Add.Count + result.Update.Count)));
     }
 
     // Stores without a picture yet get one from the AI (Gemini with the user's key, else the worker) in the background, once each.
@@ -641,13 +645,11 @@
         }
     }
 
-    // Takes a bought item off the list, with Undo, and remembers the purchase for "Buy again". A plan item stays away
-    // until the plan needs more of it, like a removed one.
+    // Takes a bought item off the list, with Undo, and remembers the purchase for "Buy again".
     private async Task BuyAsync(ShoppingShop shop, ShoppingItem item)
     {
         _ = BuzzAsync();
-        var removal = ShoppingAggregator.DismissFor(item, ShoppingAggregator.Merge(planned.Concat(partnerPlanned)));
-        var dismiss = removal is { } r ? new Dictionary<string, int> { [r.Key] = r.Amount } : new Dictionary<string, int>();
+        var dismiss = new Dictionary<string, int>();
         var key = ShoppingHistory.Key(item.Name);
         var before = history.GetValueOrDefault(key);
         var bought = new Dictionary<string, ShoppingHistoryEntry> { [key] = ShoppingHistory.Record(before, item, DateTime.UtcNow) };
@@ -689,16 +691,13 @@
     private Task ClearBoughtAsync() =>
         ChangeAsync(() => ShoppingListService.RemoveItemsAsync(uid, Clearable.Select(x => (x.Shop.Id, x.Item.Id))));
 
-    // Empties the list. The planned meals' items stay away too, until the plan needs more of them.
+    // Empties the list (the stores stay), with Undo.
     private async Task ClearListAsync()
     {
         confirmClear = false;
-        var dismiss = ShoppingAggregator.Merge(planned.Concat(partnerPlanned))
-            .ToDictionary(l => ShoppingAggregator.DismissKey(l.Key), ShoppingAggregator.StoredQuantity);
         var removed = AllItems.Select(x => (x.Shop.Id, x.Item)).ToList();
-        var newlyDismissed = dismiss.Keys.Where(k => !dismissed.ContainsKey(k)).ToList();   // before the reload
-        if (await ChangeAsync(() => ShoppingListService.ClearAsync(uid, dismiss)))
-            OfferUndo(Loc["nut_clear_list_done"], removed, newlyDismissed);
+        if (await ChangeAsync(() => ShoppingListService.ClearAsync(uid, new Dictionary<string, int>())))
+            OfferUndo(Loc["nut_clear_list_done"], removed, []);
     }
 
     private void OpenEdit(ShoppingShop shop, ShoppingItem item)
@@ -760,13 +759,11 @@
         await RemoveAsync(shop, item);
     }
 
-    // Removes one item, with Undo. A plan item is remembered as removed, so the list does not add it straight back.
+    // Removes one item, with Undo.
     private async Task RemoveAsync(ShoppingShop shop, ShoppingItem item)
     {
-        var removal = ShoppingAggregator.DismissFor(item, ShoppingAggregator.Merge(planned.Concat(partnerPlanned)));
-        var dismiss = removal is { } r ? new Dictionary<string, int> { [r.Key] = r.Amount } : null;
-        if (await ChangeAsync(() => ShoppingListService.RemoveItemsAsync(uid, [(shop.Id, item.Id)], dismiss)))
-            OfferUndo(Loc.T("nut_item_removed", item.Name), [(shop.Id, item)], dismiss?.Keys.ToList() ?? []);
+        if (await ChangeAsync(() => ShoppingListService.RemoveItemsAsync(uid, [(shop.Id, item.Id)])))
+            OfferUndo(Loc.T("nut_item_removed", item.Name), [(shop.Id, item)], []);
     }
 
     private void OfferUndo(string text, List<(string ShopId, ShoppingItem Item)> items, List<string> undismiss,

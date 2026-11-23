@@ -73,7 +73,7 @@ nxtweek.theme
 | Favorites | `users/{key}/favoriteMealIds` |
 | Shopping list (stores with items; a store's `logoDomain` and `emoji` come from the AI) | `users/{key}/shopping` |
 | Which store an item goes to, by ingredient key or name | `users/{key}/shoppingRoutes/{key}` |
-| Plan items the user removed from the list, with the amount the plan needed then | `users/{key}/shoppingDismissed/{ingredientKey}` |
+| Plan items removed before 3.17 (no longer read or written) | `users/{key}/shoppingDismissed/{ingredientKey}` |
 | What the household bought (name, count, first and last time, amount, hidden), for "Buy again" | `users/{key}/shoppingHistory/{ShoppingHistory.Key}` |
 | Day slots (Meal 1, afternoon snack, dinner, evening snack) and glasses of water (`water`, personal, never mirrored) | `users/{key}/days/{yyyy-MM-dd}` (old `weeklyPlan` entries read as Meal 1) |
 | Meal times, which meals are on, track carbs and fat, Ramadan mode (not health data, guests too) | `users/{key}/mealPrefs` |
@@ -141,14 +141,16 @@ their own `ramadanTimes`: show slot names with `Loc[prefs.NameKey(slot)]` and ti
 `"nut_slot_" + slot` directly.
 
 Shopping (`/shopping`) is shopping by servings: the meals still to cook from today to Sunday (not eaten, skipped or
-leftover) as small chips in two scrolling rows (a chip opens servings and meal prep), and one list in shop order with quick add
-that follows them. Ticking an item buys it: it leaves the list with Undo, a plan item is dismissed like a removal, and the
-purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" under the add box is two scrolling
+leftover) as small chips in two scrolling rows, and one list in shop order with quick add. Nothing goes on the list by
+itself: a chip's sheet (servings, meal prep) has "Add ingredients to the list", which adds that meal's amounts on top of
+what is there, and "Add all ingredients" puts the week's on it, raising what is already there to what the plan needs so a
+second tap adds nothing (`ShoppingAggregator.AddFromPlan`, pure and tested). Ticking an item buys it: it leaves the list
+with Undo, and the purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" under the add box is two scrolling
 rows of one-tap chips from that history (`ShoppingHistory.Suggest`, pure and tested: what is due by its usual interval first,
 then the most bought; never what is on the list or hidden; the `nut_staples` list fills a short history; typing filters
 them); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. "Buy later" in an item's sheet
 sets its `later` flag (`SetLaterAsync`): it waits in a collapsed "Later" section at the end of the list, not counted, shared or
-swiped, with "Move to list" per item and "Move all back"; it stays a list item, so the plan keeps its amount current. With more than one store the list is grouped by store; moving an item
+swiped, with "Move to list" per item and "Move all back"; it stays a list item. With more than one store the list is grouped by store; moving an item
 to a store remembers it for next time (`users/{owner}/shoppingRoutes/{StoreRoute.Key}`), and plan items without a
 remembered store go to the first store made (`ShoppingStores`, pure and tested). Moving an item and deleting a store
 (its items go to the default store) are single multi-path writes, so no reader ever sees an item in two stores. Items are
@@ -156,14 +158,10 @@ read and written through `IShoppingListService`, stores through `IShoppingStoreS
 `IShoppingListOwner`. Each store shows a picture (`StoreThumb`): Gemini with the user's key (else the worker's `/store`) names the chain's web
 domain and an emoji (`IStoreLogoService`, cleaned by `StoreLogo.Clean`), the logo is the site's icon from Google's
 favicon service, else the emoji, else the first letter; asked once per store (`logoChecked`), again after a rename.
-Any item can be deleted. A plan item that is deleted is remembered in `shoppingDismissed` and stays away until the plan
-needs more of it (`ShoppingAggregator.Sync` with `dismissed`, `DismissFor`); "Clear list" empties every store and dismisses
-the plan items the same way, in one write. Rows swipe (`nxtweek.swipeRows`): towards the reading end buys an item,
+Any item can be deleted, and "Clear list" empties every store in one write, both with Undo. Rows swipe (`nxtweek.swipeRows`): towards the reading end buys an item,
 towards the start removes it.
-The page runs one change at a time and applies a live update that arrives meanwhile right after it. The page brings the list in
-line with the plan on every visit and after each change (`ShoppingAggregator.Sync`), touching only items it made itself
-(`IngredientKey`) that are not bought. Items ticked before 3.15 still show struck through and can be unticked; "Clear bought"
-removes only typed items and ones the plan no longer needs. Old accounts with several stores see all their items together.
+The page runs one change at a time and applies a live update that arrives meanwhile right after it. Items ticked before 3.15 still show struck through and can be unticked; "Clear bought"
+removes them. Old accounts with several stores see all their items together.
 
 Friends: each friend's week shows their meals (tap one to add it to your favourites) and, only when they share, calories
 and protein. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
@@ -171,7 +169,7 @@ and protein. The protein challenge shows when you and a friend both share; each 
 their meals from today on become the requester's (`SyncMerge.Adopt`). From then on `DayPlanService` mirrors every change to a
 catalog meal on a day from today on into the partner's day (`SyncMerge.Mirror`). Servings, eaten, skipped, meal prep,
 leftovers and quick adds stay personal, and an answered entry is never changed. Both use the requester's shopping list
-(`IShoppingListService.GetListOwnerAsync`), and its amounts count both people's servings. Stopping gives the other side a copy
+(`IShoppingListService.GetListOwnerAsync`), and "Add all ingredients" counts both people's servings. Stopping gives the other side a copy
 of the list. Live updates use `LiveWatch` (Firebase REST streaming on one narrow path, plus a reload when the tab is shown
 again): Week watches this week's days, Shopping watches the shared list and both plans.
 

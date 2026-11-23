@@ -28,7 +28,7 @@ public interface IShoppingListService
     Task DeleteItemAsync(string uid, string shopId, string itemId);
     /// <summary>
     /// Removes items in one write. <paramref name="dismiss"/> remembers removed plan items (key → amount the plan
-    /// needed) so the list does not add them back until the plan needs more (<see cref="ShoppingAggregator.Sync"/>).
+    /// needed). Since 3.17 nothing re-adds plan items, so the app passes none.
     /// </summary>
     Task RemoveItemsAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items, IReadOnlyDictionary<string, int>? dismiss = null);
     /// <summary>
@@ -44,7 +44,7 @@ public interface IShoppingListService
     Task HideSuggestionAsync(string uid, string historyKey, string name);
     /// <summary>Empties the whole list in one write (the stores stay), remembering the plan items as removed.</summary>
     Task ClearAsync(string uid, IReadOnlyDictionary<string, int> dismiss);
-    /// <summary>Plan items the user removed, by <see cref="ShoppingAggregator.DismissKey"/>, with the amount needed then.</summary>
+    /// <summary>Plan items removed before 3.17 (by ingredient key, with the amount needed then); no longer read by the app.</summary>
     Task<Dictionary<string, int>> GetDismissedAsync(string uid);
     /// <summary>
     /// Puts removed or bought items back where they were (Undo), forgetting their dismissals and putting the history back

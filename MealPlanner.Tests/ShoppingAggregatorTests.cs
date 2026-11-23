@@ -122,7 +122,7 @@ public class ShoppingAggregatorTests
     }
 
     [Fact]
-    public void Sync_adds_updates_and_removes_only_its_own_open_items()
+    public void Add_all_adds_what_is_missing_and_tops_up_what_is_there()
     {
         var lines = new List<MergedIngredient>
         {
@@ -133,54 +133,31 @@ public class ShoppingAggregatorTests
         };
         var existing = new List<ShoppingItem>
         {
-            new() { Id = "a", Name = "Rice", IngredientKey = "rice|g", Quantity = 140, UsedIn = 1 },                  // open: update
-            new() { Id = "b", Name = "Chicken breast", IngredientKey = "chickenBreast|g", Quantity = 300, IsBought = true }, // bought: keep, no re-add
-            new() { Id = "c", Name = "Lentils", IngredientKey = "brownLentils|g", Quantity = 70 },                   // no longer planned: remove
-            new() { Id = "d", Name = "Old lentils", IngredientKey = "redLentils|g", Quantity = 80, IsBought = true }, // bought: keep
-            new() { Id = "e", Name = "milk", Quantity = 1 }                                                          // typed: blocks a duplicate
+            new() { Id = "a", Name = "Rice", IngredientKey = "rice|g", Quantity = 140, UsedIn = 1 },                       // raised to 260
+            new() { Id = "b", Name = "Chicken breast", IngredientKey = "chickenBreast|g", Quantity = 300, IsBought = true }, // bought: added again
+            new() { Id = "e", Name = "milk", Quantity = 1 }                                                               // typed: already there
         };
 
-        var sync = ShoppingAggregator.Sync(existing, lines);
+        var add = ShoppingAggregator.AddFromPlan(existing, lines, topUp: true);
 
-        Assert.Equal(["onion|pc"], sync.Add.Select(l => l.Key));
-        Assert.Equal("a", Assert.Single(sync.Update).Item.Id);
-        Assert.Equal("c", Assert.Single(sync.Remove).Id);
+        Assert.Equal(["onion|pc", "chickenBreast|g"], add.Add.Select(l => l.Key));
+        var (item, quantity, usedIn) = Assert.Single(add.Update);
+        Assert.Equal(("a", 260, 2), (item.Id, quantity, usedIn));
     }
 
     [Fact]
-    public void Sync_with_nothing_changed_is_empty()
+    public void Add_all_twice_adds_nothing_the_second_time()
     {
         var line = new MergedIngredient("rice|g", "Rice", 260, "g", "pantry", 2, "x");
-        var sync = ShoppingAggregator.Sync([new ShoppingItem { Name = "Rice", IngredientKey = "rice|g", Quantity = 260, UsedIn = 2 }], [line]);
-
-        Assert.True(sync.IsEmpty);
+        Assert.True(ShoppingAggregator.AddFromPlan([new ShoppingItem { Name = "Rice", IngredientKey = "rice|g", Quantity = 300, UsedIn = 2 }], [line], topUp: true).IsEmpty);
     }
 
     [Fact]
-    public void A_removed_plan_item_stays_away_until_the_plan_needs_more()
+    public void One_meal_adds_its_amount_on_top()
     {
-        var rice = new MergedIngredient("rice|g", "Rice", 160, "g", "pantry", 1, "Chicken rice");
-        var removed = ShoppingAggregator.DismissFor(new ShoppingItem { Name = "Rice", IngredientKey = "rice|g", Quantity = 160 }, [rice]);
-        Assert.Equal(("rice|g", 160), removed);
-        var dismissed = new Dictionary<string, int> { [removed!.Value.Key] = removed.Value.Amount };
-
-        var same = ShoppingAggregator.Sync([], [rice], dismissed);
-        Assert.True(same.IsEmpty);
-
-        var more = ShoppingAggregator.Sync([], [rice with { Quantity = 320, UsedIn = 2 }], dismissed);
-        Assert.Equal("rice|g", Assert.Single(more.Add).Key);
-        Assert.Equal(["rice|g"], more.Undismiss);
-
-        var less = ShoppingAggregator.Sync([], [rice with { Quantity = 80 }], dismissed);
-        Assert.True(less.IsEmpty);
-    }
-
-    [Fact]
-    public void A_dismissal_the_plan_no_longer_needs_is_dropped_and_typed_items_are_never_dismissed()
-    {
-        var sync = ShoppingAggregator.Sync([], [], new Dictionary<string, int> { ["rice|g"] = 160 });
-        Assert.Equal(["rice|g"], sync.Undismiss);
-        Assert.Null(ShoppingAggregator.DismissFor(new ShoppingItem { Name = "Coffee" }, []));
-        Assert.Equal("txt:a_b", ShoppingAggregator.DismissKey("txt:a.b"));
+        var line = new MergedIngredient("rice|g", "Rice", 80, "g", "pantry", 1, "Kofta");
+        var add = ShoppingAggregator.AddFromPlan([new ShoppingItem { Id = "a", Name = "Rice", IngredientKey = "rice|g", Quantity = 160, UsedIn = 2 }], [line], topUp: false);
+        Assert.Equal(240, Assert.Single(add.Update).Quantity);
+        Assert.Equal(3, add.Update[0].UsedIn);
     }
 }
