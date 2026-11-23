@@ -1356,3 +1356,52 @@ html, body { background: var(--nxt-page); }
 .mk-plan-add-all svg, .mk-plan-add svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .mk-plan-add { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .mk-plan-add svg { width: 19px; height: 19px; stroke-width: 2; }
+
+/* Shopping 3.18: one meals line, a ⋯ menu, and the add box pinned above the tabs */
+.mk-shopping { padding-bottom: calc(var(--mk-nav-h) + 120px + env(safe-area-inset-bottom)); }
+.mk-plan-line { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.mk-plan-line > .mk-subtitle { margin: 0; }
+.mk-plan-summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 16px;
+  background: var(--nxt-card); box-shadow: inset 0 0 0 1px var(--nxt-border); color: var(--nxt-text); font: inherit; font-size: 15px; font-weight: 700; text-align: start; cursor: pointer; }
+.mk-plan-summary > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-plan-summary svg { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mk-plan-summary .mk-plan-summary-go { width: 16px; height: 16px; color: var(--mk-muted); }
+.mk-plan-line .mk-plan-add-all { flex: none; white-space: nowrap; }
+
+.mk-plan-rows { display: flex; flex-direction: column; }
+.mk-plan-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 2px; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.mk-plan-row + .mk-plan-row { border-top: 1px solid var(--nxt-border); }
+.mk-plan-row-day { flex: none; width: 36px; font-size: 13px; color: var(--mk-muted); }
+.mk-plan-row-name { flex: 1; min-width: 0; font-weight: 600; }
+.mk-plan-row-go { width: 16px; height: 16px; flex: none; stroke: var(--mk-muted); fill: none; stroke-width: 2.2; stroke-linecap: round; }
+
+.mk-menu-list { gap: 2px; }
+.mk-menu-item { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 6px; border: 0; border-radius: 14px; background: none;
+  font: inherit; font-size: 16px; font-weight: 600; color: var(--nxt-text); text-align: start; cursor: pointer; }
+.mk-menu-item:active:not(:disabled) { background: var(--nxt-inset); }
+.mk-menu-item:disabled { opacity: .45; cursor: default; }
+.mk-menu-item svg { width: 21px; height: 21px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mk-menu-item.is-danger { color: var(--nxt-danger, #ff3b30); }
+
+.mk-addbar { position: fixed; z-index: 45; inset-inline: max(12px, calc(50% - 288px)); bottom: calc(var(--mk-nav-h) + 8px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 26px; background: var(--nxt-card);
+  box-shadow: 0 0 0 1px var(--nxt-border), 0 10px 30px rgba(0,0,0,.12); }
+.mk-addbar .mk-quickadd { margin: 0; height: 48px; padding-inline: 14px 4px; }
+.mk-addbar .mk-quickadd-add { height: 40px; }
+.mk-addbar .mk-buy-again { margin: 0; padding: 4px 6px 0; }
+.mk-quickadd-store { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 42%; height: 34px; padding: 0 8px 0 5px; padding-inline: 5px 8px;
+  border: 0; border-radius: 99px; background: var(--nxt-card); box-shadow: inset 0 0 0 1px var(--nxt-border); color: var(--nxt-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.mk-quickadd-store > span:not(.mk-store-thumb) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-quickadd-store > svg { width: 14px; height: 14px; flex: none; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.mk-due-line { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 6px 0 12px; padding-inline: 12px 6px; border: 0; border-radius: 14px;
+  background: var(--mk-ok-soft); color: var(--nxt-text); font: inherit; font-size: 13.5px; text-align: start; cursor: pointer; }
+.mk-due-line > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-due-line > b { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--mk-ok-ink, var(--mk-ok)); font-size: 13px; }
+.mk-due-line svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; }
+.mk-due-line:disabled { opacity: .6; }
+/* Undo and toasts sit above the add box on this page. */
+body:has(.mk-addbar) .mk-undo, body:has(.mk-addbar) .nxt-toast { bottom: calc(var(--mk-nav-h) + 120px + env(safe-area-inset-bottom)); }
+/* .mk-page button resets min-height; these keep their touch size. */
+.mk-page .mk-plan-summary { min-height: 48px; }
+.mk-page .mk-due-line { min-height: 36px; }
+.mk-page .mk-later-toggle { min-height: 40px; }

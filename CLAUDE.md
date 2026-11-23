@@ -141,16 +141,17 @@ their own `ramadanTimes`: show slot names with `Loc[prefs.NameKey(slot)]` and ti
 `"nut_slot_" + slot` directly.
 
 Shopping (`/shopping`) is shopping by servings: the meals still to cook from today to Sunday (not eaten, skipped or
-leftover) as small chips in two scrolling rows, and one list in shop order with quick add. Nothing goes on the list by
-itself: a chip's sheet (servings, meal prep) has "Add ingredients to the list", which adds that meal's amounts on top of
-what is there, and "Add all ingredients" puts the week's on it, raising what is already there to what the plan needs so a
+leftover) folded into one line ("Meals this week: n", opening a sheet of them), one list in shop order, and the add box
+pinned above the tabs (`mk-addbar`; Undo and toasts move up above it). Share, Add store, Clear bought and Clear list are in
+the header's ⋯ menu. Nothing goes on the list by itself: a meal's sheet (servings, meal prep) has "Add ingredients to the
+list", which adds that meal's amounts on top of what is there, and "Add ingredients" beside the meals line puts the week's on it, raising what is already there to what the plan needs so a
 second tap adds nothing (`ShoppingAggregator.AddFromPlan`, pure and tested). Ticking an item buys it: it leaves the list
-with Undo, and the purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" under the add box is two scrolling
-rows of one-tap chips from that history (`ShoppingHistory.Suggest`, pure and tested: what is due by its usual interval first,
+with Undo, and the purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" opens above the add box while its text box
+has focus: two scrolling rows of one-tap chips from that history (`ShoppingHistory.Suggest`, pure and tested: what is due by its usual interval first,
 then the most bought; never what is on the list or hidden; the `nut_staples` list fills a short history; typing filters
-them); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. "Buy later" in an item's sheet
+them; otherwise one "Usually due: …" line adds what is due); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. "Buy later" in an item's sheet
 sets its `later` flag (`SetLaterAsync`): it waits in a collapsed "Later" section at the end of the list, not counted, shared or
-swiped, with "Move to list" per item and "Move all back"; it stays a list item. With more than one store the list is grouped by store; moving an item
+swiped, with "Move to list" per item and "Move all back"; it stays a list item. With more than one store the list is grouped by store and the add box shows which store typed items go to (tap to change); moving an item
 to a store remembers it for next time (`users/{owner}/shoppingRoutes/{StoreRoute.Key}`), and plan items without a
 remembered store go to the first store made (`ShoppingStores`, pure and tested). Moving an item and deleting a store
 (its items go to the default store) are single multi-path writes, so no reader ever sees an item in two stores. Items are
