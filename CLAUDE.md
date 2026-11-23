@@ -152,7 +152,8 @@ has focus: two scrolling rows of one-tap chips from that history (`ShoppingHisto
 then the most bought; never what is on the list or hidden; the `nut_staples` list fills a short history; typing filters
 them; otherwise one "Usually due: …" line adds what is due); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. "Buy later" in an item's sheet
 sets its `later` flag (`SetLaterAsync`): it waits in a collapsed "Later" section at the end of the list, not counted, shared or
-swiped, with "Move to list" per item and "Move all back"; it stays a list item. With more than one store the list is grouped by store and the add box shows which store typed items go to (tap to change); moving an item
+swiped, with "Move to list" per item and "Move all back"; it stays a list item. With more than one store the list is grouped by store, each store's head folds its rows away (remembered on the device in
+`nxtweek.shopCollapsed`; Collapse / Expand all in the ⋯ menu; a store opens when an item is added to it), and the add box shows which store typed items go to (tap to change); moving an item
 to a store remembers it for next time (`users/{owner}/shoppingRoutes/{StoreRoute.Key}`), and plan items without a
 remembered store go to the first store made (`ShoppingStores`, pure and tested). Moving an item and deleting a store
 (its items go to the default store) are single multi-path writes, so no reader ever sees an item in two stores. Items are
