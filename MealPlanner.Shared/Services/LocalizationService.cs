@@ -827,6 +827,10 @@ public class LocalizationService : ILocalizationService
         ["nut_pick_on_list"] = new() { ["ar"] = "موجود في القائمة", ["en"] = "Already on the list", ["de"] = "Schon auf der Liste" },
         ["nut_pick_choose"] = new() { ["ar"] = "اختر مكوّنات لإضافتها", ["en"] = "Choose ingredients to add", ["de"] = "Wähle Zutaten zum Hinzufügen" },
         ["nut_pick_add"] = new() { ["ar"] = "أضف إلى القائمة ({0})", ["en"] = "Add to the list ({0})", ["de"] = "Auf die Liste ({0})" },
+        ["nut_store_expand"] = new() { ["ar"] = "افتح {0}", ["en"] = "Show {0}", ["de"] = "{0} aufklappen" },
+        ["nut_store_collapse"] = new() { ["ar"] = "اطوِ {0}", ["en"] = "Fold {0} away", ["de"] = "{0} zuklappen" },
+        ["nut_stores_collapse_all"] = new() { ["ar"] = "اطوِ كل المتاجر", ["en"] = "Collapse all stores", ["de"] = "Alle Läden zuklappen" },
+        ["nut_stores_expand_all"] = new() { ["ar"] = "افتح كل المتاجر", ["en"] = "Expand all stores", ["de"] = "Alle Läden aufklappen" },
         ["nut_always_on"] = new() { ["ar"] = "مفعّلة دائمًا", ["en"] = "Always on", ["de"] = "Immer an" },
         ["nut_daily_targets"] = new() { ["ar"] = "الأهداف اليومية", ["en"] = "Daily targets", ["de"] = "Tagesziele" },
         // {0} = age, {1} = height in cm, {2} = weight in kg

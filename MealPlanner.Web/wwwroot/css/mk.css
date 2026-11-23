@@ -1414,3 +1414,13 @@ body:has(.mk-addbar) .mk-undo, body:has(.mk-addbar) .nxt-toast { bottom: calc(va
 .mk-pick-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .mk-pick-there { color: var(--mk-ok-ink, var(--mk-ok)); }
 .mk-pick-row .mk-check { pointer-events: none; }
+
+/* Shopping: each store folds away from its head */
+.mk-store-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.mk-page .mk-store-toggle { min-height: 44px; }
+.mk-store-toggle .mk-store-head-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-store-chevron { width: 18px; height: 18px; flex: none; margin-inline-start: auto; stroke: var(--mk-muted); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease; }
+.mk-store-head.is-folded .mk-store-chevron { transform: rotate(-90deg); }
+[dir="rtl"] .mk-store-head.is-folded .mk-store-chevron { transform: rotate(90deg); }
+.mk-store-head .mk-store-toggle + .mk-icon-btn { margin-inline-start: 0; }
+@media (prefers-reduced-motion: reduce) { .mk-store-chevron { transition: none; } }

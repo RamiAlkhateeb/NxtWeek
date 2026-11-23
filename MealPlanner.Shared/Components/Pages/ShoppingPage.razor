@@ -116,18 +116,29 @@
                         var sh = shop;
                         var open = Ordered(all.Where(x => x.Shop.Id == sh.Id && !x.Item.IsBought)).ToList();
                         var boughtHere = Ordered(all.Where(x => x.Shop.Id == sh.Id && x.Item.IsBought)).ToList();
-                        <div class="mk-store-head @(firstStore ? "is-first" : "")">
-                            <StoreThumb Shop="sh" />
-                            <span class="mk-store-head-name">@sh.Name</span>
-                            <span class="mk-subtitle">@(open.Count == 1 ? Loc["nut_aisle_item_one"] : Loc.T("nut_aisle_items", Loc.Num(open.Count)))</span>
+                        var folded = collapsedStores.Contains(sh.Id);
+                        @* The head folds the store's rows away (remembered on this device); ⋯ stays its own button. *@
+                        <div class="mk-store-head @(firstStore ? "is-first" : "") @(folded ? "is-folded" : "")">
+                            <button type="button" class="mk-store-toggle" aria-expanded="@(folded ? "false" : "true")" aria-controls="@($"mk-store-{sh.Id}")"
+                                    aria-label="@Loc.T(folded ? "nut_store_expand" : "nut_store_collapse", sh.Name)" @onclick="() => ToggleStoreAsync(sh.Id)">
+                                <StoreThumb Shop="sh" />
+                                <span class="mk-store-head-name">@sh.Name</span>
+                                <span class="mk-subtitle">@(open.Count == 1 ? Loc["nut_aisle_item_one"] : Loc.T("nut_aisle_items", Loc.Num(open.Count)))</span>
+                                <svg class="i mk-store-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                            </button>
                             <button type="button" class="mk-icon-btn is-plain is-muted" aria-label="@Loc.T("nut_slot_entry", Loc["shopping_store_options"], sh.Name)" @onclick="() => OpenStoreMenu(sh)">
                                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
                             </button>
                         </div>
-                        @if (open.Count == 0 && boughtHere.Count == 0) { <p class="mk-subtitle mk-store-empty">@Loc["nut_store_empty"]</p> }
-                        @foreach (var (shop2, item) in open) { @ItemRow(shop2, item) }
-                        @* Items ticked before 3.15 stay with their store, struck through, after the ones still to buy. *@
-                        @foreach (var (shop2, item) in boughtHere) { @ItemRow(shop2, item) }
+                        @if (!folded)
+                        {
+                            <div id="@($"mk-store-{sh.Id}")" class="mk-store-rows">
+                                @if (open.Count == 0 && boughtHere.Count == 0) { <p class="mk-subtitle mk-store-empty">@Loc["nut_store_empty"]</p> }
+                                @foreach (var (shop2, item) in open) { @ItemRow(shop2, item) }
+                                @* Items ticked before 3.15 stay with their store, struck through, after the ones still to buy. *@
+                                @foreach (var (shop2, item) in boughtHere) { @ItemRow(shop2, item) }
+                            </div>
+                        }
                         firstStore = false;
                     }
                 }
@@ -331,6 +342,13 @@
         <button type="button" class="mk-menu-item" @onclick="() => { showMenu = false; OpenAddStore(); }">
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9M4 9h16M4 9v11h16V9M9 20v-6h6v6"/></svg>@Loc["shopping_add_store"]
         </button>
+        @if (shops.Count > 1)
+        {
+            var allFolded = shops.All(x => collapsedStores.Contains(x.Id));
+            <button type="button" class="mk-menu-item" @onclick="() => { showMenu = false; return FoldAllAsync(!allFolded); }">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="@(allFolded ? "M7 10l5-5 5 5M7 14l5 5 5-5" : "M7 5l5 5 5-5M7 19l5-5 5 5")"/></svg>@(allFolded ? Loc["nut_stores_expand_all"] : Loc["nut_stores_collapse_all"])
+            </button>
+        }
         @if (Clearable.Count > 0)
         {
             <button type="button" class="mk-menu-item" disabled="@isBusy" @onclick="() => { showMenu = false; return ClearBoughtAsync(); }">
@@ -494,6 +512,9 @@
     private readonly HashSet<string> picked = new();
     private bool pickTopUp;
     private string? pickTitle;
+    // Stores folded away on this device (nxtweek.shopCollapsed), a convenience only.
+    private HashSet<string> collapsedStores = new();
+    private const string CollapsedKey = "nxtweek.shopCollapsed";
     private bool isBusy, refreshWaiting, editingSuggestions, showLater, showPlanned, showStorePicker, showMenu, showSuggest;
     private ElementReference addInput;
     private int focusSeq;
@@ -532,6 +553,12 @@
             return;
         }
         uid = user.Uid;
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", CollapsedKey) is { Length: > 0 } json)
+                collapsedStores = System.Text.Json.JsonSerializer.Deserialize<HashSet<string>>(json) ?? new();
+        }
+        catch { collapsedStores = new(); }
         await ReloadAsync();
         await WatchAsync();
     }
@@ -686,6 +713,7 @@
             {
                 var store = ShoppingStores.Remembered(StoreRoute.Key(line.Key, line.Name), routes, shops) ?? fallback;
                 var aisle = string.IsNullOrEmpty(line.Aisle) ? Aisles.For(line.Name).Key : line.Aisle;
+                await UnfoldAsync([store.Id]);
                 await ShoppingListService.AddItemAsync(uid, store.Id, line.Name, new ShoppingItemOptions(
                     Quantity: ShoppingAggregator.StoredQuantity(line), Unit: line.Unit, Aisle: aisle,
                     SourceMeal: line.FirstMeal, IngredientKey: line.Key, UsedIn: line.UsedIn));
@@ -741,6 +769,7 @@
         await ChangeAsync(async () =>
         {
             var shop = AddTarget ?? await Stores.GetOrAddDefaultAsync(uid, Loc["ai_plan_default_shop_name"]);
+            await UnfoldAsync([shop.Id]);
             await ShoppingListService.AddItemAsync(uid, shop.Id, name, new ShoppingItemOptions(Aisle: Aisles.For(name).Key));
         });
     }
@@ -793,6 +822,7 @@
                 var shop = ShoppingStores.Remembered(ShoppingHistory.Key(suggestion.Name), routes, shops)
                            ?? AddTarget ?? await Stores.GetOrAddDefaultAsync(uid, Loc["ai_plan_default_shop_name"]);
                 var e = suggestion.Entry;
+                await UnfoldAsync([shop.Id]);
                 await ShoppingListService.AddItemAsync(uid, shop.Id, suggestion.Name, new ShoppingItemOptions(
                     Quantity: e?.Quantity ?? 1, Unit: e?.Unit, Aisle: e?.Aisle ?? Aisles.For(suggestion.Name).Key));
             }
@@ -1018,6 +1048,34 @@
         if (!ok) return;
         if (addShopId == shop.Id) addShopId = null;
         menuShop = null;
+    }
+
+    private Task ToggleStoreAsync(string shopId)
+    {
+        if (!collapsedStores.Remove(shopId)) collapsedStores.Add(shopId);
+        return SaveCollapsedAsync();
+    }
+
+    private Task FoldAllAsync(bool fold)
+    {
+        collapsedStores = fold ? shops.Select(x => x.Id).ToHashSet() : new();
+        return SaveCollapsedAsync();
+    }
+
+    // A store that gets a new item opens, so the new row is in view.
+    private Task UnfoldAsync(IEnumerable<string> shopIds)
+    {
+        var changed = false;
+        foreach (var id in shopIds) changed |= collapsedStores.Remove(id);
+        return changed ? SaveCollapsedAsync() : Task.CompletedTask;
+    }
+
+    private async Task SaveCollapsedAsync()
+    {
+        // Only ids of stores that still exist are kept.
+        collapsedStores.IntersectWith(shops.Select(x => x.Id));
+        try { await JS.InvokeVoidAsync("localStorage.setItem", CollapsedKey, System.Text.Json.JsonSerializer.Serialize(collapsedStores)); }
+        catch { /* remembered for this visit only */ }
     }
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
