@@ -144,8 +144,9 @@ Shopping (`/shopping`) is shopping by servings: the meals still to cook from tod
 leftover) folded into one line ("Meals this week: n", opening a sheet of them), one list in shop order, and the add box
 pinned above the tabs (`mk-addbar`; Undo and toasts move up above it). Share, Add store, Clear bought and Clear list are in
 the header's ⋯ menu. Nothing goes on the list by itself: a meal's sheet (servings, meal prep) has "Add ingredients to the
-list", which adds that meal's amounts on top of what is there, and "Add ingredients" beside the meals line puts the week's on it, raising what is already there to what the plan needs so a
-second tap adds nothing (`ShoppingAggregator.AddFromPlan`, pure and tested). Ticking an item buys it: it leaves the list
+list" and the meals line has "Add ingredients" for the week; both open a picker of the ingredients with check boxes, none
+ticked ("Already on the list" marked, Select all), and only the ticked ones are added: one meal's amounts on top of what is
+there, the week's raising what is already there to what the plan needs (`ShoppingAggregator.AddFromPlan`, pure and tested). Ticking an item buys it: it leaves the list
 with Undo, and the purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" opens above the add box while its text box
 has focus: two scrolling rows of one-tap chips from that history (`ShoppingHistory.Suggest`, pure and tested: what is due by its usual interval first,
 then the most bought; never what is on the list or hidden; the `nut_staples` list fills a short history; typing filters

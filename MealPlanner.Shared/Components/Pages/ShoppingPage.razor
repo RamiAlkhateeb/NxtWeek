@@ -86,7 +86,7 @@
                 }
                 @if (planned.Count + partnerPlanned.Count > 0)
                 {
-                    <button type="button" class="mk-link-btn mk-plan-add-all" disabled="@isBusy" @onclick="() => AddFromPlanAsync(planned.Concat(partnerPlanned), topUp: true)">
+                    <button type="button" class="mk-link-btn mk-plan-add-all" disabled="@isBusy" @onclick="() => OpenPick(planned.Concat(partnerPlanned), topUp: true, null)">
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>@Loc["nut_plan_add_all_short"]
                     </button>
                 }
@@ -272,10 +272,42 @@
                 </button>
             }
         </div>
-        <button class="mk-btn is-lg is-block mk-plan-add" disabled="@isBusy" @onclick="() => AddFromPlanAsync(planned.Concat(partnerPlanned), topUp: true)">
+        <button class="mk-btn is-lg is-block mk-plan-add" disabled="@isBusy" @onclick="() => OpenPick(planned.Concat(partnerPlanned), topUp: true, null)">
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>@Loc["nut_plan_add_all"]
         </button>
     </div>
+</NxtBottomSheet>
+
+<NxtBottomSheet IsOpen="pickLines is not null" Title="@Loc["nut_pick_title"]" Eyebrow="@(pickTitle ?? Loc["nut_plan_week"])" OnDismiss="() => pickLines = null">
+    @if (pickLines is { } lines)
+    {
+        <div class="mk-sheet-body" dir="@Loc.Direction">
+            <div class="mk-pick-head">
+                <span class="mk-subtitle">@Loc["nut_pick_hint"]</span>
+                <button type="button" class="mk-link-btn" @onclick="ToggleAllPicks">@(picked.Count == lines.Count ? Loc["nut_pick_none"] : Loc["nut_pick_all"])</button>
+            </div>
+            <div class="mk-pick-list" role="group" aria-label="@Loc["nut_pick_title"]">
+                @foreach (var l in lines)
+                {
+                    var line = l;
+                    var on = picked.Contains(line.Key);
+                    var there = OnList(line);
+                    <button type="button" class="mk-pick-row @(on ? "is-on" : "")" role="checkbox" aria-checked="@(on ? "true" : "false")" @onclick="() => TogglePick(line.Key)">
+                        <span class="mk-check @(on ? "is-on" : "")" aria-hidden="true">@if (on) { <svg class="i" viewBox="0 0 24 24" width="14" height="14"><path d="M5 12l5 5 9-10"/></svg> }</span>
+                        <span class="mk-pick-name">
+                            <span>@line.Name</span>
+                            @if (there) { <span class="mk-subtitle mk-pick-there">@Loc["nut_pick_on_list"]</span> }
+                            else if (line.UsedIn > 1) { <span class="mk-subtitle">@Loc.T("nut_used_in", Loc.Num(line.UsedIn))</span> }
+                        </span>
+                        @if (LineAmount(line) is { Length: > 0 } amount) { <b class="mk-shop-amount">@amount</b> }
+                    </button>
+                }
+            </div>
+            <button class="mk-btn is-lg is-block mk-pick-add" disabled="@(picked.Count == 0 || isBusy)" @onclick="AddPickedAsync">
+                @(picked.Count == 0 ? Loc["nut_pick_choose"] : Loc.T("nut_pick_add", Loc.Num(picked.Count)))
+            </button>
+        </div>
+    }
 </NxtBottomSheet>
 
 <NxtBottomSheet IsOpen="showStorePicker" Title="@Loc["shopping_which_store"]" OnDismiss="() => showStorePicker = false">
@@ -335,7 +367,7 @@
             @{ var count = ShoppingAggregator.Merge([entry]).Count; }
             @if (count > 0)
             {
-                <button class="mk-btn is-lg is-block mk-plan-add" disabled="@isBusy" @onclick="() => AddFromPlanAsync([entry], topUp: false)">
+                <button class="mk-btn is-lg is-block mk-plan-add" disabled="@isBusy" @onclick="() => OpenPick([entry], topUp: false, entry.Meal.Name)">
                     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>@Loc.T("nut_plan_add_meal", Loc.Num(count))
                 </button>
             }
@@ -457,6 +489,11 @@
     // One change at a time. A live update that arrives meanwhile (often the echo of this very change) waits and
     // is applied once afterwards, so the list is never read half way through a change.
     private readonly SemaphoreSlim gate = new(1, 1);
+    // The ingredient picker: lines offered, the keys ticked, whether it is the whole week (top up) and the meal's name.
+    private List<MergedIngredient>? pickLines;
+    private readonly HashSet<string> picked = new();
+    private bool pickTopUp;
+    private string? pickTitle;
     private bool isBusy, refreshWaiting, editingSuggestions, showLater, showPlanned, showStorePicker, showMenu, showSuggest;
     private ElementReference addInput;
     private int focusSeq;
@@ -598,12 +635,46 @@
 
     // Puts planned ingredients on the list, only when asked: one meal's on top of what is there, or the whole week's
     // (topUp) raising what is there to what the plan needs. Each goes to the store it was last moved to.
-    private async Task AddFromPlanAsync(IEnumerable<PlannedEntry> entries, bool topUp)
+    // "Add ingredients" never adds on its own: it opens the ingredients with check boxes, none ticked, and only the
+    // ones the user ticks go on the list.
+    private void OpenPick(IEnumerable<PlannedEntry> entries, bool topUp, string? mealName)
     {
-        if (isBusy) return;
         var lines = ShoppingAggregator.Merge(entries);
         editing2 = null;
+        showPlanned = false;
         if (lines.Count == 0) { Toasts.Show(Loc["nut_plan_add_none_meal"]); return; }
+        (pickLines, pickTopUp, pickTitle) = (lines, topUp, mealName);
+        picked.Clear();
+    }
+
+    private void TogglePick(string key) { if (!picked.Remove(key)) picked.Add(key); }
+
+    private void ToggleAllPicks()
+    {
+        if (pickLines is null) return;
+        if (picked.Count == pickLines.Count) picked.Clear();
+        else foreach (var l in pickLines) picked.Add(l.Key);
+    }
+
+    private async Task AddPickedAsync()
+    {
+        if (pickLines is null || picked.Count == 0) return;
+        var lines = pickLines.Where(l => picked.Contains(l.Key)).ToList();
+        var topUp = pickTopUp;
+        pickLines = null;
+        await AddLinesAsync(lines, topUp);
+    }
+
+    // An ingredient line's amount as the list shows it ("1.2 kg", "3 pc"); empty when unmeasured.
+    private string LineAmount(MergedIngredient line) =>
+        ShoppingAggregator.Format(line.Quantity, line.Unit, Loc.NumberCulture()) is { } f ? NutFormat.Isolate($"{f.Amount} {Loc[UnitKey(f.Unit)]}") : "";
+
+    private bool OnList(MergedIngredient line) =>
+        AllItems.Any(x => !x.Item.IsBought && (x.Item.IngredientKey == line.Key || (string.IsNullOrEmpty(x.Item.IngredientKey) && string.Equals(x.Item.Name.Trim(), line.Name.Trim(), StringComparison.OrdinalIgnoreCase))));
+
+    private async Task AddLinesAsync(List<MergedIngredient> lines, bool topUp)
+    {
+        if (isBusy) return;
         PlanAdd? result = null;
         var ok = await ChangeAsync(async () =>
         {

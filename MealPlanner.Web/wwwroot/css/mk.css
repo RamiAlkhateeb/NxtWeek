@@ -1405,3 +1405,12 @@ body:has(.mk-addbar) .mk-undo, body:has(.mk-addbar) .nxt-toast { bottom: calc(va
 .mk-page .mk-plan-summary { min-height: 48px; }
 .mk-page .mk-due-line { min-height: 36px; }
 .mk-page .mk-later-toggle { min-height: 40px; }
+
+/* Shopping: choose which planned ingredients to add */
+.mk-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mk-pick-list { display: flex; flex-direction: column; max-height: 52dvh; overflow-y: auto; margin-inline: -4px; padding-inline: 4px; }
+.mk-pick-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 2px; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.mk-pick-row + .mk-pick-row { border-top: 1px solid var(--nxt-border); }
+.mk-pick-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.mk-pick-there { color: var(--mk-ok-ink, var(--mk-ok)); }
+.mk-pick-row .mk-check { pointer-events: none; }
