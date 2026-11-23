@@ -161,7 +161,7 @@ favicon service, else the emoji, else the first letter; asked once per store (`l
 Any item can be deleted, and "Clear list" empties every store in one write, both with Undo. Rows swipe (`nxtweek.swipeRows`): towards the reading end buys an item,
 towards the start removes it.
 The page runs one change at a time and applies a live update that arrives meanwhile right after it. Items ticked before 3.15 still show struck through and can be unticked; "Clear bought"
-removes only typed items and ones the plan no longer needs. Old accounts with several stores see all their items together.
+removes them. Old accounts with several stores see all their items together.
 
 Friends: each friend's week shows their meals (tap one to add it to your favourites) and, only when they share, calories
 and protein. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
