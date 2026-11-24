@@ -191,10 +191,9 @@
         </main>
 
         @* The add box, pinned above the tabs. While it has focus, "Buy again" opens above it (two rows of one-tap chips,
-           filtered by what is typed); otherwise one line offers what is usually due. With several stores, the store an
-           item goes to is picked inside the box. *@
+           filtered by what is typed); nothing shows above it otherwise. With several stores, the store an item goes to is
+           picked inside the box. *@
         var suggestions = Suggestions(everything);
-        var due = suggestions.Where(x => x.Due).Take(3).ToList();
         <div class="mk-addbar">
             @if ((showSuggest || editingSuggestions) && (suggestions.Count > 0 || editingSuggestions))
             {
@@ -223,13 +222,6 @@
                         @if (editingSuggestions && suggestions.Count == 0) { <span class="mk-subtitle">@Loc["nut_buy_again_none"]</span> }
                     </div>
                 </div>
-            }
-            else if (due.Count > 0)
-            {
-                <button type="button" class="mk-due-line" disabled="@isBusy" @onclick="() => AddSuggestionsAsync(due)">
-                    <span>@Loc.T("nut_due_line", string.Join(Loc["nut_list_sep"], due.Select(d => d.Name)))</span>
-                    <b><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>@(due.Count == 1 ? Loc["add"] : Loc["nut_due_add_all"])</b>
-                </button>
             }
             @* A real form: Enter on mobile keyboards submits it too. *@
             <form class="mk-quickadd" @onsubmit="QuickAddAsync" @onsubmit:preventDefault>
