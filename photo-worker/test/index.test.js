@@ -1,7 +1,7 @@
 // Run with: node --test photo-worker/test/*.test.js   (Node 20+, no packages)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { cleanSteps, cleanDetails, cleanStore, isOwner, englishDish, englishTwinId, ingredientWords, prompt, isAllowedOrigin, isUserKey, mondayOf, addDays } from "../src/index.js";
+import worker, { cleanSteps, cleanDetails, cleanStore, dbUrl, isOwner, englishDish, englishTwinId, ingredientWords, prompt, isAllowedOrigin, isUserKey, mondayOf, addDays } from "../src/index.js";
 
 const DB = "https://db.test";
 const catalog = {
@@ -284,4 +284,24 @@ test("cleanStore keeps only a plain domain and a short emoji", () => {
   assert.deepEqual(cleanStore('{"domain":"not a domain","emoji":"shop"}'), { domain: "", emoji: "" });
   assert.deepEqual(cleanStore("nothing"), { domain: "", emoji: "" });
   assert.deepEqual(cleanStore('{"domain":"rewe.de/path?x","emoji":"🥦"}'), { domain: "rewe.de", emoji: "🥦" });
+});
+
+test("dbUrl adds the FIREBASE_AUTH secret so the worker reads past the security rules", () => {
+  assert.equal(dbUrl({ FIREBASE_URL: "https://db.test/" }, "users/rami", "shallow=true"), "https://db.test/users/rami.json?shallow=true");
+  assert.equal(dbUrl({ FIREBASE_URL: "https://db.test" }, "MealCatalog/n1"), "https://db.test/MealCatalog/n1.json");
+  assert.equal(dbUrl({ FIREBASE_URL: "https://db.test", FIREBASE_AUTH: "s/e&c" }, "users/rami", "shallow=true"), "https://db.test/users/rami.json?shallow=true&auth=s%2Fe%26c");
+  assert.equal(dbUrl({ FIREBASE_URL: "https://db.test", FIREBASE_AUTH: "sec" }, "PhotoQuota/rami/2026-11-23"), "https://db.test/PhotoQuota/rami/2026-11-23.json?auth=sec");
+});
+
+test("/photo sends the database secret on every database request, the quota write included", async () => {
+  const { env, writes } = setup();
+  const seen = [];
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { seen.push(String(url)); return inner(url, init); };
+  const res = await worker.fetch(post({ mealId: "en_n12" }), { ...env, FIREBASE_AUTH: "sec" });
+  assert.equal(res.status, 200);
+  const db = seen.filter(u => u.startsWith(DB));
+  assert.ok(db.length >= 3);
+  assert.ok(db.every(u => u.includes("auth=sec")), db.join("\n"));
+  assert.equal(writes.length, 1);
 });

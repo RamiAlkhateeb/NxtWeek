@@ -222,7 +222,7 @@ public class LocalizationService : ILocalizationService
         ["settings_username_saved"] = new() { ["ar"] = "تم حفظ اسم المستخدم ✨", ["en"] = "Username saved successfully ✨", ["de"] = "Benutzername gespeichert ✨" },
         ["settings_username_copied"] = new() { ["ar"] = "تم نسخ اسم المستخدم.", ["en"] = "Username copied.", ["de"] = "Benutzername kopiert." },
         ["settings_recover_title"] = new() { ["ar"] = "استرجاع خطتي", ["en"] = "Recover My Plan", ["de"] = "Plan wiederherstellen" },
-        ["settings_recover_desc"] = new() { ["ar"] = "هل مسحت بيانات المتصفح أو غيّرت جهازك؟ استعد خططك ووجباتك باسم المستخدم الذي اخترته سابقاً.", ["en"] = "Cleared browser data or changed devices? Recover your plan and meals with your username.", ["de"] = "Browserdaten gelöscht oder Gerät gewechselt? Hol dir deinen Plan mit deinem Benutzernamen zurück." },
+        ["settings_recover_desc"] = new() { ["ar"] = "هل مسحت بيانات المتصفح أو غيّرت جهازك؟ افتح خطتك برمز الاسترجاع.", ["en"] = "Cleared browser data or changed devices? Open your plan with your recovery code.", ["de"] = "Browserdaten gelöscht oder Gerät gewechselt? Öffne deinen Plan mit deinem Wiederherstellungscode." },
         ["settings_install_title"] = new() { ["ar"] = "تثبيت على الشاشة الرئيسية", ["en"] = "Install on Home Screen", ["de"] = "Zum Startbildschirm hinzufügen" },
         ["settings_install_desc"] = new() { ["ar"] = "أضف مكدوس إلى شاشة هاتفك الرئيسية لفتحه كتطبيق سريع على أندرويد وiPhone.", ["en"] = "Add Makdous to your home screen for quick access on Android & iPhone.", ["de"] = "Füge Makdous zu deinem Startbildschirm hinzu — schneller Zugriff auf Android und iPhone." },
 
@@ -347,16 +347,36 @@ public class LocalizationService : ILocalizationService
         ["friends_subtitle"] = new() { ["ar"] = "خطّطوا أسبوعكم معاً", ["en"] = "Plan your week together", ["de"] = "Plant eure Woche gemeinsam" },
 
         // Recover
-        ["recover_subtitle"] = new() { ["ar"] = "أعد فتح خطتك باسم المستخدم بعد مسح بيانات المتصفح أو على جهاز جديد", ["en"] = "Restore your plan with your username after clearing browser data or on a new device", ["de"] = "Stelle deinen Plan mit deinem Benutzernamen wieder her — nach gelöschten Browserdaten oder auf einem neuen Gerät" },
-        ["recover_intro"] = new() { ["ar"] = "إذا اخترت اسم مستخدم سابقاً ثم حُذفت بيانات المتصفح (أو أضفت التطبيق من جديد)، يمكنك استعادة كل خططك ووجباتك بكتابة اسم المستخدم نفسه الذي اخترته سابقاً.", ["en"] = "If you previously set a username and browser data was cleared, you can recover all your plans and meals by typing the same username.", ["de"] = "Wenn du früher einen Benutzernamen gewählt hast und die Browserdaten gelöscht wurden, kannst du alle Pläne und Gerichte mit demselben Benutzernamen zurückholen." },
-        ["recover_prev_username"] = new() { ["ar"] = "اسم المستخدم السابق", ["en"] = "Previous Username", ["de"] = "Bisheriger Benutzername" },
+        ["recover_subtitle"] = new() { ["ar"] = "افتح خطتك على هذا الجهاز برمز الاسترجاع", ["en"] = "Open your plan on this device with your recovery code", ["de"] = "Öffne deinen Plan auf diesem Gerät mit deinem Wiederherstellungscode" },
+        ["recover_intro"] = new() { ["ar"] = "اكتب اسم المستخدم (أو البريد الإلكتروني الذي سجّلت به) ورمز الاسترجاع الذي حفظته عند إنشائه. اسم المستخدم وحده لا يكفي، حتى لا يستطيع أحد غيرك فتح خطتك.", ["en"] = "Enter your username (or the email you signed in with) and the recovery code you saved when you made it. A username alone is not enough, so nobody else can open your plan.", ["de"] = "Gib deinen Benutzernamen (oder die E-Mail, mit der du dich angemeldet hast) und den Wiederherstellungscode ein, den du beim Erstellen gespeichert hast. Der Benutzername allein reicht nicht, damit niemand sonst deinen Plan öffnen kann." },
+        ["recover_prev_username"] = new() { ["ar"] = "اسم المستخدم أو البريد الإلكتروني", ["en"] = "Username or email", ["de"] = "Benutzername oder E-Mail" },
         // {0} = username
-        ["recover_warning"] = new() { ["ar"] = "هذا الجهاز سيتحول الآن إلى حساب «{0}». لا يلزم إعادة تسمية أي شيء، وستُعرض كل خططك المخزّنة في السحابة.", ["en"] = "This device will switch to user '{0}'. All your cloud-saved plans will be loaded.", ["de"] = "Dieses Gerät wechselt jetzt zum Konto „{0}“. Alle in der Cloud gespeicherten Pläne werden geladen." },
         ["recover_busy"] = new() { ["ar"] = "جارٍ الاسترجاع...", ["en"] = "Recovering...", ["de"] = "Wird wiederhergestellt …" },
         ["recover_now"] = new() { ["ar"] = "استرجاع خطتي الآن", ["en"] = "Recover My Plan Now", ["de"] = "Plan jetzt wiederherstellen" },
         ["recover_back"] = new() { ["ar"] = "➔ العودة إلى الإعدادات", ["en"] = "← Back to Settings", ["de"] = "← Zurück zu den Einstellungen" },
         ["recover_already_using"] = new() { ["ar"] = "أنت تستخدم اسم المستخدم هذا بالفعل على هذا الجهاز.", ["en"] = "You are already using this username on this device.", ["de"] = "Du verwendest diesen Benutzernamen auf diesem Gerät bereits." },
-        ["recover_not_found"] = new() { ["ar"] = "لم نعثر على حساب بهذا الاسم. تأكد أنك كتبت اسم المستخدم الذي اخترته سابقاً، مع العلم أن البيانات المخزّنة كضيف (بدون اسم مستخدم) لا يمكن استرجاعها.", ["en"] = "No account found with this username. Ensure you entered your previously registered username.", ["de"] = "Kein Konto mit diesem Benutzernamen gefunden. Prüfe die Schreibweise — als Gast gespeicherte Daten lassen sich nicht wiederherstellen." },
+        ["recover_code_label"] = new() { ["ar"] = "رمز الاسترجاع", ["en"] = "Recovery code", ["de"] = "Wiederherstellungscode" },
+        ["recover_bad_code"] = new() { ["ar"] = "رمز الاسترجاع مكوّن من 20 حرفاً ورقماً.", ["en"] = "A recovery code has 20 letters and digits.", ["de"] = "Ein Wiederherstellungscode hat 20 Buchstaben und Ziffern." },
+        ["recover_wrong_code"] = new() { ["ar"] = "رمز الاسترجاع لا يطابق هذا الحساب.", ["en"] = "That recovery code does not match this account.", ["de"] = "Dieser Wiederherstellungscode passt nicht zu diesem Konto." },
+        ["recover_offline"] = new() { ["ar"] = "أنت غير متصل. اتصل بالإنترنت وحاول مرة أخرى.", ["en"] = "You're offline. Connect and try again.", ["de"] = "Du bist offline. Verbinde dich und versuche es erneut." },
+        ["recover_no_auth"] = new() { ["ar"] = "تسجيل الدخول غير متاح الآن، لذلك لا يمكن التحقق من الرمز. حاول لاحقاً.", ["en"] = "Sign-in isn't available right now, so the code can't be checked. Try again later.", ["de"] = "Die Anmeldung ist gerade nicht verfügbar, daher kann der Code nicht geprüft werden. Versuche es später erneut." },
+        ["recover_locked_title"] = new() { ["ar"] = "لا يستطيع هذا الجهاز فتح خطته", ["en"] = "This device can't open its plan", ["de"] = "Dieses Gerät kann seinen Plan nicht öffnen" },
+        ["recover_locked_desc"] = new() { ["ar"] = "صارت الخطط محمية بحيث لا تفتحها إلا أجهزتك أنت، ولم يُربط هذا الجهاز بخطته في الوقت المناسب. أدخل رمز الاسترجاع، أو اطلب من صاحب التطبيق ربط هذا الجهاز وأرسل له رقم الجهاز أدناه.", ["en"] = "Plans are now protected so that only your own devices can open them, and this device wasn't linked to its plan in time. Enter your recovery code, or ask the app's owner to link this device and send them the device ID below.", ["de"] = "Pläne sind jetzt geschützt, sodass nur deine eigenen Geräte sie öffnen können, und dieses Gerät wurde nicht rechtzeitig mit seinem Plan verknüpft. Gib deinen Wiederherstellungscode ein oder bitte den Betreiber der App, dieses Gerät zu verknüpfen, und schick ihm die Geräte-ID unten." },
+        ["recover_device_id"] = new() { ["ar"] = "رقم الجهاز: {0}", ["en"] = "Device ID: {0}", ["de"] = "Geräte-ID: {0}" },
+        ["recover_start_fresh"] = new() { ["ar"] = "ابدأ خطة جديدة على هذا الجهاز", ["en"] = "Start a new plan on this device", ["de"] = "Neuen Plan auf diesem Gerät beginnen" },
+        ["recover_start_fresh_hint"] = new() { ["ar"] = "تبقى خطتك القديمة محفوظة، ويمكن فتحها لاحقاً برمز الاسترجاع الخاص بها.", ["en"] = "Your old plan stays safe and can still be opened later with its recovery code.", ["de"] = "Dein alter Plan bleibt erhalten und lässt sich später mit seinem Wiederherstellungscode öffnen." },
+        ["recovery_title"] = new() { ["ar"] = "رمز الاسترجاع", ["en"] = "Recovery code", ["de"] = "Wiederherstellungscode" },
+        ["recovery_desc"] = new() { ["ar"] = "الطريقة الوحيدة لفتح خطتك على جهاز جديد أو بعد مسح بيانات المتصفح. احفظه في مكان آمن.", ["en"] = "The only way to open your plan on a new device or after clearing browser data. Keep it somewhere safe.", ["de"] = "Der einzige Weg, deinen Plan auf einem neuen Gerät oder nach dem Löschen der Browserdaten zu öffnen. Bewahre ihn sicher auf." },
+        ["recovery_none"] = new() { ["ar"] = "ليس لديك رمز استرجاع بعد.", ["en"] = "You don't have a recovery code yet.", ["de"] = "Du hast noch keinen Wiederherstellungscode." },
+        ["recovery_since"] = new() { ["ar"] = "أُنشئ رمزك الحالي في {0}.", ["en"] = "Your current code was made on {0}.", ["de"] = "Dein aktueller Code wurde am {0} erstellt." },
+        ["recovery_replace_hint"] = new() { ["ar"] = "الرمز الجديد يلغي القديم.", ["en"] = "A new code replaces the old one.", ["de"] = "Ein neuer Code ersetzt den alten." },
+        ["recovery_create"] = new() { ["ar"] = "إنشاء رمز استرجاع", ["en"] = "Create recovery code", ["de"] = "Wiederherstellungscode erstellen" },
+        ["recovery_replace"] = new() { ["ar"] = "إنشاء رمز جديد", ["en"] = "Make a new code", ["de"] = "Neuen Code erstellen" },
+        ["recovery_once"] = new() { ["ar"] = "اكتب هذا الرمز الآن واحفظه. يظهر مرة واحدة فقط ولا يمكننا عرضه مرة أخرى.", ["en"] = "Write this code down now. It is shown only once and we cannot show it again.", ["de"] = "Schreib dir diesen Code jetzt auf. Er wird nur einmal angezeigt und kann nicht erneut angezeigt werden." },
+        ["recovery_done"] = new() { ["ar"] = "حفظته", ["en"] = "I saved it", ["de"] = "Ich habe ihn gespeichert" },
+        ["recovery_copied"] = new() { ["ar"] = "تم نسخ الرمز", ["en"] = "Code copied", ["de"] = "Code kopiert" },
+        ["recovery_error"] = new() { ["ar"] = "تعذر إنشاء الرمز. تحقق من اتصالك وحاول مرة أخرى.", ["en"] = "Couldn't make a code. Check your connection and try again.", ["de"] = "Der Code konnte nicht erstellt werden. Prüfe deine Verbindung und versuche es erneut." },
+        ["recover_not_found"] = new() { ["ar"] = "لم نعثر على حساب بهذا الاسم. تأكد من كتابة اسم المستخدم أو البريد الإلكتروني كما هو.", ["en"] = "No account found with this username. Check how you typed the username or email.", ["de"] = "Kein Konto mit diesem Benutzernamen gefunden. Prüfe die Schreibweise des Benutzernamens oder der E-Mail." },
 
         // Install help & add-to-home carousel
         ["install_title"] = new() { ["ar"] = "تثبيت مكدوس", ["en"] = "Install Makdous", ["de"] = "Makdous installieren" },
@@ -392,19 +412,6 @@ public class LocalizationService : ILocalizationService
         ["not_found"] = new() { ["ar"] = "عذراً، لا يوجد شيء على هذا العنوان.", ["en"] = "Sorry, there's nothing at this address.", ["de"] = "Unter dieser Adresse gibt es leider nichts." },
         ["friends_discoverable"] = new() { ["ar"] = "أشخاص على مكدوس", ["en"] = "People on Makdous", ["de"] = "Leute bei Makdous" },
 
-        // Friends page
-        ["friends_need_username"] = new() { ["ar"] = "اختر اسم مستخدم من الإعدادات أولاً لتتمكن من إرسال أو قبول طلبات الصداقة.", ["en"] = "Choose a username in Settings first so you can send and accept friend requests.", ["de"] = "Wähle zuerst in den Einstellungen einen Benutzernamen, damit du Freundschaftsanfragen senden und annehmen kannst." },
-        ["friends_your_username"] = new() { ["ar"] = "اسم المستخدم الخاص بك", ["en"] = "Your username", ["de"] = "Dein Benutzername" },
-        ["friends_send_request"] = new() { ["ar"] = "إرسال طلب صداقة", ["en"] = "Send friend request", ["de"] = "Freundschaftsanfrage senden" },
-        ["friends_accept"] = new() { ["ar"] = "قبول طلب الصداقة", ["en"] = "Accept friend request", ["de"] = "Anfrage annehmen" },
-        ["friends_decline"] = new() { ["ar"] = "رفض طلب الصداقة", ["en"] = "Decline friend request", ["de"] = "Anfrage ablehnen" },
-        ["friends_empty"] = new() { ["ar"] = "شارك اسم المستخدم أعلاه وابدأ التخطيط مع أصدقائك.", ["en"] = "Share your username above and start planning with your friends.", ["de"] = "Teile deinen Benutzernamen von oben und plane gemeinsam mit deinen Freunden." },
-        ["friends_discover_hint"] = new() { ["ar"] = "أضفهم كأصدقاء وشاهد أسبوعهم مباشرة.", ["en"] = "Add them as friends and see their week right away.", ["de"] = "Füge sie als Freunde hinzu und sieh sofort ihre Woche." },
-        ["friends_request_sent"] = new() { ["ar"] = "تم إرسال طلب الصداقة ✨", ["en"] = "Friend request sent ✨", ["de"] = "Freundschaftsanfrage gesendet ✨" },
-        ["friends_request_sent_to"] = new() { ["ar"] = "تم إرسال طلب الصداقة إلى @{0} ✨", ["en"] = "Friend request sent to @{0} ✨", ["de"] = "Freundschaftsanfrage an @{0} gesendet ✨" },
-        ["friends_now_friends"] = new() { ["ar"] = "صرتما أصدقاء الآن 🎉", ["en"] = "You are friends now 🎉", ["de"] = "Ihr seid jetzt Freunde 🎉" },
-        ["friends_copy_failed"] = new() { ["ar"] = "تعذر النسخ. يمكنك تحديد الاسم ونسخه.", ["en"] = "Couldn't copy. You can select the name and copy it by hand.", ["de"] = "Kopieren fehlgeschlagen. Markiere den Namen und kopiere ihn von Hand." },
-
         // Friend week sync
         // {0} = friend's display name, {1} = the week's date range (e.g. "5 Oct – 11 Oct")
         // {0} = friend's display name
@@ -432,6 +439,8 @@ public class LocalizationService : ILocalizationService
         ["signin_continue"] = new() { ["ar"] = "متابعة", ["en"] = "Continue", ["de"] = "Weiter" },
         ["signin_guest"] = new() { ["ar"] = "تابع كضيف", ["en"] = "Continue as guest", ["de"] = "Als Gast fortfahren" },
         ["signin_guest_note"] = new() { ["ar"] = "يمكنك ربط بريدك لاحقاً من الإعدادات.", ["en"] = "You can link your email later in Settings.", ["de"] = "Du kannst deine E-Mail später in den Einstellungen verknüpfen." },
+        ["signin_other_device"] = new() { ["ar"] = "استخدمت هذا البريد على جهاز آخر؟", ["en"] = "Used this email on another device?", ["de"] = "Diese E-Mail schon auf einem anderen Gerät benutzt?" },
+        ["signin_other_device_link"] = new() { ["ar"] = "افتح خطتك برمز الاسترجاع", ["en"] = "Open your plan with your recovery code", ["de"] = "Öffne deinen Plan mit dem Wiederherstellungscode" },
         ["signin_invalid_email"] = new() { ["ar"] = "الرجاء إدخال بريد إلكتروني صحيح.", ["en"] = "Please enter a valid email address.", ["de"] = "Bitte gib eine gültige E-Mail-Adresse ein." },
         ["signin_failed"] = new() { ["ar"] = "حدث خطأ أثناء تسجيل الدخول: {0}", ["en"] = "Sign-in failed: {0}", ["de"] = "Anmeldung fehlgeschlagen: {0}" },
 

@@ -20,11 +20,15 @@ jobs:
         with:
           dotnet-version: '10.0.x' # Configured for your .NET 10 project
       
-      # 2. Build and publish the static files inside the runner
+      # 2. Run the tests; a failing test stops the deploy
+      - name: Test
+        run: dotnet test MealPlanner.Tests/MealPlanner.Tests.csproj -c Release
+
+      # 3. Build and publish the static files inside the runner
       - name: Publish Blazor App
         run: dotnet publish MealPlanner.Web/MealPlanner.Web.csproj -c Release -o output
 
-        # 3. Deploy the compiled assets straight to Firebase Hosting
+      # 4. Deploy the compiled assets straight to Firebase Hosting
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:

@@ -1,5 +1,6 @@
 @inject IAuthService Auth
 @inject IUserService UserService
+@inject IAccountAccess Access
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject ILocalizationService Loc
@@ -74,6 +75,7 @@ else
 
 @code {
     private bool isInitializing = true;
+    private bool locked;
     private bool needsEmailConfirmation;
     private bool showIosInstallGuide;
     private bool showFirstLaunchWizard;
@@ -89,6 +91,9 @@ else
             var linked = await Auth.CompleteStoredEmailLinkAsync();
             if (linked is null && await Auth.HasPendingEmailLinkAsync()) needsEmailConfirmation = true;
             await ResolveUserAsync(linked ?? await Auth.GetCurrentUserAsync(), await Auth.GetPendingEmailLinkUsernameAsync());
+            // This device is not a member of its account (docs/security.md): only a recovery code opens it now.
+            if (locked && !new Uri(Nav.Uri).AbsolutePath.StartsWith("/settings/recover", StringComparison.OrdinalIgnoreCase))
+                Nav.NavigateTo("settings/recover?locked=1", replace: true);
         }
         catch (Exception ex)
         {
@@ -122,24 +127,35 @@ else
         if (!user.IsGuest && !string.IsNullOrWhiteSpace(user.AuthUid))
         {
             var dataKey = await UserService.GetDataKeyForAuthUidAsync(user.AuthUid);
-            if (string.IsNullOrWhiteSpace(dataKey) && !string.IsNullOrWhiteSpace(pendingUsername))
+            // A link names a username in its URL; it only links an account this device is already a member of.
+            if (string.IsNullOrWhiteSpace(dataKey) && !string.IsNullOrWhiteSpace(pendingUsername) && await Access.IsMemberAsync(pendingUsername))
             {
                 await UserService.LinkAuthAccountAsync(pendingUsername, user.AuthUid, user.Email);
                 dataKey = pendingUsername;
             }
-            if (!string.IsNullOrWhiteSpace(dataKey))
+            if (!string.IsNullOrWhiteSpace(dataKey) && await Access.IsMemberAsync(dataKey))
             {
                 await Auth.SetActiveDataKeyAsync(dataKey);
                 user = await Auth.GetCurrentUserAsync();
             }
         }
         if (user is null || string.IsNullOrWhiteSpace(user.Uid)) return;
+        // Become (or stay) a member of the key before anything reads or writes under users/{key}.
+        if (await Access.EnsureAsync(user.Uid) == AccessResult.Denied) { locked = true; return; }
         var profile = await UserService.GetProfileAsync(user.Uid);
         if (profile is null)
         {
             profile = new UserProfile { Uid = user.Uid, DisplayName = user.IsGuest ? Loc["guest_name"] : user.DisplayName };
             await UserService.CreateProfileAsync(profile);
         }
+        _ = ReconcileFriendsAsync(user.Uid);
+    }
+
+    // In the background: friends who accepted or answered a request while this device was away.
+    private async Task ReconcileFriendsAsync(string key)
+    {
+        try { await UserService.ReconcileFriendsAsync(key); }
+        catch (Exception ex) { Console.WriteLine($"[App] Friend lists not reconciled: {ex.Message}"); }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

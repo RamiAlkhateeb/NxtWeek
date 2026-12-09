@@ -9,7 +9,7 @@ to 480 px and stores it at `MealPhotos/{mealId}`.
 
 - Only meals in `MealCatalog` that are not archived and have no shared photo yet are drawn; anything else is refused.
 - Requests are only accepted from the app's own sites (production, Firebase previews, localhost), for an account that
-  exists under `users/`.
+  exists under `users/` (read with the `FIREBASE_AUTH` secret, see "Database access").
 - Each account may have 10 photos drawn per week, Monday to Sunday in UTC (`WEEKLY_LIMIT` in `wrangler.toml`; keep
   `MealPhotoService.WeeklyLimit` in the app the same). The count is kept at `PhotoQuota/{key}/{monday}`; only pictures
   actually drawn count. The 11th answers 429 `weekly_limit` with the date it resets.
@@ -54,6 +54,14 @@ run by hand. It needs two repository secrets:
 - `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the **Edit Cloudflare Workers** template, with
   **Workers AI: Read** added (dash.cloudflare.com → My Profile → API Tokens).
 - `CLOUDFLARE_ACCOUNT_ID`: the account that owns `rami13195.workers.dev`.
+
+## Database access
+
+The database rules (`database.rules.json`, see `docs/security.md`) keep `users/` and `PhotoQuota/` private, so the
+worker needs its own credential: set the secret `FIREBASE_AUTH` to a Realtime Database secret (Firebase Console →
+Project settings → Service accounts → Database secrets) with `wrangler secret put FIREBASE_AUTH` or in the Cloudflare
+dashboard. Every database URL is built by `dbUrl`, which adds it as `auth=`. Without the secret the worker sends plain
+URLs, which only work while the database is still open. Set it before the strict rules are deployed.
 
 ## Test
 

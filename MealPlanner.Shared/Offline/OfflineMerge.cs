@@ -27,7 +27,7 @@ public static class OfflineMerge
     {
         var segments = Segments(path);
         if (segments.Length == 0) return false;
-        if (segments[0] is "MealPhotos" or "PhotoQuota") return false;
+        if (segments[0] is "MealPhotos" or "PhotoQuota" or "recovery") return false;
         return segments[0] == "users"
             ? segments.Length >= 2 && !segments.Skip(2).Any(s => PrivateSegments.Contains(s))
             : true;

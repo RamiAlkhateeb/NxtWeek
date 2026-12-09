@@ -241,14 +241,25 @@ async function updateServiceWorker() {
       }
       fire();
     };
-    try {
-      w.source = new EventSource(url);
-      w.source.addEventListener('put', onPut);
-      w.source.addEventListener('patch', () => { w.last = null; fire(); });
-    } catch { /* no streaming: the visibility reload below still works */ }
+    // The URL gets a fresh ID token (and the emulator namespace) on every connect; Firebase ends the stream with
+    // auth_revoked when the token expires, and it is opened again with a new one.
+    const open = async () => {
+      let query = '';
+      try { query = await window.nxtweek.firebase?.dbQuery?.() || ''; } catch { }
+      if (!watches.has(id)) return;
+      try {
+        w.source?.close();
+        w.source = new EventSource(query ? url + (url.includes('?') ? '&' : '?') + query : url);
+        w.source.addEventListener('put', onPut);
+        w.source.addEventListener('patch', () => { w.last = null; fire(); });
+        w.source.addEventListener('auth_revoked', () => { w.source?.close(); open(); });
+        w.source.addEventListener('cancel', () => w.source?.close()); // not allowed to read this path
+      } catch { /* no streaming: the visibility reload below still works */ }
+    };
     w.visible = () => { if (document.visibilityState === 'visible') fire(); };
     document.addEventListener('visibilitychange', w.visible);
     watches.set(id, w);
+    open();
     return id;
   };
   window.nxtweek.unwatch = id => {

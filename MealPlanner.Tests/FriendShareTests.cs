@@ -126,7 +126,9 @@ public class FriendShareTests
 
         var people = await Service(fake).GetRegisteredUsersAsync("me");
 
-        Assert.Equal(["omar", "sara"], people.Select(p => p.Username));
+        // A reservation names the account's key, which no longer has to be the username itself.
+        Assert.Equal(["omar", "sara", "stale"], people.Select(p => p.Username));
+        Assert.Equal("other", people.Single(p => p.Username == "stale").Uid);
         Assert.Equal(["/usernames.json"], fake.Requests);
     }
 }

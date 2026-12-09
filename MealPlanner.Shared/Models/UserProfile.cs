@@ -13,6 +13,9 @@ public class UserProfile
     public List<string> FavoriteMealIds { get; set; } = new();
     public Dictionary<string, ShoppingShop> Shopping { get; set; } = new();
     public List<string> FriendIds { get; set; } = new();
+    // The same friends as a map (users/{key}/friendKeys/{friendKey}: true): the security rules read it to decide who
+    // may see this user's week. Kept in step with FriendIds by IUserService.ReconcileFriendsAsync.
+    public Dictionary<string, bool> FriendKeys { get; set; } = new();
     public Dictionary<string, FriendRequest> IncomingFriendRequests { get; set; } = new();
     public List<string> OutgoingFriendRequestIds { get; set; } = new();
     // True once a first-time visitor's current week has been auto-generated so the

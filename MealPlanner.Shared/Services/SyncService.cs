@@ -62,15 +62,16 @@ public sealed class FirebaseSyncService(FirebaseRest db, INutritionStore store, 
 
     public async Task CancelAsync(string uid)
     {
+        // The rules let me see the partner's waiting request only when it is mine; anyone else's is refused.
         if (await GetOutgoingAsync(uid) is { Length: > 0 } partner
-            && await GetIncomingAsync(partner) is { } request && request.From == uid)
+            && await OrNullAsync(() => GetIncomingAsync(partner)) is { } request && request.From == uid)
             await DeleteAsync($"users/{Key(partner)}/syncRequest");
         await DeleteAsync($"users/{Key(uid)}/syncOutgoing");
     }
 
     public async Task DeclineAsync(string uid)
     {
-        if (await GetIncomingAsync(uid) is { } request && await GetOutgoingAsync(request.From) == uid)
+        if (await GetIncomingAsync(uid) is { } request && await OrNullAsync(() => GetOutgoingAsync(request.From)) == uid)
             await DeleteAsync($"users/{Key(request.From)}/syncOutgoing");
         await DeleteAsync($"users/{Key(uid)}/syncRequest");
     }
@@ -93,11 +94,14 @@ public sealed class FirebaseSyncService(FirebaseRest db, INutritionStore store, 
         foreach (var day in SyncMerge.Adopt(theirs, mine, today, today.AddDays(AdoptDays)))
             await store.SaveDayAsync(uid, day);
 
+        // The links first: the rules let me write the host's link only while their request to me waits, and their
+        // shopping list only once I am their partner.
+        await PutAsync($"users/{Key(host)}/sync", new SyncLink { Partner = uid, ListHost = host, Since = today });
+        await PutAsync($"users/{Key(uid)}/sync", new SyncLink { Partner = host, ListHost = host, Since = today });
+
         // My open items join the shared list; my own list stays as it was underneath.
         await CopyOpenItemsAsync(from: uid, to: host);
 
-        await PutAsync($"users/{Key(host)}/sync", new SyncLink { Partner = uid, ListHost = host, Since = today });
-        await PutAsync($"users/{Key(uid)}/sync", new SyncLink { Partner = host, ListHost = host, Since = today });
         await DeleteAsync($"users/{Key(uid)}/syncRequest");
         await DeleteAsync($"users/{Key(host)}/syncOutgoing");
         listOwner.Forget(uid);
@@ -155,6 +159,13 @@ public sealed class FirebaseSyncService(FirebaseRest db, INutritionStore store, 
         await db.GetAsync<Dictionary<string, ShoppingShop>>($"users/{Key(key)}/shopping") ?? new();
 
     private Task PutAsync<T>(string path, T value) => db.PutAsync(path, value);
+
+    // A read of another person's data that the rules may refuse: refused counts as nothing there.
+    private static async Task<T?> OrNullAsync<T>(Func<Task<T?>> read)
+    {
+        try { return await read(); }
+        catch (HttpRequestException ex) when (ex.StatusCode is not null) { return default; }
+    }
 
     private Task DeleteAsync(string path) => db.DeleteAsync(path);
 }

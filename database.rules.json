@@ -1,9 +1,180 @@
 {
+  // Makdous security rules. The design is explained in docs/security.md; read it before changing anything here.
+  //
+  // Every visitor signs in with Firebase Authentication (anonymous is enough), so each request carries auth.uid.
+  // An account's data lives under users/{key}. The key is opaque (new accounts: guest_<32 hex>; older accounts
+  // may still be keyed by a username or a sanitized e-mail). Who may use a key is written in members/{key}/{uid}:
+  // only those devices read or write users/{key}. A few narrow paths are open to friends and to the sync partner.
+  //
+  // Shorthands used below (spelled out in each rule, because rules have no functions):
+  //   ME      = root.child('authKeys').child(auth.uid).val()   the key this device says it uses
+  //   IS_ME   = authKeys/{uid} is a string and the device is a member of that key (so ME can be trusted)
+  //   FRIEND  = IS_ME && users/{key}/friendKeys/{ME} exists     the owner of {key} lists me as a friend
+  //   PARTNER = IS_ME && users/{key}/sync/partner === ME        the owner of {key} syncs meals and shopping with me
   "rules": {
-    // WARNING: There is currently NO server-side identity verification.
-    // Any visitor can read/write any household's or user's data by guessing/entering their email.
-    // This is a known, accepted limitation for the current testing phase.
-    ".read": "true",
-    ".write": "true"
+    ".read": false,
+    ".write": false,
+
+    // Public catalog: anyone may read; signed-in devices add and edit meals but never delete one
+    // (deleting and hiding in the app only set isArchived).
+    "MealCatalog": {
+      ".read": true,
+      "$mealId": {
+        ".write": "auth != null && newData.exists()"
+      }
+    },
+
+    // Shared AI meal photos, one JPEG data URL per meal.
+    "MealPhotos": {
+      ".read": true,
+      "$mealId": {
+        ".write": "auth != null",
+        ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length < 1000000"
+      }
+    },
+
+    // Written only by the photo worker, which holds a database credential and is not bound by these rules.
+    "PhotoQuota": {
+      "$key": {
+        ".read": "auth != null && root.child('members').child($key).child(auth.uid).exists()"
+      }
+    },
+
+    // Username reservations: public to signed-in devices (they are how people find each other). A free name may be
+    // taken for a key the device is a member of; a taken name may only be changed or released by its key's members.
+    "usernames": {
+      ".read": "auth != null",
+      "$name": {
+        ".write": "auth != null && ((data.exists() && data.child('userKey').isString() && root.child('members').child(data.child('userKey').val()).child(auth.uid).exists()) || (!data.exists() && newData.child('userKey').isString() && root.child('members').child(newData.child('userKey').val()).child(auth.uid).exists()))",
+        ".validate": "$name.matches(/^[a-z0-9_]{3,20}$/) && newData.child('userKey').isString()"
+      }
+    },
+
+    // Which key this device uses. It can only point at a key the device is a member of (now or in the same update).
+    "authKeys": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (newData.isString() && (root.child('members').child(newData.val()).child($uid).exists() || newData.parent().parent().child('members').child(newData.val()).child($uid).exists())))"
+      }
+    },
+
+    // Legacy link from an e-mail sign-in to a key; private to that sign-in.
+    "authUsers": {
+      "$authUid": {
+        ".read": "auth != null && auth.uid === $authUid",
+        ".write": "auth != null && auth.uid === $authUid"
+      }
+    },
+
+    // members/{key}/{uid}: the devices that may use users/{key}. A device joins a key in exactly three ways:
+    //  1. an existing member adds or removes it;
+    //  2. it creates a brand-new key: guest_<32 hex>, never used (no members, no data, no recovery code);
+    //  3. it proves the key's recovery code: the value written must equal the stored hash, which nobody can read.
+    // There is deliberately NO "claim an existing but unclaimed key" rule: every legacy key was listable while the
+    // database was open, so first-come claiming would hand accounts to whoever asks first. Legacy keys are claimed
+    // while the old open rules are still live, or by the owner (see docs/security.md, "Migration").
+    "members": {
+      "$key": {
+        ".read": "auth != null && data.child(auth.uid).exists()",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && (root.child('members').child($key).child(auth.uid).exists() || ($uid === auth.uid && $key.matches(/^guest_[0-9a-f]{32}$/) && !root.child('members').child($key).exists() && !root.child('users').child($key).exists() && !root.child('recovery').child($key).exists()) || ($uid === auth.uid && newData.isString() && root.child('recovery').child($key).child('hash').isString() && newData.val() === root.child('recovery').child($key).child('hash').val()))",
+          ".validate": "newData.val() === true || (newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/))"
+        }
+      }
+    },
+
+    // recovery/{key}/hash: SHA-256 of the recovery code (see RecoveryCode.cs). Never readable; set by members.
+    "recovery": {
+      "$key": {
+        ".read": false,
+        ".write": "auth != null && root.child('members').child($key).child(auth.uid).exists()",
+        ".validate": "newData.child('hash').isString() && newData.child('hash').val().matches(/^[0-9a-f]{64}$/)"
+      }
+    },
+
+    "users": {
+      "$key": {
+        // Members read and write everything, including the health data (nutritionProfile, body, progressPhotos).
+        ".read": "auth != null && root.child('members').child($key).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('members').child($key).child(auth.uid).exists()",
+
+        // Shown next to a username; the same names are public in usernames/ anyway.
+        "uid": { ".read": "auth != null" },
+        "username": { ".read": "auth != null" },
+        "displayName": { ".read": "auth != null" },
+
+        // Friends see the week (meals), favourites and what the owner chose to share. Never body data.
+        "favoriteMealIds": { ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()" },
+        "selectedMealIds": { ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()" },
+        "friendIds": { ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()" },
+        "firstWeekAutoFilled": { ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()" },
+        "shareNutrition": { ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()" },
+        "shareStats": { ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()" },
+        "sharedReview": { ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()" },
+        "weeklyPlan": { ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()" },
+
+        // Days: friends read them; the sync partner also writes them (mirrored meals).
+        "days": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()",
+          ".write": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()"
+        },
+
+        // friendKeys/{friendKey}: who may read the friend paths above. The owner manages it; the one who accepts a
+        // friend request adds itself to the sender's map, only while the sender's request is waiting with it.
+        "friendKeys": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()",
+          "$friend": {
+            ".write": "auth != null && newData.val() === true && root.child('authKeys').child(auth.uid).val() === $friend && root.child('members').child($friend).child(auth.uid).exists() && root.child('users').child($friend).child('incomingFriendRequests').child($key).exists()"
+          }
+        },
+
+        // A friend request waits under the recipient, keyed by the sender, who alone may write or withdraw it.
+        "incomingFriendRequests": {
+          "$sender": {
+            ".read": "auth != null && root.child('authKeys').child(auth.uid).val() === $sender && root.child('members').child($sender).child(auth.uid).exists()",
+            ".write": "auth != null && root.child('authKeys').child(auth.uid).val() === $sender && root.child('members').child($sender).child(auth.uid).exists()",
+            ".validate": "newData.child('senderUid').val() === $sender"
+          }
+        },
+
+        // The partner reads the link; the friend who was asked creates it (only while my request to them waits),
+        // and either partner removes it.
+        "sync": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()",
+          ".write": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && ((newData.exists() && newData.child('partner').val() === root.child('authKeys').child(auth.uid).val() && root.child('users').child($key).child('syncOutgoing').val() === root.child('authKeys').child(auth.uid).val()) || (!newData.exists() && data.child('partner').val() === root.child('authKeys').child(auth.uid).val()))"
+        },
+
+        // A sync request from a friend, which only that friend writes or withdraws.
+        "syncRequest": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && data.child('from').val() === root.child('authKeys').child(auth.uid).val()",
+          ".write": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && ((newData.exists() && newData.child('from').val() === root.child('authKeys').child(auth.uid).val() && root.child('users').child($key).child('friendKeys').child(root.child('authKeys').child(auth.uid).val()).exists()) || (!newData.exists() && data.child('from').val() === root.child('authKeys').child(auth.uid).val()))"
+        },
+
+        // The request I sent: the friend it went to may read it and clear it (accept or decline).
+        "syncOutgoing": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && data.val() === root.child('authKeys').child(auth.uid).val()",
+          ".write": "auth != null && !newData.exists() && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && data.val() === root.child('authKeys').child(auth.uid).val()"
+        },
+
+        // The shared shopping list lives with the list host; the sync partner reads and writes it.
+        "shopping": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()",
+          ".write": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()"
+        },
+        "shoppingRoutes": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()",
+          ".write": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()"
+        },
+        "shoppingHistory": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()",
+          ".write": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()"
+        },
+        "shoppingDismissed": {
+          ".read": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()",
+          ".write": "auth != null && root.child('authKeys').child(auth.uid).isString() && root.child('members').child(root.child('authKeys').child(auth.uid).val()).child(auth.uid).exists() && root.child('users').child($key).child('sync').child('partner').val() === root.child('authKeys').child(auth.uid).val()"
+        }
+      }
+    }
   }
 }

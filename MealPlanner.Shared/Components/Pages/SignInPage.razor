@@ -3,7 +3,7 @@
 @using MealPlanner.Shared.Models
 @implements IDisposable
 @inject IAuthService Auth
-@inject IUserService UserService
+@inject IAccountAccess Access
 @inject NavigationManager Nav
 @inject ILocalizationService Loc
 
@@ -23,6 +23,7 @@
         <button class="mk-btn is-lg is-block" @onclick="Submit" disabled="@(string.IsNullOrWhiteSpace(email) || isProcessing)">
             @(isProcessing ? Loc["loading"] : Loc["signin_continue"])
         </button>
+        <p class="mk-subtitle">@Loc["signin_other_device"] <a href="settings/recover">@Loc["signin_other_device_link"]</a></p>
     </div>
 
     <div class="mk-signin-guest">
@@ -66,13 +67,14 @@
 
         try
         {
-            // An e-mail that already has an account opens that account. A new e-mail keeps the data key
-            // the guest already plans under, so their week and lists carry over to the account.
+            // An e-mail account this device already belongs to opens that account. Anything else keeps the data
+            // key the guest already plans under, so their week and lists carry over. Typing an e-mail never opens
+            // somebody else's account: on another device that takes the recovery code (docs/security.md).
             var before = await Auth.GetCurrentUserAsync();
             var account = EmailUtils.Sanitize(email);
-            var existing = await UserService.HasDataAsync(account);
+            var member = await Access.IsMemberAsync(account);
             await Auth.SignInAsync(email);
-            if (existing)
+            if (member)
                 await Auth.SetActiveDataKeyAsync(account);
             else if (before is { IsGuest: true } && !string.IsNullOrWhiteSpace(before.Uid))
                 await Auth.SetActiveDataKeyAsync(before.Uid);

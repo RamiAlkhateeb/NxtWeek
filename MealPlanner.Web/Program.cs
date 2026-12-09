@@ -5,30 +5,48 @@ using MealPlanner.Web;
 using Microsoft.Extensions.DependencyInjection;
 using MealPlanner.Web.Services;
 using Nxt.UI;
+using Microsoft.JSInterop;
+using Microsoft.Extensions.Configuration;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-// Database requests go through the offline handler: reads are remembered, writes wait in an outbox without a connection.
+// Which Firebase to use: wwwroot/appsettings.json (production) or, for `dotnet run` (Development), the local
+// emulator in wwwroot/appsettings.Development.json. See docs/security.md.
+var section = builder.Configuration.GetSection("Firebase");
+var firebase = new FirebaseOptions
+{
+    DatabaseUrl = section["DatabaseUrl"] ?? "",
+    ApiKey = section["ApiKey"] ?? "",
+    AuthDomain = section["AuthDomain"] ?? "",
+    ProjectId = section["ProjectId"] ?? "",
+    AppId = section["AppId"] ?? "",
+    Namespace = section["Namespace"] ?? "",
+    AuthEmulatorUrl = section["AuthEmulatorUrl"] ?? ""
+};
+if (string.IsNullOrWhiteSpace(firebase.DatabaseUrl)) throw new InvalidOperationException("Firebase:DatabaseUrl is missing from wwwroot/appsettings.json.");
+builder.Services.AddSingleton(firebase);
+
+// Database requests go through the offline handler (reads are remembered, writes wait in an outbox without a
+// connection) and then the auth handler, which adds the device's Firebase ID token at the moment of sending.
+builder.Services.AddScoped<IFirebaseTokenSource, BrowserFirebaseTokenSource>();
 builder.Services.AddScoped<MealPlanner.Shared.Offline.OfflineState>();
 builder.Services.AddScoped(sp => new MealPlanner.Shared.Offline.OfflineHandler(
     sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>(), sp.GetRequiredService<FirebaseOptions>(), sp.GetRequiredService<MealPlanner.Shared.Offline.OfflineState>())
-{ InnerHandler = new HttpClientHandler() });
+{
+    InnerHandler = new FirebaseAuthHandler(sp.GetRequiredService<IFirebaseTokenSource>(), sp.GetRequiredService<FirebaseOptions>())
+    { InnerHandler = new HttpClientHandler() }
+});
 builder.Services.AddScoped(sp => new HttpClient(sp.GetRequiredService<MealPlanner.Shared.Offline.OfflineHandler>(), disposeHandler: false)
 { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
-
-
-builder.Services.AddSingleton(new FirebaseOptions
-{
-    DatabaseUrl = "https://meal-planner-af799-default-rtdb.europe-west1.firebasedatabase.app/"
-});
 
 builder.Services.AddScoped<FirebaseUserService>();
 builder.Services.AddScoped<IUserService>(sp => sp.GetRequiredService<FirebaseUserService>());
 builder.Services.AddScoped<FirebaseMealCatalogService>();
 builder.Services.AddScoped<IMealCatalogService>(sp => sp.GetRequiredService<FirebaseMealCatalogService>());
 builder.Services.AddScoped<FirebaseRest>();
+builder.Services.AddScoped<IAccountAccess, AccountAccess>();
 builder.Services.AddScoped<UndoService>();
 builder.Services.AddScoped<IShoppingListOwner, SyncedListOwner>();
 builder.Services.AddScoped<IShoppingListService, FirebaseShoppingListService>();
@@ -71,4 +89,8 @@ builder.Services.AddScoped<IMealPhotoService, MealPhotoService>();
 builder.Services.AddScoped<IRecipeService, RecipeService>();
 builder.Services.AddSingleton<IAisleService, AisleService>();
 
-await builder.Build().RunAsync();
+var host = builder.Build();
+// Starts Firebase Auth in the browser (anonymous sign-in); without it requests simply go without a token.
+try { await host.Services.GetRequiredService<IJSRuntime>().InvokeVoidAsync("nxtweek.firebase.init", firebase); }
+catch (JSException ex) { Console.WriteLine($"[Program] Firebase Auth did not start: {ex.Message}"); }
+await host.RunAsync();

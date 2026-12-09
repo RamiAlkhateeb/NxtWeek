@@ -157,7 +157,7 @@
                         <span class="mk-person-copy">
                             <strong>@friend.DisplayName</strong>
                             <span class="mk-subtitle">
-                                @(week is null ? friend.Uid : Loc.T("friends_planned_days", Loc.Num(PlannedDays(week))))
+                                @(week is null ? (string.IsNullOrWhiteSpace(friend.Username) ? friend.Uid : friend.Username) : Loc.T("friends_planned_days", Loc.Num(PlannedDays(week))))
                                 @if (link?.Partner == friend.Uid) { <span class="mk-tag is-ok">@Loc["nut_synced"]</span> }
                             </span>
                         </span>

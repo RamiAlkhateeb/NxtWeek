@@ -9,7 +9,7 @@ There is no mascot; do not add one.
 | Project | What lives there |
 |---|---|
 | `MealPlanner.Shared` | **All** pages, components, models and service interfaces. A Razor class library — this is where nearly every change goes. |
-| `MealPlanner.Tests` | xUnit tests for the pure logic in `MealPlanner.Shared/Nutrition` (targets, day totals, slots, stamps and check-in, weight trend, weekly summary, suggestions, shopping amounts). |
+| `MealPlanner.Tests` | xUnit tests for the pure logic in `MealPlanner.Shared/Nutrition` (targets, day totals, slots, stamps and check-in, weight trend, weekly summary, suggestions, shopping amounts), plus services against fake HTTP (recovery codes, account access, the auth handler). |
 | `MealPlanner.Web` | The WASM host: `Program.cs` (DI), `App.razor`, `MainLayout`, `wwwroot` (CSS, icons, illustrations, service worker), and the browser-specific service implementations. |
 
 ```bash
@@ -50,8 +50,13 @@ CSS uses logical alignment (`text-align: start`), never `right`.
 
 ## Data
 
-Firebase Realtime Database is the **source of truth**, reached over its REST API
-with an unauthenticated `HttpClient`. Every service reaches it through `FirebaseRest` (`Key` escapes a path key; `Get`,
+Firebase Realtime Database is the **source of truth**, reached over its REST API. Every device signs in with
+Firebase Anonymous Auth (`firebase-email-auth.js`) and `FirebaseAuthHandler` adds its ID token to each request
+(inside `OfflineHandler`, so cached reads and the outbox never hold a token). **Read `docs/security.md` before
+touching identity, keys or `database.rules.json`**: only members of a key (`members/{key}/{uid}`) may use
+`users/{key}`, friends and the sync partner reach a few listed paths only, and nobody writes another person's lists
+(friend lists catch up through `IUserService.ReconcileFriendsAsync`). A new path that another account must read or
+write needs its own rule. Every service reaches it through `FirebaseRest` (`Key` escapes a path key; `Get`,
 `Put`, `Patch`, `Delete` throw on failure, `Try…` return false or null; multi-path `Patch` on a parent or `""` for changes
 that must happen together; `GetWithETagAsync` / `TryPutIfMatchAsync` for a write that must not overwrite a change made
 meanwhile). Do not build database URLs or call `HttpClient` for the database anywhere else. The offline cache (below) is a convenience only — never treat
@@ -60,7 +65,7 @@ it as authoritative.
 Identity keys in `localStorage` (do **not** rename these; they are live user data):
 
 ```text
-nxtweek.guestId        # "guest_<guid>" or the chosen username
+nxtweek.guestId        # the account key: "guest_<guid>" (older accounts: a username or sanitized e-mail)
 nxtweek.activeUserKey
 nxtweek.language       # "ar" | "en" | "de"
 nxtweek.theme
@@ -69,6 +74,10 @@ nxtweek.theme
 | Data | Path |
 |---|---|
 | Meal catalog (shared by all users) | `MealCatalog/{id}` |
+| Devices that may use an account (anonymous Auth uids) / the key a device uses | `members/{key}/{uid}` / `authKeys/{uid}` |
+| Recovery code hash, never readable (`RecoveryCode`, `IAccountAccess`) | `recovery/{key}/hash` |
+| Username reservation, pointing at the account's key | `usernames/{name}` |
+| Friends allowed to read the friend paths (kept in step with `friendIds`) | `users/{key}/friendKeys/{friendKey}` |
 | Weekly plan | `users/{key}/weeklyPlan/{yyyy-MM-dd}` |
 | Favorites | `users/{key}/favoriteMealIds` |
 | Shopping list (stores with items; a store's `logoDomain` and `emoji` come from the AI) | `users/{key}/shopping` |
@@ -185,12 +194,17 @@ Direct `weeklyPlan` writes are invisible once a day exists under `days`; nothing
 Another user's data is read narrowly: `GetProfileAsync` does a `?shallow=true` read (Firebase answers every
 child with `true`, so it only tells which fields exist) and then reads each profile field on its own, so `days`, `body`, `nutritionProfile` and `shopping` never travel with a profile, and people are
 discovered from the `usernames` node, never by reading `users`. Friends see your meals; calories and
-protein only when `users/{key}/shareNutrition` is on; weight never. `CreateProfileAsync` never writes an
-empty username, display name or account link. E-mail sign-in opens `users/{sanitized e-mail}` when it
-exists; otherwise the guest's key is kept.
+protein only when `users/{key}/shareNutrition` is on; weight never. For anyone but a member the shallow read is
+refused, so `GetProfileAsync` then asks for each field and leaves the private ones empty. `CreateProfileAsync` never
+writes an empty username, display name or account link. Choosing a username only reserves it (`usernames/{name}` →
+`{ userKey }`) and sets `users/{key}/username`; the data never moves to a new key. E-mail sign-in opens
+`users/{sanitized e-mail}` only when this device is already a member of it; otherwise the guest's key is kept.
+Opening an account on another device takes its recovery code (`/settings/recover`); a username alone opens nothing.
 
-> Running the app locally talks to the **production** database. Seeding in
-> particular writes new catalog rows to it. Keep that in mind before `dotnet run`.
+> `dotnet run` is Development and uses the Firebase emulators (`wwwroot/appsettings.Development.json`, project
+> `demo-makdous`); start them first with `npx firebase-tools emulators:start --project demo-makdous --only auth,database`.
+> Published builds use production (`wwwroot/appsettings.json`). Running locally against production on purpose
+> (`-e ASPNETCORE_ENVIRONMENT=Production --no-launch-profile`) means the seeder writes catalog rows to it.
 
 ## Meal details
 
@@ -251,7 +265,7 @@ page, and for every meal without one from Settings → Advanced → Meal photos 
 its English twin's photo (`MealTwins.EnglishTwinId`: `n12`/`de_n12` → `en_n12`), and the worker draws from the English
 meal; the Arabic classics have curated English descriptions in `photo-worker/src/dishes.js` (add one when you seed an
 Arabic meal). "New photo" sends `replace`. The worker only draws
-catalog meals without a photo (unless replacing), for an existing account (`users/{key}`), from the app's own sites, with 10 photos per
+catalog meals without a photo (unless replacing), for an existing account (`users/{key}`, read with its `FIREBASE_AUTH` database secret), from the app's own sites, with 10 photos per
 account per week (`WEEKLY_LIMIT`, mirrored in `MealPhotoService.WeeklyLimit`; counted at `PhotoQuota`; the owner's code,
 the worker's `OWNER_CODE` secret entered under Meal photos and kept in `nxtweek.photoOwnerCode`, lifts it), 30 a minute per
 visitor and Cloudflare's daily allowance; its errors become

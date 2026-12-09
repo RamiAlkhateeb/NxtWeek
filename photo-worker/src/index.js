@@ -56,26 +56,25 @@ export default {
       if (!success) return json({ error: "busy" }, 429, cors);
     }
 
-    const db = env.FIREBASE_URL.replace(/\/$/, "");
     const userPath = encodeURIComponent(user);
-    if (!(await readJson(`${db}/users/${userPath}.json?shallow=true`))) return json({ error: "unknown_user" }, 403, cors);
+    if (!(await readJson(dbUrl(env, `users/${userPath}`, "shallow=true")))) return json({ error: "unknown_user" }, 403, cors);
 
     const limit = weeklyLimit(env);
     const owner = isOwner(env, ownerCode);
     const monday = mondayOf(new Date());
-    const quotaUrl = `${db}/PhotoQuota/${userPath}/${monday}.json`;
+    const quotaUrl = dbUrl(env, `PhotoQuota/${userPath}/${monday}`);
     const used = Number(await readJson(quotaUrl)) || 0;
     if (!owner && used >= limit) return json({ error: "weekly_limit", used, limit, resetsOn: addDays(monday, 7) }, 429, cors);
 
-    const meal = await readJson(`${db}/MealCatalog/${mealId}.json`);
+    const meal = await readJson(dbUrl(env, `MealCatalog/${mealId}`));
     if (!meal || meal.isArchived) return json({ error: "unknown_meal" }, 404, cors);
-    if (!replace && await readJson(`${db}/MealPhotos/${mealId}.json?shallow=true`)) return json({ error: "exists" }, 409, cors);
+    if (!replace && await readJson(dbUrl(env, `MealPhotos/${mealId}`, "shallow=true"))) return json({ error: "exists" }, 409, cors);
 
     // The same dish in English: reuse its photo, or draw from it.
     const twinId = englishTwinId(mealId, meal);
-    const twin = twinId ? await readJson(`${db}/MealCatalog/${twinId}.json`) : null;
+    const twin = twinId ? await readJson(dbUrl(env, `MealCatalog/${twinId}`)) : null;
     if (twin && !replace) {
-      const twinPhoto = await readJson(`${db}/MealPhotos/${twinId}.json`);
+      const twinPhoto = await readJson(dbUrl(env, `MealPhotos/${twinId}`));
       if (typeof twinPhoto === "string" && twinPhoto.startsWith("data:image/"))
         return json({ image: twinPhoto, reused: true, twin: twinId, used, limit }, 200, cors);
     }
@@ -109,9 +108,8 @@ async function steps(request, env, origin, cors) {
     const { success } = await env.PER_VISITOR.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
     if (!success) return json({ error: "busy" }, 429, cors);
   }
-  const db = env.FIREBASE_URL.replace(/\/$/, "");
-  if (!(await readJson(`${db}/users/${encodeURIComponent(user)}.json?shallow=true`))) return json({ error: "unknown_user" }, 403, cors);
-  const meal = await readJson(`${db}/MealCatalog/${mealId}.json`);
+  if (!(await readJson(dbUrl(env, `users/${encodeURIComponent(user)}`, "shallow=true")))) return json({ error: "unknown_user" }, 403, cors);
+  const meal = await readJson(dbUrl(env, `MealCatalog/${mealId}`));
   if (!meal || meal.isArchived) return json({ error: "unknown_meal" }, 404, cors);
   if (!replace && Array.isArray(meal.steps) && meal.steps.length) return json({ error: "exists" }, 409, cors);
 
@@ -148,8 +146,7 @@ async function textRequest(request, env, origin, cors) {
     const { success } = await env.PER_VISITOR.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
     if (!success) return { error: json({ error: "busy" }, 429, cors) };
   }
-  const db = env.FIREBASE_URL.replace(/\/$/, "");
-  if (!(await readJson(`${db}/users/${encodeURIComponent(user)}.json?shallow=true`))) return { error: json({ error: "unknown_user" }, 403, cors) };
+  if (!(await readJson(dbUrl(env, `users/${encodeURIComponent(user)}`, "shallow=true")))) return { error: json({ error: "unknown_user" }, 403, cors) };
   return { body };
 }
 
@@ -321,6 +318,15 @@ export function prompt({ name, look, ingredients }) {
     + ". One serving, plated as it is usually served, seen from slightly above, soft natural daylight, "
     + "plain light background, square framing with the dish in the centre. "
     + "No text, no labels, no logos, no hands, no people.";
+}
+
+/** A database REST URL. The security rules (database.rules.json) keep users/ and PhotoQuota/ private, so the worker
+ *  sends the FIREBASE_AUTH secret (a database secret or admin token, set with `wrangler secret put FIREBASE_AUTH`) as
+ *  `auth=`; without it the URL is the plain one, which only works while the database is still open. */
+export function dbUrl(env, path, query = "") {
+  const base = String(env.FIREBASE_URL || "").replace(/\/$/, "");
+  const params = [query, env.FIREBASE_AUTH ? `auth=${encodeURIComponent(env.FIREBASE_AUTH)}` : ""].filter(Boolean).join("&");
+  return `${base}/${path}.json${params ? `?${params}` : ""}`;
 }
 
 /** An account key as the app stores it under users/: no characters Firebase forbids in a key. */

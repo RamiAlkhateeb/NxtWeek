@@ -21,6 +21,8 @@ public interface IUserService
     Task SendFriendRequestAsync(string senderUid, string recipientUid);
     Task AcceptFriendRequestAsync(string uid, string senderUid);
     Task DeclineFriendRequestAsync(string uid, string senderUid);
+    /// <summary>Brings my own friend lists in step with requests others accepted or answered (see FriendLists).</summary>
+    Task ReconcileFriendsAsync(string uid);
     /// <summary>Opt in or out of showing friends daily calories and protein.</summary>
     Task SetShareNutritionAsync(string uid, bool share);
     /// <summary>The protein-challenge count, published only while sharing nutrition (users/{key}/shareStats).</summary>

@@ -1,92 +1,109 @@
 ﻿@page "/settings/recover"
-@using MealPlanner.Shared.Models
 @using MealPlanner.Shared.Services
+@implements IDisposable
 @inject IAuthService Auth
-@inject IUserService UserService
+@inject IAccountAccess Access
 @inject NavigationManager Nav
 @inject ILocalizationService Loc
 
+@* Opening an account on this device takes its recovery code (docs/security.md); a username alone never does.
+   With ?locked=1 the app sent us here because this device is not a member of its own key. *@
 <div class="app app-content-wrapper recover-page" dir="@Loc.Direction">
     <NxtPageHeader Icon="🔁" Title="@Loc["settings_recover_title"]" Subtitle="@Loc["recover_subtitle"]" />
 
-    <section class="recover-intro">
-        <p>@Loc["recover_intro"]</p>
-    </section>
+    @if (isLocked)
+    {
+        <section class="recover-intro">
+            <p><strong>@Loc["recover_locked_title"]</strong></p>
+            <p>@Loc["recover_locked_desc"]</p>
+            @if (!string.IsNullOrWhiteSpace(deviceId))
+            {
+                <p><small dir="ltr">@Loc.T("recover_device_id", deviceId)</small></p>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="recover-intro">
+            <p>@Loc["recover_intro"]</p>
+        </section>
+    }
 
     <section class="recover-form-section">
         <label for="recover-username">@Loc["recover_prev_username"]</label>
-        <div class="friend-add-form">
-            <input id="recover-username" class="ui-text-input" dir="ltr" @bind="usernameInput" @bind:event="oninput" placeholder="@Loc["settings_username_placeholder"]" autocomplete="off" />
-            <button class="friend-add-button" @onclick="Lookup" disabled="@(isBusy || string.IsNullOrWhiteSpace(usernameInput))" aria-label="@Loc["search"]">🔍</button>
-        </div>
+        <input id="recover-username" class="ui-text-input" dir="ltr" @bind="usernameInput" @bind:event="oninput" placeholder="@Loc["settings_username_placeholder"]" autocomplete="username" disabled="@isBusy" />
+
+        <label for="recover-code" class="recover-code-label">@Loc["recover_code_label"]</label>
+        <input id="recover-code" class="ui-text-input recover-code-input" dir="ltr" @bind="codeInput" @bind:event="oninput" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" disabled="@isBusy" />
+
         @if (!string.IsNullOrWhiteSpace(feedback))
         {
             <p class="friend-feedback @(isError ? "error" : "")">@feedback</p>
         }
-    </section>
-
-    @if (foundProfile is not null)
-    {
-        <section class="recover-found">
-            <div class="friend-avatar">@Initial(foundProfile.DisplayName)</div>
-            <div class="recover-found-copy">
-                <strong>@foundProfile.DisplayName</strong>
-                <small dir="ltr">@@@foundProfile.Username</small>
-            </div>
-        </section>
-
-        <p class="recover-warning">⚠️ @Loc.T("recover_warning", foundProfile.Username)</p>
 
         <div class="recover-actions">
-            <NxtButton Variant="primary" OnClick="ConfirmRecovery" Disabled="@isBusy">@(isBusy ? Loc["recover_busy"] : Loc["recover_now"])</NxtButton>
-            <NxtButton Variant="ghost" OnClick="ResetFound">@Loc["cancel"]</NxtButton>
+            <NxtButton Variant="primary" OnClick="Recover" Disabled="@(isBusy || string.IsNullOrWhiteSpace(usernameInput) || string.IsNullOrWhiteSpace(codeInput))">@(isBusy ? Loc["recover_busy"] : Loc["recover_now"])</NxtButton>
         </div>
-    }
+    </section>
 
-    <button class="recover-back-button" @onclick="GoBack">@Loc["recover_back"]</button>
+    @if (isLocked)
+    {
+        <section class="recover-form-section">
+            <p>@Loc["recover_start_fresh_hint"]</p>
+            <NxtButton Variant="ghost" OnClick="StartFresh" Disabled="@isBusy">@Loc["recover_start_fresh"]</NxtButton>
+        </section>
+    }
+    else
+    {
+        <button class="recover-back-button" @onclick="GoBack">@Loc["recover_back"]</button>
+    }
 </div>
 
 @code {
     private string uid = "";
     private string usernameInput = "";
+    private string codeInput = "";
     private string feedback = "";
+    private string? deviceId;
     private bool isError;
     private bool isBusy;
-    private UserProfile? foundProfile;
+    private bool isLocked;
 
     protected override async Task OnInitializedAsync()
     {
+        Loc.OnLanguageChanged += OnLanguage;
+        isLocked = new Uri(Nav.Uri).Query.Contains("locked=1", StringComparison.OrdinalIgnoreCase);
         var user = await Auth.GetCurrentUserAsync();
-        if (user is null || string.IsNullOrWhiteSpace(user.Uid)) return;
-        uid = user.Uid;
+        if (user is not null) uid = user.Uid;
+        if (isLocked) deviceId = await Access.GetDeviceIdAsync();
     }
 
-    private async Task Lookup()
+    private void OnLanguage() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Loc.OnLanguageChanged -= OnLanguage;
+
+    private async Task Recover()
     {
         feedback = "";
         isError = false;
-        foundProfile = null;
-        var username = usernameInput.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(username)) return;
-
-        if (string.Equals(uid, username, StringComparison.OrdinalIgnoreCase))
-        {
-            feedback = Loc["recover_already_using"];
-            return;
-        }
+        if (RecoveryCode.Normalize(codeInput) is null) { Fail("recover_bad_code"); return; }
+        if (RecoveryCode.Target(usernameInput) is null) { Fail("recover_not_found"); return; }
 
         isBusy = true;
         try
         {
-            var profile = await UserService.GetNamedProfileAsync(username);
-            if (profile is null)
+            var (result, key) = await Access.RecoverAsync(usernameInput, codeInput);
+            switch (result)
             {
-                isError = true;
-                feedback = Loc["recover_not_found"];
-                return;
+                case RecoverResult.Recovered when key is not null:
+                    if (!isLocked && string.Equals(key, uid, StringComparison.OrdinalIgnoreCase)) { feedback = Loc["recover_already_using"]; return; }
+                    await Auth.SetActiveDataKeyAsync(key);
+                    Nav.NavigateTo("/", forceLoad: true);
+                    return;
+                case RecoverResult.NotFound: Fail("recover_not_found"); break;
+                case RecoverResult.Offline: Fail("recover_offline"); break;
+                case RecoverResult.NoAuth: Fail("recover_no_auth"); break;
+                default: Fail("recover_wrong_code"); break;
             }
-            foundProfile = profile;
-            feedback = "";
         }
         catch (Exception ex)
         {
@@ -96,26 +113,20 @@
         finally { isBusy = false; }
     }
 
-    private async Task ConfirmRecovery()
+    // A new, empty plan on this device. The old key keeps its data and its members; its code still opens it.
+    private async Task StartFresh()
     {
-        if (foundProfile is null) return;
         isBusy = true;
-        feedback = "";
         try
         {
-            await Auth.SetActiveDataKeyAsync(foundProfile.Username);
+            var key = "guest_" + Guid.NewGuid().ToString("N");
+            if (await Access.EnsureAsync(key) is AccessResult.Denied) { Fail("recover_no_auth"); return; }
+            await Auth.SetActiveDataKeyAsync(key);
             Nav.NavigateTo("/", forceLoad: true);
         }
-        catch (Exception ex)
-        {
-            isError = true;
-            feedback = ex.Message;
-            isBusy = false;
-        }
+        finally { isBusy = false; }
     }
 
-    private void ResetFound() { foundProfile = null; feedback = ""; isError = false; }
+    private void Fail(string key) { isError = true; feedback = Loc[key]; }
     private void GoBack() => Nav.NavigateTo("/settings");
-
-    private static string Initial(string name) => string.IsNullOrWhiteSpace(name) ? "؟" : name.Trim()[0].ToString();
 }

@@ -1,0 +1,81 @@
+@using MealPlanner.Shared.Services
+@implements IDisposable
+@inject IAccountAccess Access
+@inject ILocalizationService Loc
+@inject IJSRuntime JS
+@inject ToastService Toasts
+
+@* The account's recovery code (docs/security.md): made here, shown once, only its hash is stored. Settings opens it
+   by itself right after a username is chosen, when the account has no code yet. *@
+<section class="mk-set-card">
+    <h3>@Loc["recovery_title"]</h3>
+    <p class="mk-subtitle">@Loc["recovery_desc"]</p>
+
+    @if (shownCode is not null)
+    {
+        <p class="mk-notice">@Loc["recovery_once"]</p>
+        <div class="mk-set-row">
+            <code class="mk-set-code recovery-code" dir="ltr">@shownCode</code>
+            <button class="mk-square-btn" aria-label="@Loc["copy"]" @onclick="Copy">
+                <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>
+            </button>
+        </div>
+        <button class="mk-btn is-soft is-block" @onclick="Hide">@Loc["recovery_done"]</button>
+    }
+    else
+    {
+        <p class="mk-set-hint">@(createdAt is { } at ? Loc.T("recovery_since", Loc.FormatDayDate(DateOnly.FromDateTime(at.ToLocalTime()))) : Loc["recovery_none"])</p>
+        @if (createdAt is not null) { <p class="mk-set-hint">@Loc["recovery_replace_hint"]</p> }
+        <button class="mk-btn is-soft is-sm" @onclick="CreateAsync" disabled="@(isBusy || string.IsNullOrWhiteSpace(AccountKey))">
+            @(createdAt is null ? Loc["recovery_create"] : Loc["recovery_replace"])
+        </button>
+    }
+    @if (!string.IsNullOrWhiteSpace(error)) { <p class="mk-notice is-error">@error</p> }
+</section>
+
+@code {
+    [Parameter] public string AccountKey { get; set; } = "";
+
+    private string? shownCode;
+    private DateTime? createdAt;
+    private string loadedFor = "";
+    private string error = "";
+    private bool isBusy;
+
+    protected override void OnInitialized() => Loc.OnLanguageChanged += OnLanguage;
+    private void OnLanguage() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Loc.OnLanguageChanged -= OnLanguage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrWhiteSpace(AccountKey) || AccountKey == loadedFor) return;
+        loadedFor = AccountKey;
+        createdAt = await Access.GetRecoveryCreatedAsync(AccountKey);
+    }
+
+    /// <summary>True when the account already has a code (Settings asks before making one by itself).</summary>
+    public async Task<bool> HasCodeAsync() => await Access.GetRecoveryCreatedAsync(AccountKey) is not null;
+
+    public async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(AccountKey)) return;
+        isBusy = true;
+        error = "";
+        try
+        {
+            shownCode = await Access.CreateRecoveryCodeAsync(AccountKey);
+            createdAt = DateTime.UtcNow;
+        }
+        catch { error = Loc["recovery_error"]; }
+        finally { isBusy = false; StateHasChanged(); }
+    }
+
+    private async Task Copy()
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", shownCode); Toasts.Show(Loc["recovery_copied"]); }
+        catch { /* the code is on screen to write down */ }
+    }
+
+    // Once hidden the code is gone for good: it exists nowhere but on the user's paper.
+    private void Hide() => shownCode = null;
+}
