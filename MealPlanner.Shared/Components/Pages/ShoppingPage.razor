@@ -20,17 +20,20 @@
 @inject LiveWatch Live
 @inject IJSRuntime JS
 @inject UndoService Undo
+@inject GestureTips Tips
 
 @* Shopping by servings: the meals still to cook from today to Sunday, and one list grouped by aisle. Nothing is added
    on its own: a planned meal's sheet has "Add ingredients" (its amounts on top of what is there), and "Add all" puts
    the week's ingredients on the list, raising what is already there to what the plan needs (ShoppingAggregator.AddFromPlan).
    Ticking an item as bought takes it off the list (with Undo) and remembers the purchase (ShoppingHistory): "Buy again"
    under the add box offers the things bought again and again (what is due first), one tap each, with a few staples while
-   the history is short. Typing filters them. "Buy later" in an item's sheet puts it aside for another trip: it waits
+   the history is short. Typing filters them. "Start shopping" switches to shopping mode for the trip: big rows, the
+   screen kept on, a "4 of 10 bought" bar and "Done", which offers to move what is left to Later (the trip survives a
+   reload, nxtweek.shopTrip). "Buy later" in an item's sheet puts it aside for another trip: it waits
    under "Later" at the end, is not counted or shared, and goes back to the list with one tap.
    While syncing with a friend the list is shared (it lives with the friend who asked), "Add all" counts both people's
    servings, and it updates live when either of you changes it. *@
-<div class="mk-page mk-shopping" dir="@Loc.Direction">
+<div class="mk-page mk-shopping @(trip is not null ? "is-trip" : "")" dir="@Loc.Direction">
     <header class="mk-header">
         <div class="mk-header-row">
             <BackButton Fallback="/" />
@@ -70,6 +73,22 @@
         var all = everything.Where(x => !x.Item.Later || x.Item.IsBought).ToList();
         var left = all.Count(x => !x.Item.IsBought);
         <main class="mk-stack">
+            @if (trip is not null)
+            {
+                @* Shopping mode: how far the trip is, the screen kept on, and Done. *@
+                var tripTotal = trip.Bought.Count + left;
+                var tripShare = tripTotal == 0 ? 0 : (double)trip.Bought.Count / tripTotal;
+                <section class="mk-trip-bar @(left == 0 ? "is-complete" : "")" aria-live="polite">
+                    <div class="mk-trip-copy">
+                        <span class="mk-trip-eyebrow">@Loc["nut_trip_now"]@if (awake) { <text> · @Loc["nut_trip_screen_on"]</text> }</span>
+                        <b>@(left == 0 ? Loc["nut_trip_all"] : Loc.T("nut_trip_progress", Loc.Num(trip.Bought.Count), Loc.Num(tripTotal)))</b>
+                        <span class="mk-trip-meter" role="progressbar" aria-valuemin="0" aria-valuemax="@tripTotal" aria-valuenow="@trip.Bought.Count"><i style="width:@((tripShare * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></i></span>
+                    </div>
+                    <button type="button" class="mk-btn @(left == 0 ? "is-ok" : "is-soft")" @onclick="FinishTripAsync">@Loc["nut_trip_done"]</button>
+                </section>
+            }
+            else
+            {
             @* The week's meals fold into one line; it opens them in a sheet (servings, meal prep, Add ingredients). *@
             <section class="mk-plan-line" aria-label="@Loc["nut_planned_meals"]">
                 @if (planned.Count == 0)
@@ -91,6 +110,7 @@
                     </button>
                 }
             </section>
+            }
 
             @* Rows swipe: towards the reading end ticks an item, towards the start removes it (nxtweek.swipeRows). *@
             <section class="mk-card mk-shop-card" aria-labelledby="list-h" @ref="listCard">
@@ -100,11 +120,39 @@
                     {
                         <span class="mk-tag @(left == 0 ? "is-ok" : "")" aria-label="@Loc.T("nut_shop_left", Loc.Num(left), Loc.Num(all.Count))">@Loc.T("nut_days_on_count", Loc.Num(left), Loc.Num(all.Count))</span>
                     }
+                    @if (trip is null && left > 0)
+                    {
+                        <button type="button" class="mk-trip-start" @onclick="StartTripAsync">
+                            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>@Loc["nut_trip_start"]
+                        </button>
+                    }
                 </div>
+
+                @{ var tip = trip is not null ? null : Tips.FirstToShow(left > 0 ? GestureTips.SwipeBuy : null, shops.Count > 1 && left > 0 ? GestureTips.FoldStore : null); }
+                @if (tip == GestureTips.SwipeBuy)
+                {
+                    <GestureTip Id="@GestureTips.SwipeBuy" Kind="swipe" Text="@Loc["nut_tip_swipe_buy"]" OnDismissed="StateHasChanged" />
+                }
+                else if (tip == GestureTips.FoldStore)
+                {
+                    <GestureTip Id="@GestureTips.FoldStore" Kind="tap" Text="@Loc["nut_tip_fold_store"]" OnDismissed="StateHasChanged" />
+                }
 
                 @if (all.Count == 0 && later.Count == 0)
                 {
-                    <p class="mk-subtitle mk-shop-empty">@Loc["nut_shop_empty"]</p>
+                    @* Empty: one clear way to fill it. *@
+                    var hasPlan = planned.Count + partnerPlanned.Count > 0;
+                    <div class="mk-shop-empty">
+                        <span class="mk-empty-art" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg></span>
+                        <b class="mk-empty-title">@Loc["nut_shop_empty_title"]</b>
+                        <span class="mk-subtitle">@(hasPlan ? Loc["nut_shop_empty_plan"] : Loc["nut_shop_empty_type"])</span>
+                        @if (hasPlan)
+                        {
+                            <button type="button" class="mk-btn" disabled="@isBusy" @onclick="() => OpenPick(planned.Concat(partnerPlanned), topUp: true, null)">
+                                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2l2 11h11l2-8H7"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>@Loc["nut_plan_add_week"]
+                            </button>
+                        }
+                    </div>
                 }
 
                 @if (shops.Count > 1)
@@ -147,8 +195,6 @@
                     @foreach (var (shop, item) in Ordered(all.Where(x => !x.Item.IsBought))) { @ItemRow(shop, item) }
                     @foreach (var (shop, item) in Ordered(all.Where(x => x.Item.IsBought))) { @ItemRow(shop, item) }
                 }
-
-                @if (all.Count > 0) { <p class="mk-shop-hint">@Loc["nut_swipe_hint"]</p> }
 
                 @if (later.Count > 0)
                 {
@@ -311,6 +357,14 @@
             </button>
         </div>
     }
+</NxtBottomSheet>
+
+<NxtBottomSheet IsOpen="confirmTripLeft > 0" Title="@Loc.T("nut_trip_left_title", Loc.Num(confirmTripLeft))" Eyebrow="@Loc["nut_trip_now"]" OnDismiss="() => confirmTripLeft = 0">
+    <div class="mk-sheet-body" dir="@Loc.Direction">
+        <p>@Loc["nut_trip_left_body"]</p>
+        <button class="mk-btn is-lg is-block" disabled="@isBusy" @onclick="() => EndTripAsync(moveLeftToLater: true)">@Loc["nut_trip_move_later"]</button>
+        <button class="mk-btn is-soft is-block" disabled="@isBusy" @onclick="() => EndTripAsync(moveLeftToLater: false)">@Loc["nut_trip_keep"]</button>
+    </div>
 </NxtBottomSheet>
 
 <NxtBottomSheet IsOpen="showStorePicker" Title="@Loc["shopping_which_store"]" OnDismiss="() => showStorePicker = false">
@@ -507,6 +561,16 @@
     // Stores folded away on this device (nxtweek.shopCollapsed), a convenience only.
     private HashSet<string> collapsedStores = new();
     private const string CollapsedKey = "nxtweek.shopCollapsed";
+    // Shopping mode for one trip: what was bought since "Start shopping" (kept on the device across a reload).
+    private sealed class ShoppingTrip
+    {
+        public DateTime StartedUtc { get; set; }
+        public HashSet<string> Bought { get; set; } = new();
+    }
+    private ShoppingTrip? trip;
+    private bool awake;
+    private int confirmTripLeft;
+    private const string TripKey = "nxtweek.shopTrip";
     private bool isBusy, refreshWaiting, editingSuggestions, showLater, showPlanned, showStorePicker, showMenu, showSuggest;
     private ElementReference addInput;
     private int focusSeq;
@@ -551,6 +615,8 @@
                 collapsedStores = System.Text.Json.JsonSerializer.Deserialize<HashSet<string>>(json) ?? new();
         }
         catch { collapsedStores = new(); }
+        await Tips.LoadAsync();
+        await RestoreTripAsync();
         await ReloadAsync();
         await WatchAsync();
     }
@@ -789,10 +855,13 @@
         var before = history.GetValueOrDefault(key);
         var bought = new Dictionary<string, ShoppingHistoryEntry> { [key] = ShoppingHistory.Record(before, item, DateTime.UtcNow) };
         shop.Items.Remove(item.Id);                                // optimistic: the row goes at once
+        if (trip is not null) { trip.Bought.Add(item.Id); _ = SaveTripAsync(); }
         StateHasChanged();
         if (await ChangeAsync(() => ShoppingListService.BuyItemsAsync(uid, [(shop.Id, item.Id)], dismiss, bought)))
             OfferUndo(Loc.T("nut_item_bought", item.Name), [(shop.Id, item)], dismiss.Keys.ToList(),
-                new Dictionary<string, ShoppingHistoryEntry?> { [key] = before });
+                new Dictionary<string, ShoppingHistoryEntry?> { [key] = before },
+                () => { if (trip?.Bought.Remove(item.Id) == true) _ = SaveTripAsync(); });
+        else if (trip?.Bought.Remove(item.Id) == true) _ = SaveTripAsync();
     }
 
     private List<string> Staples => Loc["nut_staples"].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
@@ -932,12 +1001,13 @@
     }
 
     private void OfferUndo(string text, List<(string ShopId, ShoppingItem Item)> items, List<string> undismiss,
-        IReadOnlyDictionary<string, ShoppingHistoryEntry?>? historyBefore = null)
+        IReadOnlyDictionary<string, ShoppingHistoryEntry?>? historyBefore = null, Action? undone = null)
     {
         Toasts.Hide();
         Undo.Offer(text, async () =>
         {
             if (!await ChangeAsync(() => ShoppingListService.RestoreItemsAsync(uid, items, undismiss, historyBefore))) throw new InvalidOperationException();
+            undone?.Invoke();
             await InvokeAsync(StateHasChanged);
         });
     }
@@ -949,6 +1019,7 @@
         var parts = id.Split('/', 2);
         if (parts.Length != 2 || shops.FirstOrDefault(s => s.Id == parts[0]) is not { } shop
             || shop.Items.Values.FirstOrDefault(i => i.Id == parts[1]) is not { } item) return;
+        _ = Tips.MarkSeenAsync(GestureTips.SwipeBuy);   // the swipe has been found
         if (action == "tick") await ToggleItemAsync(shop, item);
         else if (action == "remove") { _ = BuzzAsync(); await RemoveAsync(shop, item); }
         StateHasChanged();
@@ -1044,6 +1115,7 @@
 
     private Task ToggleStoreAsync(string shopId)
     {
+        _ = Tips.MarkSeenAsync(GestureTips.FoldStore);
         if (!collapsedStores.Remove(shopId)) collapsedStores.Add(shopId);
         return SaveCollapsedAsync();
     }
@@ -1070,10 +1142,77 @@
         catch { /* remembered for this visit only */ }
     }
 
+    // ----- shopping mode -----
+
+    private async Task StartTripAsync()
+    {
+        trip = new ShoppingTrip { StartedUtc = DateTime.UtcNow };
+        _ = BuzzAsync();
+        await SaveTripAsync();
+        await KeepAwakeAsync(true);
+    }
+
+    // A trip from the last few hours carries on after a reload (phones drop background pages while you shop).
+    private async Task RestoreTripAsync()
+    {
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", TripKey) is { Length: > 0 } json
+                && System.Text.Json.JsonSerializer.Deserialize<ShoppingTrip>(json) is { } saved
+                && DateTime.UtcNow - saved.StartedUtc < TimeSpan.FromHours(8))
+            {
+                trip = saved;
+                await KeepAwakeAsync(true);
+            }
+        }
+        catch { trip = null; }
+    }
+
+    private async Task SaveTripAsync()
+    {
+        try
+        {
+            if (trip is null) await JS.InvokeVoidAsync("localStorage.removeItem", TripKey);
+            else await JS.InvokeVoidAsync("localStorage.setItem", TripKey, System.Text.Json.JsonSerializer.Serialize(trip));
+        }
+        catch { /* this visit only */ }
+    }
+
+    private async Task KeepAwakeAsync(bool on)
+    {
+        try { awake = await JS.InvokeAsync<bool>("nxtweek.keepAwake", on); }
+        catch { awake = false; }
+    }
+
+    // Done: with items left, ask whether they wait for the next trip (Later) or stay on the list.
+    private async Task FinishTripAsync()
+    {
+        var left = AllItems.Count(x => !x.Item.IsBought && !x.Item.Later);
+        if (left > 0) { confirmTripLeft = left; return; }
+        await EndTripAsync(moveLeftToLater: false);
+    }
+
+    private async Task EndTripAsync(bool moveLeftToLater)
+    {
+        confirmTripLeft = 0;
+        if (moveLeftToLater)
+        {
+            var open = AllItems.Where(x => !x.Item.IsBought && !x.Item.Later).Select(x => (x.Shop.Id, x.Item.Id)).ToList();
+            if (!await ChangeAsync(() => ShoppingListService.SetLaterAsync(uid, open, true))) return;
+        }
+        var bought = trip?.Bought.Count ?? 0;
+        trip = null;
+        await SaveTripAsync();
+        await KeepAwakeAsync(false);
+        _ = BuzzAsync();
+        Toasts.Show(Loc.T("nut_trip_finished", Loc.Num(bought)));
+    }
+
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
 
     public void Dispose()
     {
+        if (trip is not null) _ = JS.InvokeAsync<bool>("nxtweek.keepAwake", false).AsTask();
         if (swipeWatch > 0) _ = JS.InvokeVoidAsync("nxtweek.swipeRows.unwatch", swipeWatch).AsTask();
         self?.Dispose();
         Loc.OnLanguageChanged -= OnLanguageChanged;

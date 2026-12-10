@@ -20,7 +20,7 @@
                     var on = d == Selected;
                     var dot = Dots.GetValueOrDefault(d);
                     var logged = Logged.Contains(d);
-                    <button type="button" class="mk-dchip @(on ? "is-on" : "") @(d == Today ? "is-today" : "")" aria-pressed="@(on ? "true" : "false")"
+                    <button type="button" class="mk-dchip @(on ? "is-on" : "") @(d == Today ? "is-today" : "")" data-drop-day="@d.ToString("yyyy-MM-dd")" aria-pressed="@(on ? "true" : "false")"
                             aria-label="@(logged ? Loc.T("nut_day_logged", Loc.FormatDayDate(d)) : Loc.FormatDayDate(d))" @onclick="() => OnSelect.InvokeAsync(d)">
                         <span class="mk-dchip-name">@Loc.GetDayAbbr(d.DayOfWeek)</span>
                         <span class="mk-dchip-num">@d.Day</span>

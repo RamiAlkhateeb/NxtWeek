@@ -94,7 +94,8 @@ stored under its first name, `PostWorkout`. Fields from before 3.1 (`days/*/type
 `trainingDays`, `overrides/rest` in `nutritionProfile`) are still read but never written; `INutritionStore.GetMealPrefsAsync`
 builds `mealPrefs` from them once. A slot entry is planned, eaten or skipped; skipped counts nowhere.
 
-Three bottom tabs: Week, Meals, Settings. Friends, Shopping and Progress open from icons in the Week header.
+Three bottom tabs: Week, Meals, Settings. Friends, Shopping and Progress open from icons in the Week header; below 420 px
+wide only Shopping stays and the rest (Friends with its request dot, Progress, Month view) fold into one menu (`mk-hdr-more`).
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
 save for everyone; goal and body data are saved only for a signed-in user, so a guest who declines to sign in
 continues with the default targets. Settings is grouped as You, App and Account.
@@ -114,7 +115,10 @@ and has no leftover switch any more (the `Leftover` field is still read). Every 
 (`nxtweek.js`). Slot cards have no tick button: once today's
 planned meal is past its time the card asks "Did you eat this?" (`DayStatus.NeedsCheckIn`); No marks it skipped.
 A meal is moved or copied to another slot or day through `IDayPlanService.MoveEntryAsync` / `CopyEntryAsync`
-(rules in `PlanMoves`: a move onto a taken slot swaps, a copy replaces). The assistant (`/ai-plan`) only has the
+(rules in `PlanMoves`: a move onto a taken slot swaps, a copy replaces). A filled slot card can also be held until it lifts
+and dragged onto another slot or a day in the strip (`nxtweek.dragMeal`, `data-drag-slot` / `data-drop-slot` /
+`data-drop-day`; the header pins while dragging), which moves it the same way, with Undo. A week with nothing planned from
+today on shows one card with "Surprise my week" and "Copy last week" (`ShowEmptyWeek`). The assistant (`/ai-plan`) only has the
 two on-device asks; there is no free-text Gemini chat.
 
 Meals: search, and the meal types (All, Meat, Chicken, Fish & seafood, Vegetarian) as chips under it, one tap each; the
@@ -142,7 +146,9 @@ their own `ramadanTimes`: show slot names with `Loc[prefs.NameKey(slot)]` and ti
 
 Shopping (`/shopping`) is shopping by servings: the meals still to cook from today to Sunday (not eaten, skipped or
 leftover) folded into one line ("Meals this week: n", opening a sheet of them), one list in shop order, and the add box
-pinned above the tabs (`mk-addbar`; Undo and toasts move up above it). Share, Add store, Clear bought and Clear list are in
+pinned above the tabs (`mk-addbar`; Undo and toasts move up above it). "Start shopping" turns on shopping mode for the trip (`nxtweek.shopTrip`, kept for 8 hours across a reload): big rows,
+the screen kept on (`nxtweek.keepAwake`), a sticky "4 of 10 bought" bar, and Done, which offers to move what is left to
+Later. An empty list shows one action, "Add this week's ingredients". Share, Add store, Clear bought and Clear list are in
 the header's ⋯ menu. Nothing goes on the list by itself: a meal's sheet (servings, meal prep) has "Add ingredients to the
 list" and the meals line has "Add ingredients" for the week; both open a picker of the ingredients with check boxes, none
 ticked ("Already on the list" marked, Select all), and only the ticked ones are added: one meal's amounts on top of what is
@@ -212,6 +218,10 @@ layout, a Makdous component because Nxt.UI's toast has no action): removing a me
 check-in, adding or removing a glass of water, removing or buying a shopping item and Clear list. The offer replaces the usual toast. Marking a meal eaten, ticking an
 item and swiping one away give a short vibration (`nxtweek.buzz`) where the phone supports it.
 
+Gestures are taught once each by a `GestureTip` (`GestureTips`, seen list in `nxtweek.tipsSeen` on the device): swipe
+to buy and fold a store on Shopping (not during a trip), hold the water ring (after a first glass) and drag a meal on Week.
+A tip goes for good on "Got it" or when the gesture is used; pages show at most one at a time (`FirstToShow`).
+
 ## Recipe steps and cooking mode
 
 A meal's page shows its steps (`MealCatalogItem.Steps`) with "Start cooking" (`/meal/{id}/cook`: one big step at a time,
@@ -263,6 +273,11 @@ archetype `Tag`, then a name keyword (matched in all three languages), then the
 `MealType`. Seeded meals carry a `Tags` entry so they resolve by tag.
 
 ## Look and feel
+
+The app should feel native: screens fade in (opacity only, so pinned bars stay put), taps give (`:active` scale), UI
+chrome cannot be selected or long-pressed for a callout, text fields are 16px (no iOS zoom), the tab bar is frosted and
+buzzes lightly on a tab change, and while typing `nxtweek.js` sets `.kb-open` and `--kb` on `<html>` so the tab bar steps
+aside and the add box, Undo, toasts and sheets sit on the keyboard. The manifest has Today, Shopping and Meals shortcuts.
 
 The 2.0 redesign (see `docs/REDESIGN.md`) lives in `MealPlanner.Web/wwwroot/css/mk.css` (`mk-*` classes, loaded after `app.css`); new UI should use those
 classes. `app.css` only keeps what the remaining legacy pages (recover, install) still use.

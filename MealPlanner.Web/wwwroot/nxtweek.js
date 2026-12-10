@@ -490,3 +490,167 @@ window.nxtweek.longPress = (() => {
         unwatch(id) { watched.get(id)?.(); watched.delete(id); }
     };
 })();
+
+// Drag a meal: hold a filled slot card ([data-drag-slot]) until it lifts, then drag it onto another slot of the day
+// ([data-drop-slot]) or a day in the strip ([data-drop-day]). Before it lifts, moving the finger scrolls as usual; once
+// lifted the page does not scroll (it creeps near the top and bottom edges instead). Release over a target calls
+// dotnetRef[method](fromSlot, toDay | null, toSlot | null); anywhere else puts it back. The click that follows is swallowed.
+window.nxtweek.dragMeal = (() => {
+    const watched = new Map();
+    let next = 1;
+    const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+        watch(root, dotnetRef, method, holdMs = 380) {
+            const id = next++;
+            let s = null; // { el, slot, x, y, timer, lifted, ghost, dx, dy, target, raf, lastX, lastY }
+            const targetAt = (x, y) => {
+                const hit = document.elementFromPoint(x, y);
+                const t = hit?.closest?.('[data-drop-slot], [data-drop-day]');
+                return t && t !== s.el && !t.closest('[inert]') ? t : null;
+            };
+            const lift = () => {
+                s.timer = 0; s.lifted = true;
+                const r = s.el.getBoundingClientRect();
+                const g = s.el.cloneNode(true);
+                g.removeAttribute('data-drop-slot'); g.removeAttribute('data-drag-slot');
+                g.classList.add('mk-drag-ghost');
+                Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', margin: 0, pointerEvents: 'none', zIndex: 2000 });
+                document.body.appendChild(g);
+                s.ghost = g; s.dx = s.x - r.left; s.dy = s.y - r.top;
+                s.el.classList.add('is-lifted');
+                document.documentElement.classList.add('mk-is-dragging');
+                window.nxtweek.buzz(18);
+                // Near the top or bottom edge (once the finger has moved there) the page creeps, and what lies under
+                // the finger is checked again as it does.
+                const creep = () => {
+                    if (!s?.lifted) return;
+                    const h = window.innerHeight, nav = 96;
+                    const step = !s.moved ? 0 : s.lastY < 64 ? -9 : s.lastY > h - nav - 40 ? 9 : 0;
+                    if (step) { window.scrollBy(0, step); moveTo(s.lastX, s.lastY); }
+                    s.raf = requestAnimationFrame(creep);
+                };
+                s.raf = requestAnimationFrame(creep);
+            };
+            const moveTo = (x, y) => {
+                if (Math.hypot(x - s.x, y - s.y) > 12) s.moved = true;
+                s.lastX = x; s.lastY = y;
+                s.ghost.style.left = (x - s.dx) + 'px';
+                s.ghost.style.top = (y - s.dy) + 'px';
+                const t = targetAt(x, y);
+                if (t !== s.target) {
+                    s.target?.classList.remove('is-drop-target');
+                    s.target = t;
+                    if (t) { t.classList.add('is-drop-target'); window.nxtweek.buzz(6); }
+                }
+            };
+            const finish = drop => {
+                if (!s) return;
+                const st = s; s = null;
+                clearTimeout(st.timer);
+                if (!st.lifted) return;
+                cancelAnimationFrame(st.raf);
+                st.target?.classList.remove('is-drop-target');
+                st.el.classList.remove('is-lifted');
+                document.documentElement.classList.remove('mk-is-dragging');
+                const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+                document.addEventListener('click', swallow, { capture: true, once: true });
+                setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 400);
+                const t = drop ? st.target : null;
+                if (t) {
+                    st.ghost.remove();
+                    dotnetRef.invokeMethodAsync(method, st.slot, t.dataset.dropDay ?? null, t.dataset.dropSlot ?? null).catch(() => { });
+                } else if (reduce()) {
+                    st.ghost.remove();
+                } else {
+                    const r = st.el.getBoundingClientRect();
+                    st.ghost.style.transition = 'left .18s ease, top .18s ease, opacity .18s ease';
+                    st.ghost.style.left = r.left + 'px'; st.ghost.style.top = r.top + 'px'; st.ghost.style.opacity = '0';
+                    setTimeout(() => st.ghost.remove(), 200);
+                }
+            };
+            const begin = (el, x, y) => {
+                s = { el, slot: el.dataset.dragSlot, x, y, lastX: x, lastY: y, lifted: false, target: null };
+                s.timer = setTimeout(lift, holdMs);
+            };
+            const pending = (x, y) => s && !s.lifted && Math.hypot(x - s.x, y - s.y) > 8;
+            // touch
+            const tStart = e => {
+                if (e.touches.length !== 1) return finish(false);
+                const el = e.target.closest?.('[data-drag-slot]');
+                if (!el || !root.contains(el) || e.target.closest('.mk-checkin button')) return;
+                begin(el, e.touches[0].clientX, e.touches[0].clientY);
+            };
+            const tMove = e => {
+                if (!s) return;
+                const p = e.touches[0];
+                if (pending(p.clientX, p.clientY)) { clearTimeout(s.timer); s = null; return; }
+                if (s.lifted) { if (e.cancelable) e.preventDefault(); moveTo(p.clientX, p.clientY); }
+            };
+            const tEnd = e => finish(e.type === 'touchend');
+            // mouse (desktop)
+            const mDown = e => {
+                if (e.button !== 0) return;
+                const el = e.target.closest?.('[data-drag-slot]');
+                if (!el || !root.contains(el) || e.target.closest('.mk-checkin button')) return;
+                begin(el, e.clientX, e.clientY);
+            };
+            const mMove = e => {
+                if (!s) return;
+                if (pending(e.clientX, e.clientY)) { clearTimeout(s.timer); s = null; return; }
+                if (s.lifted) { e.preventDefault(); moveTo(e.clientX, e.clientY); }
+            };
+            const mUp = () => finish(true);
+            const menu = e => { if (s) e.preventDefault(); };
+            root.addEventListener('touchstart', tStart, { passive: true });
+            document.addEventListener('touchmove', tMove, { passive: false });
+            document.addEventListener('touchend', tEnd);
+            document.addEventListener('touchcancel', tEnd);
+            root.addEventListener('mousedown', mDown);
+            document.addEventListener('mousemove', mMove);
+            document.addEventListener('mouseup', mUp);
+            root.addEventListener('contextmenu', menu);
+            watched.set(id, () => {
+                finish(false);
+                root.removeEventListener('touchstart', tStart);
+                document.removeEventListener('touchmove', tMove);
+                document.removeEventListener('touchend', tEnd);
+                document.removeEventListener('touchcancel', tEnd);
+                root.removeEventListener('mousedown', mDown);
+                document.removeEventListener('mousemove', mMove);
+                document.removeEventListener('mouseup', mUp);
+                root.removeEventListener('contextmenu', menu);
+            });
+            return id;
+        },
+        unwatch(id) { watched.get(id)?.(); watched.delete(id); }
+    };
+})();
+
+// The on-screen keyboard: while a text field has focus and the keyboard covers part of the screen, <html> gets
+// .kb-open and --kb (its height), so the tab bar steps aside and bars pinned to the bottom sit on the keyboard, the
+// way native apps do. Works whether the browser shrinks the page (Android) or slides the keyboard over it (iOS).
+(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    let tallest = window.innerHeight;
+    const typing = () => document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, [contenteditable="true"]');
+    const update = () => {
+        tallest = Math.max(tallest, window.innerHeight);
+        const covered = Math.max(0, root.clientHeight - vv.height - vv.offsetTop);
+        const shrunk = tallest - window.innerHeight;
+        const open = typing() && (covered > 120 || shrunk > 120);
+        root.classList.toggle('kb-open', !!open);
+        root.style.setProperty('--kb', (open ? covered : 0) + 'px');
+    };
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    window.addEventListener('orientationchange', () => { tallest = 0; setTimeout(update, 300); });
+    document.addEventListener('focusin', () => setTimeout(update, 60));
+    document.addEventListener('focusout', () => setTimeout(update, 60));
+})();
+
+// A light tick when a bottom tab is tapped, like native tab bars.
+document.addEventListener('click', e => {
+    if (e.target.closest?.('.mk-nav-item:not(.is-active)')) window.nxtweek.buzz(8);
+}, true);

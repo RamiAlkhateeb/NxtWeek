@@ -29,9 +29,36 @@
   ],
   "shortcuts": [
     {
+      "name": "اليوم",
+      "short_name": "اليوم",
+      "description": "وجبات اليوم",
+      "url": "./",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "المشتريات",
       "short_name": "المشتريات",
+      "description": "قائمة المشتريات",
       "url": "./shopping",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "الوجبات",
+      "short_name": "الوجبات",
+      "description": "مكتبة الوجبات",
+      "url": "./meals",
       "icons": [
         {
           "src": "icon-192.png",
@@ -42,5 +69,10 @@
     }
   ],
   "lang": "ar",
-  "dir": "rtl"
+  "dir": "rtl",
+  "categories": [
+    "food",
+    "lifestyle",
+    "health"
+  ]
 }
