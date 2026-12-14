@@ -1165,7 +1165,6 @@ html, body { background: var(--nxt-page); }
 .mk-shop-card { padding: 12px 16px 8px; display: flex; flex-direction: column; }
 .mk-shop-card .mk-shop-list-head { padding: 0 0 8px; }
 .mk-shop-card .mk-quickadd { margin-bottom: 4px; }
-.mk-shop-empty { padding: 8px 0 12px; margin: 0; }
 .mk-shop-card > .mk-btn { margin: 8px 0 6px; }
 .mk-shop-card .mk-quickadd { height: 48px; } .mk-shop-card .mk-quickadd-add { height: 40px; }
 .mk-bulk-photos { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--mk-hairline); }
@@ -1417,3 +1416,123 @@ body:has(.mk-addbar) .mk-undo, body:has(.mk-addbar) .nxt-toast { bottom: calc(va
 [dir="rtl"] .mk-store-head.is-folded .mk-store-chevron { transform: rotate(90deg); }
 .mk-store-head .mk-store-toggle + .mk-icon-btn { margin-inline-start: 0; }
 @media (prefers-reduced-motion: reduce) { .mk-store-chevron { transition: none; } }
+
+
+/* ======================================================================
+   3.21: shopping mode, drag to move, gesture tips, empty states, calmer
+   Week header, and a native feel
+   ====================================================================== */
+
+/* ----- native feel ----- */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+@media (display-mode: standalone) { html, body { overscroll-behavior-y: none; } }
+/* UI chrome is not text to select or long-press for a callout; content (notes, recipes) still is. */
+.mk-nav, .mk-header, .mk-btn, .mk-chip, .mk-icon-btn, .mk-slot, .mk-dchip, .mk-shop-item, .mk-plan-chip, .mk-menu-item,
+.mk-tip, .mk-trip-bar, .mk-store-head, .nxt-sheet button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* iOS zooms into text fields under 16px; native apps never do. */
+.mk-page input, .mk-page textarea, .mk-page select, .nxt-sheet input, .nxt-sheet textarea, .mk-addbar input { font-size: 16px; }
+/* Each screen fades in, the way a native screen arrives. (Opacity only: a transform would move pinned bars.) */
+@keyframes mk-page-in { from { opacity: 0; } }
+.mk-page { animation: mk-page-in .2s ease-out; }
+/* Press states: things you tap give a little. */
+.mk-slot-open, .mk-dchip, .mk-chip, .mk-plan-summary, .mk-trip-start, .mk-store-toggle, .mk-next-open, .mk-tip-ok { transition: transform .12s ease, opacity .12s ease; }
+.mk-slot-open:active, .mk-next-open:active, .mk-plan-summary:active { transform: scale(.98); }
+.mk-dchip:active, .mk-chip:active:not(:disabled), .mk-trip-start:active, .mk-tip-ok:active { transform: scale(.95); }
+.mk-shop-item-name:active, .mk-store-toggle:active { opacity: .6; }
+.mk-nav-item { -webkit-user-select: none; user-select: none; transition: transform .12s ease; }
+.mk-nav-item:active { transform: scale(.92); }
+/* The tab bar is frosted, like a native one. */
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .mk-nav { background: color-mix(in srgb, var(--nxt-card) 80%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
+}
+.mk-header { padding-top: max(16px, env(safe-area-inset-top)); }
+/* While typing, the tab bar steps aside and bars pinned to the bottom sit on the keyboard (--kb, nxtweek.js). */
+.kb-open .mk-nav { transform: translate(-50%, 110%); pointer-events: none; }
+.mk-nav { transition: transform .2s ease; }
+.kb-open .mk-addbar { bottom: calc(var(--kb, 0px) + 8px); }
+.kb-open .mk-fab, .kb-open .mk-details-cta { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    .mk-page { animation: none; }
+    .mk-nav, .mk-nav-item, .mk-slot-open, .mk-dchip, .mk-chip, .mk-plan-summary, .mk-trip-start, .mk-store-toggle, .mk-next-open, .mk-tip-ok { transition: none; }
+}
+
+/* ----- calmer Week header: narrow phones fold Friends and Progress into one menu ----- */
+.mk-hdr-more { display: none; }
+@media (max-width: 419px) {
+    .mk-hdr-wide { display: none; }
+    .mk-hdr-more { display: inline-flex; }
+}
+.mk-menu-label { flex: 1; min-width: 0; }
+.mk-menu-item { text-decoration: none; }
+.mk-nav-badge.is-inline { position: static; min-width: 22px; height: 22px; border-radius: 11px; font-size: 12px; line-height: 22px; padding: 0 6px; }
+
+/* ----- empty states with one action ----- */
+.mk-empty-week, .mk-shop-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+.mk-empty-week { padding: 20px 16px 16px; }
+.mk-shop-empty { padding: 18px 8px 14px; }
+.mk-empty-art { width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; background: var(--mk-accent-soft); color: var(--mk-accent-ink); margin-bottom: 4px; }
+.mk-empty-art svg { width: 26px; height: 26px; }
+.mk-empty-title { font-size: 17px; font-weight: 800; }
+.mk-empty-week .mk-subtitle, .mk-shop-empty .mk-subtitle { max-width: 30ch; }
+.mk-empty-week .mk-btn-row { justify-content: center; margin-top: 8px; width: 100%; }
+.mk-shop-empty > .mk-btn { margin-top: 8px; }
+.mk-empty-week .mk-btn svg, .mk-shop-empty .mk-btn svg { width: 18px; height: 18px; }
+
+/* ----- one-time gesture tips ----- */
+.mk-tip { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; padding-inline: 12px 10px; border-radius: 18px;
+  background: var(--nxt-ink); color: var(--nxt-on-ink); font-size: 13.5px; font-weight: 600; line-height: 1.35; animation: mk-tip-in .25s ease-out; }
+.mk-shop-card > .mk-tip { margin: 2px 0 8px; }
+.mk-tip-art { position: relative; flex: none; width: 44px; height: 32px; }
+.mk-tip-track { position: absolute; inset: 13px 4px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--nxt-on-ink) 22%, transparent); }
+.mk-tip-hand { position: absolute; top: 4px; inset-inline-start: 10px; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mk-tip.is-swipe .mk-tip-hand { animation: mk-tip-swipe 1.6s ease-in-out infinite; }
+.mk-tip.is-drag .mk-tip-hand { animation: mk-tip-drag 1.8s ease-in-out infinite; }
+.mk-tip.is-hold .mk-tip-hand, .mk-tip.is-tap .mk-tip-hand { inset-inline-start: 10px; animation: mk-tip-hold 1.4s ease-in-out infinite; }
+.mk-tip.is-hold .mk-tip-track, .mk-tip.is-tap .mk-tip-track { inset: 6px 12px; height: 20px; border-radius: 50%; animation: mk-tip-ring 1.4s ease-out infinite; }
+.mk-tip-text { flex: 1; min-width: 0; }
+.mk-tip-ok { flex: none; min-height: 36px; padding: 0 12px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--nxt-on-ink) 16%, transparent); color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
+@keyframes mk-tip-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes mk-tip-swipe { 0%, 15% { transform: translateX(-6px); } 60%, 100% { transform: translateX(14px); opacity: .9; } }
+[dir="rtl"] .mk-tip.is-swipe .mk-tip-hand, .mk-tip[dir="rtl"].is-swipe .mk-tip-hand { animation-name: mk-tip-swipe-rtl; }
+@keyframes mk-tip-swipe-rtl { 0%, 15% { transform: translateX(6px); } 60%, 100% { transform: translateX(-14px); opacity: .9; } }
+@keyframes mk-tip-drag { 0%, 20% { transform: translate(0, 4px) scale(1); } 35% { transform: translate(0, 2px) scale(.9); } 80%, 100% { transform: translate(10px, -6px) scale(.9); } }
+@keyframes mk-tip-hold { 0%, 100% { transform: scale(1); } 40%, 70% { transform: scale(.88); } }
+@keyframes mk-tip-ring { 0%, 30% { opacity: 0; transform: scale(.6); } 60% { opacity: 1; } 100% { opacity: 0; transform: scale(1.2); } }
+@media (prefers-reduced-motion: reduce) { .mk-tip, .mk-tip-hand, .mk-tip-track { animation: none !important; } }
+
+/* ----- drag a meal ----- */
+.mk-slot.is-filled { -webkit-touch-callout: none; }
+.mk-slot.is-lifted { opacity: .35; }
+.mk-drag-ghost { box-shadow: 0 18px 40px rgba(0,0,0,.22); transform: scale(1.03) rotate(-1deg); border-radius: var(--mk-radius-row); transition: none; }
+.mk-is-dragging, .mk-is-dragging * { -webkit-user-select: none !important; user-select: none !important; cursor: grabbing; }
+.mk-is-dragging .mk-slot:not(.is-lifted), .mk-is-dragging .mk-dchip { outline: 2px dashed color-mix(in srgb, var(--nxt-accent) 45%, transparent); outline-offset: 2px; }
+.mk-slot.is-drop-target, .mk-dchip.is-drop-target { outline: 2px solid var(--nxt-accent) !important; outline-offset: 2px; background: var(--mk-accent-soft); }
+
+/* ----- shopping mode ----- */
+.mk-trip-start { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 0; border-radius: 99px;
+  background: var(--nxt-ink); color: var(--nxt-on-ink); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.mk-trip-start svg { width: 16px; height: 16px; }
+.mk-shop-list-head { justify-content: flex-start; }
+.mk-trip-bar { position: sticky; top: 8px; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; padding-inline: 16px 12px;
+  border-radius: 22px; background: var(--nxt-card); box-shadow: 0 0 0 1px var(--nxt-border), 0 8px 24px rgba(0,0,0,.08); }
+.mk-trip-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mk-trip-copy > b { font-size: 18px; font-weight: 800; }
+.mk-trip-eyebrow { font-size: 12px; font-weight: 700; color: var(--mk-muted); }
+.mk-trip-meter { display: block; height: 8px; border-radius: 4px; background: var(--nxt-inset); overflow: hidden; }
+.mk-trip-meter i { display: block; height: 100%; border-radius: 4px; background: var(--mk-ok); transition: width .3s ease; }
+.mk-trip-bar.is-complete { background: var(--mk-ok-soft); }
+.mk-trip-bar .mk-btn { flex: none; height: 44px; }
+.mk-btn.is-ok { background: var(--mk-ok); color: #fff; }
+.mk-shopping.is-trip .mk-shop-item { min-height: 64px; gap: 14px; }
+.mk-shopping.is-trip .mk-shop-item-name { font-size: 18px; font-weight: 600; }
+.mk-shopping.is-trip .mk-shop-amount { font-size: 16px; }
+.mk-shopping.is-trip .mk-check { width: 34px; height: 34px; }
+.mk-shopping.is-trip .mk-store-head-name { font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .mk-trip-meter i { transition: none; } }
+/* While a meal is lifted, the day strip pins to the top so every day of the week is a place to drop it. */
+.mk-is-dragging .mk-week > .mk-header { position: sticky; top: 0; z-index: 40; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+.mk-week > .mk-tip { margin: 12px 16px 0; }
+/* With the keyboard up, Undo, messages and bottom sheets sit above it too. */
+.kb-open .mk-undo, .kb-open .nxt-toast, .kb-open body:has(.mk-addbar) .mk-undo, .kb-open body:has(.mk-addbar) .nxt-toast { bottom: calc(var(--kb, 0px) + 84px); }
+.kb-open .nxt-sheet-backdrop { padding-bottom: var(--kb, 0px); }
+.kb-open .nxt-sheet { max-height: calc(90dvh - var(--kb, 0px)); }

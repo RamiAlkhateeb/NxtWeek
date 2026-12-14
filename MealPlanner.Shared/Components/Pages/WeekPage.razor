@@ -15,11 +15,12 @@
 @inject ToastService Toasts
 @inject UndoService Undo
 @inject LiveWatch Live
+@inject GestureTips Tips
 @implements IAsyncDisposable
 
 @* One day at a time: the day strip, the day's targets and its slots (the meals the user
    eats, sorted by their times). *@
-<div class="mk-page mk-week" dir="@Loc.Direction">
+<div class="mk-page mk-week" dir="@Loc.Direction" @ref="pageRoot">
     <header class="mk-header">
         <div class="mk-header-row">
             @* The date is the way into Month view; on another day a "Today" chip jumps back. *@
@@ -36,17 +37,23 @@
                     <button type="button" class="mk-today-chip" @onclick="GoToTodayAsync">@Loc["nut_today"]</button>
                 }
             </div>
+            @* Wide phones show Friends, Shopping and Progress; narrow ones keep Shopping and fold the rest into one menu. *@
             <div class="mk-header-actions">
-                <a class="mk-icon-btn mk-has-dot" href="friends" aria-label="@(friendRequests > 0 ? Loc.T("nut_friends_requests", friendRequests) : Loc["nut_friends"])">
+                <a class="mk-icon-btn mk-has-dot mk-hdr-wide" href="friends" aria-label="@(friendRequests > 0 ? Loc.T("nut_friends_requests", friendRequests) : Loc["nut_friends"])">
                     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2.1.6 3.5 2.3 3.5 5.2"/></svg>
                     @if (friendRequests > 0) { <span class="mk-dot" aria-hidden="true"></span> }
                 </a>
                 <a class="mk-icon-btn" href="shopping" aria-label="@Loc["nut_shopping"]">
                     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
                 </a>
-                <a class="mk-icon-btn" href="progress" aria-label="@Loc["nut_progress"]">
+                <a class="mk-icon-btn mk-hdr-wide" href="progress" aria-label="@Loc["nut_progress"]">
                     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
                 </a>
+                <button type="button" class="mk-icon-btn mk-has-dot mk-hdr-more" aria-haspopup="dialog"
+                        aria-label="@(friendRequests > 0 ? $"{Loc["nut_week_more"]}. {Loc.T("nut_friends_requests", friendRequests)}" : Loc["nut_week_more"])" @onclick="() => showMore = true">
+                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg>
+                    @if (friendRequests > 0) { <span class="mk-dot" aria-hidden="true"></span> }
+                </button>
             </div>
         </div>
 
@@ -92,6 +99,29 @@
                     <span>@Loc["nut_iftar_tip"]</span>
                 </div>
             }
+            @if (ShowEmptyWeek)
+            {
+                @* An empty week, from today on: fill it in one tap, or add meals one by one below. *@
+                <section class="mk-card mk-empty-week">
+                    <span class="mk-empty-art" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9.5 15h5M12 12.5v5"/></svg></span>
+                    <b class="mk-empty-title">@Loc["nut_empty_week_title"]</b>
+                    <span class="mk-subtitle">@Loc["nut_empty_week_body"]</span>
+                    <div class="mk-btn-row">
+                        @if (EmptyUpcomingMeal1.Count > 0)
+                        {
+                            <button class="mk-btn is-pink" @onclick="() => showSurpriseConfirm = true">
+                                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>@Loc["week_surprise_week"]
+                            </button>
+                        }
+                        @if (LastWeekHasMeals)
+                        {
+                            <button class="mk-btn is-soft" disabled="@isCopying" @onclick="() => CopyWeekFromAsync(WeekStart.AddDays(-7))">
+                                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>@Loc["nut_copy_last_week"]
+                            </button>
+                        }
+                    </div>
+                </section>
+            }
             @if (ShowCopyCard)
             {
                 <section class="mk-card mk-copy-card">
@@ -100,7 +130,7 @@
                         <span class="mk-set-link-copy"><b>@Loc["nut_plan_next_title"]</b><span>@Loc["nut_copy_week_body"]</span></span>
                     </div>
                     <div class="mk-btn-row">
-                        <button class="mk-btn" disabled="@isCopying" @onclick="CopyThisWeekAsync">@Loc["nut_copy_week"]</button>
+                        <button class="mk-btn" disabled="@isCopying" @onclick="() => CopyWeekFromAsync(StartOfWeek(Today))">@Loc["nut_copy_week"]</button>
                         <button class="mk-btn is-soft" @onclick="() => startEmpty = true">@Loc["nut_start_empty"]</button>
                     </div>
                 </section>
@@ -119,6 +149,12 @@
                 }
             </FootContent>
         </TargetsPanel>
+
+        @* One gesture tip at a time, each shown once: hold the water ring (after a first glass), then drag a meal. *@
+        @if (TipToShow == GestureTips.HoldWater)
+        {
+            <GestureTip Id="@GestureTips.HoldWater" Kind="hold" Text="@Loc["nut_tip_hold_water"]" OnDismissed="StateHasChanged" />
+        }
 
         @if (selectedDate == Today && DayStatus.NextMeal(SelectedDay, prefs, now) is { } next && SelectedDay?.Slots.GetValueOrDefault(next) is { } nextEntry)
         {
@@ -146,6 +182,11 @@
             </section>
         }
 
+        @if (TipToShow == GestureTips.DragMeal)
+        {
+            <GestureTip Id="@GestureTips.DragMeal" Kind="drag" Text="@Loc["nut_tip_drag_meal"]" OnDismissed="StateHasChanged" />
+        }
+
         <div class="mk-stack mk-slots">
             @foreach (var slot in Slots)
             {
@@ -158,7 +199,7 @@
                           OnAnswer="ate => AnswerAsync(s, ate)" />
             }
 
-            @if (EmptyUpcomingMeal1.Count > 0)
+            @if (EmptyUpcomingMeal1.Count > 0 && !ShowEmptyWeek)
             {
                 <button class="mk-btn is-pink is-block" @onclick="() => showSurpriseConfirm = true">
                     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
@@ -208,6 +249,22 @@
 
 <CelebrationOverlay Kind="celebration" Title="@celeTitle" Body="@celeBody" OnClose="() => celebration = Celebration.None" />
 
+<NxtBottomSheet IsOpen="showMore" Title="@Loc["nut_week_more"]" OnDismiss="() => showMore = false">
+    <div class="mk-sheet-body mk-menu-list" dir="@Loc.Direction">
+        <a class="mk-menu-item" href="friends" @onclick="() => showMore = false">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2.1.6 3.5 2.3 3.5 5.2"/></svg>
+            <span class="mk-menu-label">@Loc["nut_friends"]</span>
+            @if (friendRequests > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(friendRequests)</span> }
+        </a>
+        <a class="mk-menu-item" href="progress" @onclick="() => showMore = false">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="mk-menu-label">@Loc["nut_progress"]</span>
+        </a>
+        <a class="mk-menu-item" href="month" @onclick="() => showMore = false">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span class="mk-menu-label">@Loc["nut_month_view"]</span>
+        </a>
+    </div>
+</NxtBottomSheet>
+
 <NxtBottomSheet IsOpen="showSurpriseConfirm" Title="@Loc["week_surprise_week"]" Eyebrow="@Loc["week_surprise_week_eyebrow"]" OnDismiss="() => showSurpriseConfirm = false">
     <div class="mk-sheet-body" dir="@Loc.Direction">
         <p class="mk-subtitle">@Loc["nut_surprise_meal1"] @Loc["week_surprise_week_note"]</p>
@@ -247,7 +304,10 @@
     private bool shareNutrition;
     private Timer? clock;
     private DateOnly? reviewMonday;
-    private bool startEmpty, isCopying;
+    private bool startEmpty, isCopying, showMore;
+    private ElementReference pageRoot;
+    private DotNetObjectReference<WeekPage>? self;
+    private int dragWatch;
     private bool ThisWeekHasMeals => Enumerable.Range(0, 7).Any(i => (days.GetValueOrDefault(StartOfWeek(Today).AddDays(i))?.Slots.Count ?? 0) > 0);
     private Celebration celebration;
     private string celeTitle = "", celeBody = "";
@@ -288,6 +348,16 @@
     private string Duration(int minutes) => minutes >= 60
         ? Loc.T("nut_dur", Loc.Num(minutes / 60), Loc.Num(minutes % 60))
         : Loc.T("nut_dur_min", Loc.Num(minutes));
+
+    private bool WeekIsEmpty => WeekDates.All(d => (days.GetValueOrDefault(d)?.Slots.Count ?? 0) == 0);
+    private bool LastWeekHasMeals => Enumerable.Range(1, 7).Any(i => (days.GetValueOrDefault(WeekStart.AddDays(-i))?.Slots.Count ?? 0) > 0);
+    // A week with nothing planned that still has days to come gets one card with the ways to fill it.
+    private bool ShowEmptyWeek => WeekIsEmpty && WeekStart.AddDays(6) >= Today && !startEmpty && !ShowCopyCard;
+
+    // The one gesture tip to show now, if any: holding the water ring once a glass is logged, then dragging a meal.
+    private string? TipToShow => Tips.FirstToShow(
+        (SelectedDay?.Water ?? 0) > 0 ? GestureTips.HoldWater : null,
+        SelectedDay?.Slots.Count > 0 ? GestureTips.DragMeal : null);
 
     // An empty next week, while this week has meals to take over.
     private bool ShowCopyCard => weekOffset == 1 && !startEmpty && ThisWeekHasMeals && WeekDates.All(d => (days.GetValueOrDefault(d)?.Slots.Count ?? 0) == 0);
@@ -334,6 +404,7 @@
         }
         catch { /* offline: the week still loads below or shows its error */ }
 
+        await Tips.LoadAsync();
         await LoadAsync();
 
         // A brand-new user (never onboarded, nothing planned) chooses how to start.
@@ -541,12 +612,13 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private async Task CopyThisWeekAsync()
+    // Copies a week's meals into the empty slots of the week on screen, from today on.
+    private async Task CopyWeekFromAsync(DateOnly sourceMonday)
     {
         isCopying = true;
         try
         {
-            var changed = await DayPlan.CopyWeekAsync(uid, StartOfWeek(Today), WeekStart, Today);
+            var changed = await DayPlan.CopyWeekAsync(uid, sourceMonday, WeekStart, Today);
             foreach (var day in changed) days[day.Date] = day;
             RefreshDots();
             Toasts.Show(Loc[changed.Count > 0 ? "nut_week_copied" : "nut_nothing_copied"]);
@@ -608,6 +680,7 @@
         if (glasses < 0 || glasses > DayStatus.WaterMax || glasses == before) return;
         var adding = glasses > before;
         if (adding) _ = BuzzAsync();
+        else _ = Tips.MarkSeenAsync(GestureTips.HoldWater);   // the hold has been found
         day.Water = glasses;   // optimistic
         await SaveAsync(() => DayPlan.SetWaterAsync(uid, date, glasses), null,
             (Loc.T(adding ? "nut_water_added" : "nut_water_removed", Loc.Num(glasses)), () => DayPlan.SetWaterAsync(uid, date, before)));
@@ -726,6 +799,42 @@
         finally { moveBusy = false; }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (dragWatch != 0 || isLoading || loadError) return;
+        self ??= DotNetObjectReference.Create(this);
+        try { dragWatch = await JS.InvokeAsync<int>("nxtweek.dragMeal.watch", pageRoot, self, nameof(OnMealDrop)); }
+        catch { dragWatch = -1; /* Move in the slot sheet still works */ }
+    }
+
+    // A meal dragged onto another slot of the day, or onto a day in the strip (same slot there). A taken slot swaps,
+    // as Move does (PlanMoves); Undo moves it back.
+    [JSInvokable]
+    public async Task OnMealDrop(string fromSlot, string? toDay, string? toSlot)
+    {
+        if (!Enum.TryParse<MealSlot>(fromSlot, out var from)) return;
+        var fromDate = selectedDate;
+        var date = toDay is not null && DateOnly.TryParseExact(toDay, "yyyy-MM-dd", out var d) ? d : fromDate;
+        var slot = toSlot is not null && Enum.TryParse<MealSlot>(toSlot, out var ts) ? ts : from;
+        if ((date == fromDate && slot == from) || SelectedDay?.Slots.ContainsKey(from) != true) return;
+        _ = Tips.MarkSeenAsync(GestureTips.DragMeal);
+        try
+        {
+            var changed = await DayPlan.MoveEntryAsync(uid, fromDate, from, date, slot);
+            foreach (var day in changed)
+                if (day.Date >= RangeStart && day.Date <= RangeEnd) days[day.Date] = day;
+            RefreshDots();
+            var where = date == fromDate ? SlotName(slot) : Loc.T("nut_slot_on_day", SlotName(slot), Loc.GetDayName(date.DayOfWeek));
+            OfferUndo(Loc.T("nut_moved_toast", where), async () => await DayPlan.MoveEntryAsync(uid, date, slot, fromDate, from));
+        }
+        catch
+        {
+            Toasts.Show(Loc["nut_save_error"], isError: true);
+            await LoadAsync();
+        }
+        StateHasChanged();
+    }
+
     private void PickMeal(MealSlot slot, bool replace)
     {
         openSlot = null;
@@ -780,5 +889,7 @@
         disposed = true;
         clock?.Dispose();
         if (watch is not null) await watch.DisposeAsync();
+        try { if (dragWatch > 0) await JS.InvokeVoidAsync("nxtweek.dragMeal.unwatch", dragWatch); } catch { /* the page is going */ }
+        self?.Dispose();
     }
 }

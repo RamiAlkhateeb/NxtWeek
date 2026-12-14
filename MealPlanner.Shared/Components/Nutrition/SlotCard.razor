@@ -6,7 +6,7 @@
    the card asks "Did you eat this?" — there is no tick button. *@
 @if (Entry is null)
 {
-    <button type="button" class="mk-slot is-empty" aria-label="@Loc.T("nut_slot_entry", SlotLabel, Loc["nut_add_meal"])" @onclick="OnAdd">
+    <button type="button" class="mk-slot is-empty" data-drop-slot="@Slot" aria-label="@Loc.T("nut_slot_entry", SlotLabel, Loc["nut_add_meal"])" @onclick="OnAdd">
         <span class="mk-slot-body">
             <span class="mk-slot-label">@SlotLabel</span>
             <span class="mk-slot-add">@Loc["nut_add_meal"]</span>
@@ -18,7 +18,8 @@ else
 {
     var n = DayMath.Of(Entry, _ => Meal?.Nutrition);
     var name = Entry.Quick?.Name ?? Meal?.Name ?? "";
-    <div class="mk-slot is-filled @(Entry.Eaten || Entry.Skipped ? "is-eaten" : "")">
+    @* Hold to lift and drag it to another slot or day (nxtweek.dragMeal on the Week page). *@
+    <div class="mk-slot is-filled @(Entry.Eaten || Entry.Skipped ? "is-eaten" : "")" data-drag-slot="@Slot" data-drop-slot="@Slot">
         <button type="button" class="mk-slot-open" aria-label="@Loc.T("nut_slot_entry", SlotName, name)" @onclick="OnOpen">
             @if (Entry.IsQuick || Meal is null)
             {

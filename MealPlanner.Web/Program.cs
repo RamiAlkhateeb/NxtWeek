@@ -30,6 +30,7 @@ builder.Services.AddScoped<FirebaseMealCatalogService>();
 builder.Services.AddScoped<IMealCatalogService>(sp => sp.GetRequiredService<FirebaseMealCatalogService>());
 builder.Services.AddScoped<FirebaseRest>();
 builder.Services.AddScoped<UndoService>();
+builder.Services.AddScoped<GestureTips>();
 builder.Services.AddScoped<IShoppingListOwner, SyncedListOwner>();
 builder.Services.AddScoped<IShoppingListService, FirebaseShoppingListService>();
 builder.Services.AddScoped<IShoppingStoreService, FirebaseShoppingStoreService>();

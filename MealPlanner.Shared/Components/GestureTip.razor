@@ -1,0 +1,30 @@
+@inject GestureTips Tips
+@inject ILocalizationService Loc
+
+@* A one-time tip that teaches a gesture: an animated hand, one line and "Got it". It shows until it is dismissed or the
+   gesture is used (the page calls GestureTips.MarkSeenAsync), then never again on this device. *@
+@if (Tips.ShouldShow(Id))
+{
+    <div class="mk-tip is-@Kind" role="note" dir="@Loc.Direction">
+        <span class="mk-tip-art" aria-hidden="true">
+            <span class="mk-tip-track"></span>
+            <svg class="mk-tip-hand" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v4.5A5.5 5.5 0 0 1 12.5 20h-1a5 5 0 0 1-4.1-2.2L5 14.2a1.5 1.5 0 0 1 2.4-1.8L9 14"/></svg>
+        </span>
+        <span class="mk-tip-text">@Text</span>
+        <button type="button" class="mk-tip-ok" @onclick="DismissAsync">@Loc["nut_tip_ok"]</button>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    /// <summary>"swipe", "hold", "drag" or "tap": which motion the hand shows.</summary>
+    [Parameter] public string Kind { get; set; } = "tap";
+    [Parameter] public EventCallback OnDismissed { get; set; }
+
+    private async Task DismissAsync()
+    {
+        await Tips.MarkSeenAsync(Id);
+        await OnDismissed.InvokeAsync();
+    }
+}
