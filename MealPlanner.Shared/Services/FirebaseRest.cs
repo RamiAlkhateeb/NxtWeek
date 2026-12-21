@@ -22,8 +22,20 @@ public sealed class FirebaseRest(HttpClient http, FirebaseOptions options)
     public string Url(string path) => $"{baseUrl}/{path}.json";
 
     /// <param name="query">A query string without "?", e.g. <c>shallow=true</c> or an <c>orderBy</c> key range.</param>
-    public Task<T?> GetAsync<T>(string path, string? query = null) =>
-        http.GetFromJsonAsync<T>(string.IsNullOrEmpty(query) ? Url(path) : $"{Url(path)}?{query}", Json);
+    /// <remarks>
+    /// A read that fails on the way (a dropped connection, a server hiccup) is tried once more after a moment before it
+    /// throws, so a passing blip never flashes "Couldn't load" on screen. A refusal (4xx) is not retried.
+    /// </remarks>
+    public async Task<T?> GetAsync<T>(string path, string? query = null)
+    {
+        var url = string.IsNullOrEmpty(query) ? Url(path) : $"{Url(path)}?{query}";
+        try { return await http.GetFromJsonAsync<T>(url, Json); }
+        catch (HttpRequestException ex) when (ex.StatusCode is null || (int)ex.StatusCode >= 500)
+        {
+            await Task.Delay(600);
+            return await http.GetFromJsonAsync<T>(url, Json);
+        }
+    }
 
     /// <summary>A node as raw JSON, so nothing under it is lost to a model; null when it is missing or the read fails.</summary>
     public async Task<JsonObject?> TryGetNodeAsync(string path)

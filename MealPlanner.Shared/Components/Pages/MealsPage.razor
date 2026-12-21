@@ -16,6 +16,7 @@
 @inject IMealImageService MealImages
 @implements IDisposable
 @inject ViewState View
+@inject IJSRuntime JS
 
 <div class="mk-page mk-meals" dir="@Loc.Direction">
     <header class="mk-header is-sticky">
@@ -348,6 +349,13 @@
 
     private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
 
+    // Into a meal with the same slide as a link (nxtweek.nav.go).
+    private async Task GoAsync(string url)
+    {
+        try { await JS.InvokeVoidAsync("nxtweek.nav.go", url); }
+        catch { Nav.NavigateTo(url); }
+    }
+
     // What the chosen day still has open, shown in the pick banner. Not essential, so failures are silent.
     // Slot names follow Ramadan mode (suhoor, iftar, late snack).
     private MealPrefs slotPrefs = new();
@@ -381,7 +389,7 @@
 
     // Tapping a card opens the meal; in "pick a day" mode the day travels along so its button adds to that day.
     private void OpenMeal(MealCatalogItem meal) =>
-        Nav.NavigateTo(isContextMode ? $"/meal/{meal.Id}?day={selectedDate:yyyy-MM-dd}{(pickSlot is { } s ? $"&slot={s}" : "")}" : $"/meal/{meal.Id}");
+        _ = GoAsync(isContextMode ? $"/meal/{meal.Id}?day={selectedDate:yyyy-MM-dd}{(pickSlot is { } s ? $"&slot={s}" : "")}" : $"/meal/{meal.Id}");
 
     private async Task ToggleFavorite(MealCatalogItem meal)
     {

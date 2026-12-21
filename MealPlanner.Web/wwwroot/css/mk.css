@@ -1588,3 +1588,68 @@ html[dir="rtl"].vt-back::view-transition-new(root) { animation-name: mk-vt-pop-n
 @keyframes mk-ptr-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .mk-ptr.is-refreshing svg { animation-duration: 2s; } }
 #mk-shell .mk-nav { view-transition-name: none; }
+
+/* ======================================================================
+   3.23: large titles, native sheets, system font, one-surface status
+   bar, and no web tells on touch
+   ====================================================================== */
+
+/* Large titles: a slim frosted bar with the title once the big one has scrolled away (nxtweek.topbar). */
+.mk-topbar { position: fixed; top: 0; left: 50%; z-index: 1100; width: 100%; max-width: 600px; transform: translate(-50%, -100%);
+  display: flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box;
+  height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 52px 0;
+  background: color-mix(in srgb, var(--nxt-card) 82%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 1px 0 var(--nxt-border); color: var(--nxt-text); opacity: 0; pointer-events: none;
+  transition: transform .22s ease, opacity .18s ease; }
+.mk-topbar-on .mk-topbar { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.mk-topbar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 700; }
+.mk-topbar-back { display: none; position: absolute; inset-inline-start: 6px; bottom: 0; width: 44px; height: 44px; border: 0; background: none; color: var(--nxt-accent); padding: 0; cursor: pointer; }
+.mk-topbar.has-back .mk-topbar-back { display: grid; place-items: center; }
+.mk-topbar-back svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+[dir="rtl"] .mk-topbar-back svg { transform: scaleX(-1); }
+.mk-sheet-open .mk-topbar { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .mk-topbar { transition: none; } }
+
+/* Native sheets: a tall sheet rests at half height (no inner scrolling there); the page behind scales back. */
+.nxt-sheet.is-half { overflow-y: auto; }
+.nxt-sheet { touch-action: pan-y; }
+html.mk-sheet-open #app .mk-page:not(:has(.nxt-sheet-backdrop)) { transform: scale(.94); border-radius: 18px; overflow: hidden; }
+#app .mk-page { transition: transform .32s cubic-bezier(.2, .9, .3, 1), border-radius .32s ease; }
+html.mk-sheet-open, html.mk-sheet-open body { background: #000; }
+@media (prefers-reduced-motion: reduce) {
+    html.mk-sheet-open #app .mk-page:not(:has(.nxt-sheet-backdrop)) { transform: none; border-radius: 0; }
+    #app .mk-page { transition: none; }
+}
+
+/* System font for Latin text (San Francisco on iPhone, Roboto on Android); Arabic keeps Cairo. */
+html:not([lang="ar"]) {
+    --nxt-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Cairo", sans-serif;
+}
+html:not([lang="ar"]), html:not([lang="ar"]) body { font-family: var(--nxt-font); }
+
+/* No web tells on touch: no focus ring after a tap (keyboard focus still shows), and no hover that sticks after a tap. */
+:where(button, a, [role="button"], [role="switch"], [role="checkbox"], summary, [tabindex]):focus:not(:focus-visible) { outline: none; }
+@media (hover: none) {
+    .nxt-link:hover { text-decoration: none; }
+    .nxt-button-primary:hover:not(:disabled) { filter: none; }
+    .nxt-button-accent:hover:not(:disabled), .nxt-composer-send:hover:not(:disabled) { background: var(--nxt-accent); }
+    .nxt-button-secondary:hover:not(:disabled), .nxt-composer-mic:hover { background: transparent; }
+    .nxt-composer-mic:hover { color: var(--nxt-text-2); }
+    .nxt-icon-button:hover, .nxt-stepper-button:hover:not(:disabled) { background: var(--nxt-inset); color: var(--nxt-text); }
+    .nxt-chip:hover { color: var(--nxt-text-2); }
+    .nxt-family-app:hover { background: var(--nxt-inset); }
+}
+
+/* Switches: on iPhone (Safari's native switch) the real iOS switch, with its own haptic; elsewhere the same look drawn here. */
+.mk-switch-input { flex: none; margin-block: 6px; cursor: pointer; }
+@supports not selector(::thumb) {
+    .mk-switch-input { -webkit-appearance: none; appearance: none; width: 52px; height: 32px; border-radius: 999px; background: var(--nxt-border);
+      position: relative; transition: background-color .15s ease; }
+    .mk-switch-input::before { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 26px; height: 26px; border-radius: 50%;
+      background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: inset-inline-start .15s ease; }
+    .mk-switch-input:checked { background: var(--mk-ok); }
+    .mk-switch-input:checked::before { inset-inline-start: 23px; }
+    @media (prefers-reduced-motion: reduce) { .mk-switch-input, .mk-switch-input::before { transition: none; } }
+}
+@supports selector(::thumb) { .mk-switch-input { accent-color: var(--mk-ok); } }
+.mk-switch-input:disabled { opacity: .7; cursor: default; }

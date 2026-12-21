@@ -170,10 +170,51 @@ async function updateServiceWorker() {
   new MutationObserver(focusNewSheets).observe(document.documentElement, { childList: true, subtree: true });
 })();
 
-// Swipe a bottom sheet down to close it, as on a phone. The drag only starts when the sheet (and whatever
-// inside it is being touched) is scrolled to the top, so scrolling long content still works. Horizontal
-// swipes (day strips, chip rows) and form fields are left alone.
-(function sheetSwipeToClose() {
+// Bottom sheets that move like native ones. A tall sheet opens at about 60% of the screen (the "half" detent) with its
+// content scrolling inside, so every button stays reachable; dragging its top (the grab handle and title) up opens it to
+// full height. Dragging down (from the top, or from content scrolled to its top) follows the finger; on release a flick
+// or the nearest resting place decides: full, half, or closed. While a sheet is open the page behind scales back.
+(function nativeSheets() {
+  const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const vh = () => window.innerHeight;
+  const halfH = () => Math.round(vh() * 0.6);
+  const fullH = sheet => Math.min(sheet.scrollHeight, Math.round(vh() * 0.9));
+  const ease = 'cubic-bezier(.2,.9,.3,1)';
+  const animate = (sheet, on) => {
+    sheet.style.transition = on && !reduce() ? `translate .3s ${ease}, max-height .3s ${ease}` : 'none';
+  };
+  const setHalf = (sheet, half) => {
+    sheet.dataset.detent = half ? 'half' : 'full';
+    sheet.classList.toggle('is-half', half);
+    sheet.style.maxHeight = half ? `${halfH()}px` : '';
+  };
+  const close = sheet => {
+    animate(sheet, true);
+    sheet.style.translate = `0 ${sheet.offsetHeight}px`;
+    setTimeout(() => sheet.closest('.nxt-sheet-backdrop')?.click(), reduce() ? 0 : 280);
+  };
+
+  // New sheets: tall ones rest at half height; the page behind is marked for the scale-back.
+  const seen = new WeakSet();
+  const scan = () => {
+    const open = document.querySelectorAll('.nxt-sheet-backdrop').length > 0;
+    document.documentElement.classList.toggle('mk-sheet-open', open);
+    const page = document.querySelector('#app .mk-page');
+    if (page) {
+      if (open && !page.style.transformOrigin) page.style.transformOrigin = `50% ${Math.round(window.scrollY + vh() * 0.35)}px`;
+      if (!open) page.style.removeProperty('transform-origin');
+    }
+    document.querySelectorAll('.nxt-sheet').forEach(sheet => {
+      if (seen.has(sheet)) return;
+      seen.add(sheet);
+      requestAnimationFrame(() => {
+        animate(sheet, false);
+        setHalf(sheet, sheet.scrollHeight > vh() * 0.75);
+      });
+    });
+  };
+  new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+
   let drag = null;
   const scrolledToTop = (el, sheet) => {
     for (let n = el; n && n !== sheet.parentElement; n = n.parentElement)
@@ -183,36 +224,52 @@ async function updateServiceWorker() {
   document.addEventListener('touchstart', e => {
     const sheet = e.target.closest?.('.nxt-sheet');
     if (!sheet || e.touches.length !== 1 || e.target.closest('input, textarea, select, [role="slider"]')) return;
-    if (!scrolledToTop(e.target, sheet)) return;
-    drag = { sheet, x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dy: 0, active: false };
+    const y = e.touches[0].clientY;
+    const grip = y - sheet.getBoundingClientRect().top < 56;   // the handle and the title
+    if (!grip && !scrolledToTop(e.target, sheet)) return;
+    drag = { sheet, grip, half: sheet.dataset.detent === 'half', startH: sheet.offsetHeight, x: e.touches[0].clientX, y, samples: [[performance.now(), y]], dy: 0, mode: null };
   }, { passive: true });
   document.addEventListener('touchmove', e => {
     if (!drag) return;
-    const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
-    if (!drag.active) {
-      if (Math.abs(dx) > Math.abs(dy) || dy < 6) { if (Math.abs(dx) > 8 || dy < -6) drag = null; return; }
-      drag.active = true;
-      drag.sheet.style.transition = 'none';
+    const p = e.touches[0], dx = p.clientX - drag.x, dy = p.clientY - drag.y;
+    if (!drag.mode) {
+      if (Math.abs(dx) > Math.abs(dy)) { if (Math.abs(dx) > 8) drag = null; return; }
+      if (Math.abs(dy) < 6) return;
+      if (dy < 0) {
+        if (!(drag.grip && drag.half)) { drag = null; return; }   // up on content is scrolling it
+        drag.mode = 'grow';
+      } else drag.mode = 'down';
+      animate(drag.sheet, false);
     }
-    drag.dy = Math.max(0, dy);
-    drag.sheet.style.transform = `translateY(${drag.dy}px)`;
+    drag.dy = dy;
+    drag.samples.push([performance.now(), p.clientY]);
+    if (drag.samples.length > 6) drag.samples.shift();
+    if (drag.mode === 'grow') drag.sheet.style.maxHeight = `${Math.min(fullH(drag.sheet), drag.startH - dy)}px`;
+    else drag.sheet.style.translate = `0 ${Math.max(0, dy)}px`;
     if (e.cancelable) e.preventDefault();
   }, { passive: false });
   const end = () => {
     if (!drag) return;
-    const { sheet, dy, t, active } = drag;
+    const { sheet, mode, half, startH, dy, samples } = drag;
     drag = null;
-    if (!active) return;
-    const fast = dy / Math.max(1, Date.now() - t) > 0.6;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (dy > Math.min(140, sheet.offsetHeight * 0.3) || (fast && dy > 40)) {
-      sheet.style.transition = reduce ? 'none' : 'transform .18s ease-in';
-      sheet.style.transform = `translateY(${sheet.offsetHeight}px)`;
-      setTimeout(() => sheet.closest('.nxt-sheet-backdrop')?.click(), reduce ? 0 : 170);
-    } else {
-      sheet.style.transition = reduce ? 'none' : 'transform .2s ease-out';
-      sheet.style.transform = '';
+    if (!mode) return;
+    const [t0, y0] = samples[0], [t1, y1] = samples[samples.length - 1];
+    const v = (y1 - y0) / Math.max(1, t1 - t0);   // px per ms; down is positive
+    animate(sheet, true);
+    if (mode === 'grow') {
+      const toFull = v < -0.3 || -dy > (fullH(sheet) - startH) / 2;
+      setHalf(sheet, !toFull);
+      return;
     }
+    // down
+    const canHalf = !half && sheet.scrollHeight > vh() * 0.75;
+    const gap = Math.max(0, startH - halfH());
+    if (half) {
+      if (dy > Math.min(140, startH * 0.3) || (v > 0.6 && dy > 40)) return close(sheet);
+    } else if (canHalf && (dy > gap + 120 || v > 1.4)) return close(sheet);
+    else if (canHalf && (dy > gap / 2 || v > 0.5)) { sheet.style.translate = ''; setHalf(sheet, true); return; }
+    else if (!canHalf && (dy > Math.min(140, startH * 0.3) || (v > 0.6 && dy > 40))) return close(sheet);
+    sheet.style.translate = '';
   };
   document.addEventListener('touchend', end);
   document.addEventListener('touchcancel', end);
@@ -684,12 +741,15 @@ window.nxtweek.dragMeal = (() => {
 
 
 // ---------------------------------------------------------------------------------------------------------------
-// Navigation that feels native. The layout calls begin(target) before Blazor swaps the page and arrived() after the
-// new page's first render:
+// Navigation that feels native, without slowing Blazor down:
 // - going deeper slides the new screen in from the reading end, going back slides it out (View Transitions; the tab
 //   bar stays put); switching tabs is instant;
 // - going back, or returning to a tab, puts the scroll where it was; a new screen starts at the top;
 // - tapping the tab you are on scrolls to the top (or, from a screen under it, goes back to the tab's home).
+// The slide is started here, before Blazor sees the navigation: link clicks are taken first and handed to
+// Blazor.navigateTo once the old screen is captured, and a back (popstate) is held and replayed to Blazor the same way.
+// No LocationChanging handler is registered in .NET: with one, Blazor undoes every back navigation and redoes it after
+// the handler, which made the app jump back and forth. The layout calls ready() once and arrived() after each new page.
 window.nxtweek.nav = (() => {
     const tabRoots = ['/', '/meals', '/settings'];
     const children = { '/': ['/month', '/shopping', '/ai-plan', '/progress', '/review', '/friends'], '/meals': ['/meal'], '/settings': [] };
@@ -702,23 +762,57 @@ window.nxtweek.nav = (() => {
     if (supported) root.classList.add('vt-on');
     try { history.scrollRestoration = 'manual'; } catch { }
     const positions = new Map();
-    let popped = false, skipNext = false, moving = false, kind = null, finish = null, scrollRaf = 0;
+    let ready = false, lastPath = null, popped = false, skipNext = false, replaying = false, moving = false, movingTimer = 0;
+    let kind = null, finish = null, scrollRaf = 0;
 
-    window.addEventListener('popstate', () => { popped = true; moving = true; });
+    // From the moment the address changes until the new page has its scroll, scroll events belong to no page.
+    const startMoving = () => { moving = true; clearTimeout(movingTimer); movingTimer = setTimeout(() => { moving = false; }, 3000); };
+    for (const name of ['pushState', 'replaceState']) {
+        const original = history[name].bind(history);
+        history[name] = (...args) => { startMoving(); return original(...args); };
+    }
     window.addEventListener('scroll', () => {
         if (moving || scrollRaf) return;
         scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; if (!moving) positions.set(location.href, window.scrollY); });
     }, { passive: true });
 
-    const kindOf = target => {
-        if (popped) { popped = false; return 'back'; }
-        const from = pathOf(location.href), to = pathOf(target);
+    const canSlide = () => supported && ready && !reduce() && typeof window.Blazor?.navigateTo === 'function';
+    const kindOf = (from, to) => {
         if (from === to) return 'same';
         if (tabRoots.includes(to)) return tabOf(from) === to && !tabRoots.includes(from) ? 'back' : 'tab';
         return 'forward';
     };
+    // Runs update() once the old screen is captured, and lets the slide play once the new page has rendered.
+    const slide = (k, update) => {
+        kind = k;
+        root.classList.add('vt-' + k);
+        const done = new Promise(r => { finish = r; });
+        try {
+            const t = document.startViewTransition(() => { update(); return Promise.race([done, new Promise(r => setTimeout(r, 700))]); });
+            t.finished.catch(() => { }).finally(() => root.classList.remove('vt-forward', 'vt-back'));
+            t.ready.catch(() => { });
+        } catch { root.classList.remove('vt-forward', 'vt-back'); update(); }
+    };
+    const go = (href, k) => {
+        if (!canSlide() || k === 'tab' || k === 'same') { window.Blazor?.navigateTo ? window.Blazor.navigateTo(href) : (location.href = href); return; }
+        startMoving();
+        slide(k, () => window.Blazor.navigateTo(href));
+    };
 
-    // Waits (up to 2 s) until the page is tall enough, unless the person starts scrolling first.
+    // Back and forward buttons, swipes and history.back(): held here (before Blazor's own listener), then replayed.
+    window.addEventListener('popstate', e => {
+        if (replaying) return;
+        startMoving();
+        if (skipNext || !canSlide()) { skipNext = false; popped = true; return; }   // Blazor handles it as it comes
+        e.stopImmediatePropagation();
+        const state = history.state;
+        slide('back', () => {
+            replaying = true;
+            try { window.dispatchEvent(new PopStateEvent('popstate', { state })); } finally { replaying = false; }
+        });
+    }, true);
+
+    // Restores the scroll once the page is tall enough (up to 2 s), unless the person starts scrolling first.
     const restore = href => {
         const y = positions.get(href) || 0;
         let tries = 0, timer = 0;
@@ -733,40 +827,44 @@ window.nxtweek.nav = (() => {
         attempt();
     };
 
-    // Tapping the tab you are on.
+    // Taps on links: the tab you are on scrolls to the top; a link deeper (or back to a tab's home) slides.
     document.addEventListener('click', e => {
-        const tab = e.target.closest?.('.mk-nav-item');
-        if (!tab) return;
-        window.nxtweek.buzz(8);
-        if (pathOf(tab.href) === pathOf(location.href)) {
-            e.preventDefault(); e.stopPropagation();
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const a = e.target.closest?.('a[href]');
+        if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+        const url = new URL(a.href, location.href);
+        if (url.origin !== location.origin) return;
+        const tab = a.classList.contains('mk-nav-item');
+        if (tab) window.nxtweek.buzz(8);
+        const from = pathOf(location.href), to = pathOf(url.href);
+        if (tab && from === to) {
+            e.preventDefault();
             window.scrollTo({ top: 0, behavior: reduce() ? 'auto' : 'smooth' });
+            return;
         }
+        if (url.pathname === location.pathname && url.search === location.search) return;   // same page or an anchor
+        const k = kindOf(from, to);
+        if (k === 'tab' || !canSlide()) return;   // Blazor navigates as usual, at once
+        e.preventDefault();   // Blazor leaves a handled click alone; its @onclick handlers still run
+        go(url.href, k);
     }, true);
 
     return {
-        // Resolves once the old screen has been captured (or at once when there is nothing to animate).
-        begin(target) {
-            kind = kindOf(target);
-            moving = true;
-            if (skipNext || !supported || reduce() || kind === 'tab' || kind === 'same') { skipNext = false; return Promise.resolve(false); }
-            root.classList.add('vt-' + kind);
-            return new Promise(captured => {
-                const done = new Promise(r => { finish = r; });
-                try {
-                    const t = document.startViewTransition(() => { captured(true); return Promise.race([done, new Promise(r => setTimeout(r, 700))]); });
-                    t.finished.catch(() => { }).finally(() => root.classList.remove('vt-forward', 'vt-back'));
-                    t.ready.catch(() => { });
-                } catch { root.classList.remove('vt-forward', 'vt-back'); captured(false); }
-                setTimeout(() => captured(false), 300);   // never hold a navigation up
-            });
-        },
+        ready() { ready = true; lastPath = pathOf(location.href); },
+        // After each new page's first render (from the layout).
         arrived() {
-            const k = kind; kind = null;
+            ready = true;
+            const path = pathOf(location.href);
+            let k = kind; kind = null;
+            if (!k) k = popped ? 'back' : lastPath === null ? 'forward' : kindOf(lastPath, path);
+            popped = false;
+            lastPath = path;
             if (k === 'back' || k === 'tab') restore(location.href);
             else { if (k === 'forward') window.scrollTo(0, 0); moving = false; }
             finish?.(); finish = null;
         },
+        // For navigations made in code: the same slide as a link.
+        go(href) { go(new URL(href, location.href).href, kindOf(pathOf(location.href), pathOf(href))); },
         // The edge swipe has already slid the page away: the next back needs no second animation.
         skipNextTransition() { skipNext = true; },
         isTabRoot: path => tabRoots.includes(pathOf(path ?? location.href))
@@ -955,3 +1053,45 @@ document.addEventListener('click', e => {
     if (e.target.closest?.('.mk-check, .mk-next .mk-btn, .mk-ring-figure.is-tap, .mk-buy-chip, .mk-trip-start, .mk-checkin .mk-btn, .mk-quickadd-add, .mk-pick-row'))
         window.nxtweek.buzz(10);
 }, true);
+
+// Large titles, as in native apps: once a page's big title has scrolled away, a slim frosted bar slides in at the top
+// with the title (and a back arrow on screens that have one), so you always know where you are.
+window.nxtweek.topbar = (() => {
+    const bar = document.createElement('div');
+    bar.className = 'mk-topbar';
+    bar.setAttribute('aria-hidden', 'true');
+    bar.innerHTML = '<button type="button" class="mk-topbar-back" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><span class="mk-topbar-title"></span>';
+    const title = bar.querySelector('.mk-topbar-title'), back = bar.querySelector('.mk-topbar-back');
+    let watched = null, observer = null;
+    const attach = () => document.body && !bar.isConnected && document.body.appendChild(bar);
+    back.addEventListener('click', () => document.querySelector('#app .mk-page .mk-header .mk-back')?.click());
+    const bind = () => {
+        attach();
+        const h1 = document.querySelector('#app .mk-page .mk-header .mk-title');
+        if (h1 === watched) { if (h1) title.textContent = h1.textContent.trim(); return; }
+        observer?.disconnect();
+        watched = h1;
+        document.documentElement.classList.remove('mk-topbar-on');
+        if (!h1 || !('IntersectionObserver' in window)) return;
+        title.textContent = h1.textContent.trim();
+        bar.classList.toggle('has-back', !!document.querySelector('#app .mk-page .mk-header .mk-back'));
+        observer = new IntersectionObserver(([entry]) => {
+            document.documentElement.classList.toggle('mk-topbar-on', !entry.isIntersecting && entry.boundingClientRect.top < 0);
+        }, { rootMargin: '-20px 0px 0px 0px' });
+        observer.observe(h1);
+    };
+    let pending = 0;
+    new MutationObserver(() => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; bind(); }); })
+        .observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    return { bind };
+})();
+
+// The status bar takes the header's colour (a card, light or dark), so the top of the screen reads as one surface.
+(() => {
+    const sync = () => {
+        const card = getComputedStyle(document.documentElement).getPropertyValue('--nxt-card').trim();
+        if (card) document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (m.getAttribute('content') !== card) m.setAttribute('content', card); });
+    };
+    new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    sync();
+})();
