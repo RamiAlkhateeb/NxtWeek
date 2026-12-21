@@ -15,6 +15,7 @@
 @inject ILocalizationService Loc
 @inject IMealImageService MealImages
 @implements IDisposable
+@inject ViewState View
 
 <div class="mk-page mk-meals" dir="@Loc.Direction">
     <header class="mk-header is-sticky">
@@ -298,6 +299,8 @@
             var raw = query[(index + dateKey.Length)..].Split('&')[0];
             if (DateOnly.TryParse(raw, out var parsed)) { selectedDate = parsed; isContextMode = true; }
         }
+        // The library tab keeps its search and meal type while the app is open (not when choosing for a day).
+        if (!isContextMode) { searchText = View.MealsSearch; selectedMealType = View.MealsType; }
         const string slotKey = "slot=";
         var slotIndex = query.IndexOf(slotKey, StringComparison.OrdinalIgnoreCase);
         if (isContextMode && slotIndex >= 0 && Enum.TryParse<MealSlot>(query[(slotIndex + slotKey.Length)..].Split('&')[0], out var slot))
@@ -315,31 +318,32 @@
         loadError = false;
         try
         {
-            try { await Seeder.SeedAsync(); } catch { /* seeding is best effort */ }
-            await MealImages.EnsureLoadedAsync();
+            try { await Seeder.SeedAsync(); } catch { /* seeding is best effort (and once per version) */ }
+            // Everything the list needs is read at once.
+            var imagesTask = MealImages.EnsureLoadedAsync();
             var mealsTask = CatalogService.GetAllMealsAsync();
             var profileTask = UserService.GetProfileAsync(uid);
-            await Task.WhenAll(mealsTask, profileTask);
+            var historyTask = ReadHistoryAsync();
+            await Task.WhenAll(imagesTask, mealsTask, profileTask, historyTask);
             allMeals = await mealsTask;
             userProfile = await profileTask;
             if (pickSlot is not null) await LoadPickBudgetAsync();
-            await LoadHistoryAsync();
+            topMeals = MealFiltering.TopMeals(eatenCounts, allMeals);
         }
         catch { loadError = true; }
         finally { isLoading = false; }
     }
 
     // "Your top meals" and the Recommended order come from what was eaten in the last 12 weeks. Not essential.
-    private async Task LoadHistoryAsync()
+    private async Task ReadHistoryAsync()
     {
         try
         {
             var today = DateOnly.FromDateTime(DateTime.Today);
             var days = await DayPlan.GetDaysAsync(uid, today.AddDays(-84), today);
             eatenCounts = MealFiltering.EatenCounts(days, today);
-            topMeals = MealFiltering.TopMeals(eatenCounts, allMeals);
         }
-        catch { eatenCounts = new(); topMeals = new(); }
+        catch { eatenCounts = new(); }
     }
 
     private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
@@ -466,6 +470,7 @@
 
     public void Dispose()
     {
+        if (!isContextMode && pickSlot is null) { View.MealsSearch = searchText; View.MealsType = selectedMealType; }
         Loc.OnLanguageChanged -= HandleLanguageChanged;
     }
 }

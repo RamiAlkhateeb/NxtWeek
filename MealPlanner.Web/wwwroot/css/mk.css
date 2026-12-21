@@ -1536,3 +1536,55 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 .kb-open .mk-undo, .kb-open .nxt-toast, .kb-open body:has(.mk-addbar) .mk-undo, .kb-open body:has(.mk-addbar) .nxt-toast { bottom: calc(var(--kb, 0px) + 84px); }
 .kb-open .nxt-sheet-backdrop { padding-bottom: var(--kb, 0px); }
 .kb-open .nxt-sheet { max-height: calc(90dvh - var(--kb, 0px)); }
+
+/* ======================================================================
+   3.22: feels like an app — instant start, slides, edge swipe back,
+   pull to refresh
+   ====================================================================== */
+
+/* The saved Week painted at start (index.html) until the live Week has loaded. */
+#mk-shell { position: fixed; inset: 0; z-index: 3000; overflow: hidden; background: var(--nxt-page); pointer-events: none; display: flex; justify-content: center; }
+#mk-shell { align-items: flex-start; }
+#mk-shell .app-shell { width: 100%; height: auto; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+#mk-shell .mk-page { animation: none; }
+
+/* Screen transitions (View Transitions): deeper screens slide in from the reading end and back out; the tab bar stays. */
+.vt-on .mk-page { animation: none; }
+.mk-nav { view-transition-name: mk-tabbar; }
+::view-transition-group(mk-tabbar) { animation: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); animation-fill-mode: both; mix-blend-mode: normal; }
+.vt-forward::view-transition-old(root) { animation-name: mk-vt-push-old; }
+.vt-forward::view-transition-new(root) { animation-name: mk-vt-push-new; z-index: 2; }
+.vt-back::view-transition-old(root) { animation-name: mk-vt-pop-old; z-index: 2; }
+.vt-back::view-transition-new(root) { animation-name: mk-vt-pop-new; }
+html[dir="rtl"].vt-forward::view-transition-old(root) { animation-name: mk-vt-push-old-rtl; }
+html[dir="rtl"].vt-forward::view-transition-new(root) { animation-name: mk-vt-push-new-rtl; }
+html[dir="rtl"].vt-back::view-transition-old(root) { animation-name: mk-vt-pop-old-rtl; }
+html[dir="rtl"].vt-back::view-transition-new(root) { animation-name: mk-vt-pop-new-rtl; }
+@keyframes mk-vt-push-new { from { transform: translateX(100%); } }
+@keyframes mk-vt-push-old { to { transform: translateX(-28%); filter: brightness(.94); } }
+@keyframes mk-vt-pop-old { to { transform: translateX(100%); } }
+@keyframes mk-vt-pop-new { from { transform: translateX(-28%); filter: brightness(.94); } }
+@keyframes mk-vt-push-new-rtl { from { transform: translateX(-100%); } }
+@keyframes mk-vt-push-old-rtl { to { transform: translateX(28%); filter: brightness(.94); } }
+@keyframes mk-vt-pop-old-rtl { to { transform: translateX(-100%); } }
+@keyframes mk-vt-pop-new-rtl { from { transform: translateX(28%); filter: brightness(.94); } }
+.vt-forward::view-transition-new(root), .vt-back::view-transition-old(root) { box-shadow: 0 0 32px rgba(0, 0, 0, .18); }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+/* Edge swipe back: the page follows the finger over a dimmed backdrop. */
+.mk-edge-shade { position: fixed; inset: 0; z-index: 900; background: #000; opacity: 0; pointer-events: none; }
+.mk-page.is-edge-dragging { position: relative; z-index: 950; box-shadow: 0 0 28px rgba(0, 0, 0, .18); }
+.nxt-sheet.is-edge-dragging { box-shadow: 0 0 28px rgba(0, 0, 0, .25); }
+
+/* Pull to refresh: a round spinner that comes down with the finger. */
+.mk-ptr { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 1500; width: 38px; height: 38px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--nxt-card); color: var(--mk-muted); box-shadow: 0 4px 16px rgba(0, 0, 0, .16);
+  transform: translate(-50%, -44px); opacity: 0; pointer-events: none; }
+.mk-ptr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mk-ptr.is-armed { color: var(--nxt-accent); }
+.mk-ptr.is-refreshing { color: var(--nxt-accent); opacity: 1 !important; }
+.mk-ptr.is-refreshing svg { animation: mk-ptr-spin .7s linear infinite; }
+@keyframes mk-ptr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mk-ptr.is-refreshing svg { animation-duration: 2s; } }
+#mk-shell .mk-nav { view-transition-name: none; }

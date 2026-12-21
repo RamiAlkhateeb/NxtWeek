@@ -32,6 +32,28 @@
         </div>
     </div>
 
+    <script>
+        // Opening on Week: show the week as it was left today, at once, while .NET starts (nxtweek.shell saves it).
+        (function () {
+            try {
+                var s = JSON.parse(localStorage.getItem('nxtweek.shell') || 'null');
+                if (!s || (location.pathname.replace(/\/+$/, '') || '/') !== s.path) return;
+                var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+                var today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+                var user = localStorage.getItem('nxtweek.activeUserKey') || localStorage.getItem('nxtweek.guestId');
+                if (s.day !== today || !user || s.user !== user) return;
+                if (s.dir) document.documentElement.dir = s.dir;
+                if (s.lang) document.documentElement.lang = s.lang;
+                var el = document.createElement('div');
+                el.id = 'mk-shell';
+                el.setAttribute('aria-hidden', 'true');
+                el.innerHTML = s.html;
+                document.body.appendChild(el);
+                setTimeout(function () { if (window.nxtweek && nxtweek.shell) nxtweek.shell.hide(); else if (el.parentNode) el.remove(); }, 10000);
+            } catch (e) { }
+        })();
+    </script>
+
     <div id="blazor-error-ui">
         An unhandled error has occurred.
         <a href="." class="reload">Reload</a>

@@ -16,6 +16,7 @@
 @inject UndoService Undo
 @inject LiveWatch Live
 @inject GestureTips Tips
+@inject ViewState View
 @implements IAsyncDisposable
 
 @* One day at a time: the day strip, the day's targets and its slots (the meals the user
@@ -307,7 +308,7 @@
     private bool startEmpty, isCopying, showMore;
     private ElementReference pageRoot;
     private DotNetObjectReference<WeekPage>? self;
-    private int dragWatch;
+    private int dragWatch, pullWatch;
     private bool ThisWeekHasMeals => Enumerable.Range(0, 7).Any(i => (days.GetValueOrDefault(StartOfWeek(Today).AddDays(i))?.Slots.Count ?? 0) > 0);
     private Celebration celebration;
     private string celeTitle = "", celeBody = "";
@@ -386,26 +387,23 @@
         }
         uid = user.Uid;
 
-        // ?day=yyyy-MM-dd (back from choosing a meal) opens that day; only this and next week are shown.
-        if (QueryValue("day") is { } dayText && DateOnly.TryParse(dayText, out var requested))
+        // ?day=yyyy-MM-dd (back from choosing a meal) opens that day; otherwise the day Week was left on today, if any
+        // (tabs keep their place while the app is open). Only the strip's weeks can be shown.
+        var start = QueryValue("day") is { } dayText && DateOnly.TryParse(dayText, out var requested) ? requested
+            : View.WeekDay is { LeftOn: var leftOn } left && leftOn == Today ? left.Day : (DateOnly?)null;
+        if (start is { } wanted)
         {
-            var offset = (StartOfWeek(requested).DayNumber - StartOfWeek(Today).DayNumber) / 7;
-            if (offset >= -WeeksBack && offset <= 1) { weekOffset = offset; selectedDate = requested; }
+            var offset = (StartOfWeek(wanted).DayNumber - StartOfWeek(Today).DayNumber) / 7;
+            if (offset >= -WeeksBack && offset <= 1) { weekOffset = offset; selectedDate = wanted; }
         }
         if (QueryValue("toast") is { } toast) Toasts.Show(toast);
 
-        try
-        {
-            await Seeder.SeedAsync();
-            var userProfile = await UserService.GetProfileAsync(uid);
-            onboardingDone = userProfile?.FirstWeekAutoFilled ?? false;
-            friendRequests = userProfile?.IncomingFriendRequests?.Count ?? 0;
-            shareNutrition = userProfile?.ShareNutrition ?? false;
-        }
-        catch { /* offline: the week still loads below or shows its error */ }
-
-        await Tips.LoadAsync();
+        // Everything the first screen needs is read at once; seeding the built-in meals waits until the week shows.
+        var userTask = ReadUserAsync();
+        var tipsTask = Tips.LoadAsync();
         await LoadAsync();
+        await Task.WhenAll(userTask, tipsTask);
+        _ = SeedQuietlyAsync();
 
         // A brand-new user (never onboarded, nothing planned) chooses how to start.
         if (!loadError && !onboardingDone && days.Count == 0 && !await SafeHasLegacyPlanAsync())
@@ -420,6 +418,24 @@
         clock = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
 
         await WatchWeekAsync();
+    }
+
+    private async Task ReadUserAsync()
+    {
+        try
+        {
+            var userProfile = await UserService.GetProfileAsync(uid);
+            onboardingDone = userProfile?.FirstWeekAutoFilled ?? false;
+            friendRequests = userProfile?.IncomingFriendRequests?.Count ?? 0;
+            shareNutrition = userProfile?.ShareNutrition ?? false;
+        }
+        catch { /* offline: the week still loads or shows its error */ }
+    }
+
+    // Once per version of the built-in meals (CatalogSeeder), in the background.
+    private async Task SeedQuietlyAsync()
+    {
+        try { await Seeder.SeedAsync(); } catch { /* best effort; tried again next start */ }
     }
 
     // While sharing nutrition, friends see one number for the protein challenge: this week's protein days.
@@ -801,10 +817,46 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (dragWatch != 0 || isLoading || loadError) return;
+        if (isLoading) return;
+        // The live week is on screen: the copy painted at start goes, and today's week is saved for the next start.
+        try
+        {
+            await JS.InvokeVoidAsync("nxtweek.shell.hide");
+            if (!loadError && weekOffset == 0 && selectedDate == Today && openSlot is null && addSlot is null && moveSlot is null)
+                await JS.InvokeVoidAsync("nxtweek.shell.save");
+        }
+        catch { /* no instant start next time */ }
+        if (dragWatch != 0 || loadError) return;
         self ??= DotNetObjectReference.Create(this);
-        try { dragWatch = await JS.InvokeAsync<int>("nxtweek.dragMeal.watch", pageRoot, self, nameof(OnMealDrop)); }
-        catch { dragWatch = -1; /* Move in the slot sheet still works */ }
+        try
+        {
+            dragWatch = await JS.InvokeAsync<int>("nxtweek.dragMeal.watch", pageRoot, self, nameof(OnMealDrop));
+            pullWatch = await JS.InvokeAsync<int>("nxtweek.pullRefresh.watch", self, nameof(OnPullRefresh));
+        }
+        catch { dragWatch = -1; /* Move in the slot sheet and reopening still work */ }
+    }
+
+    // Pull to refresh: everything on screen is read again, without the loading skeleton.
+    [JSInvokable]
+    public async Task OnPullRefresh()
+    {
+        try
+        {
+            var daysTask = DayPlan.GetDaysAsync(uid, RangeStart, RangeEnd);
+            var prefsTask = NutritionStore.GetMealPrefsAsync(uid);
+            var profileTask = ProfileOrPreviousAsync();
+            var catalogTask = CatalogService.RefreshAllMealsAsync();
+            var userTask = ReadUserAsync();
+            await Task.WhenAll(daysTask, prefsTask, profileTask, catalogTask, userTask);
+            days = await daysTask;
+            prefs = await prefsTask;
+            profile = await profileTask;
+            catalog = (await catalogTask).ToDictionary(m => m.Id);
+            loadError = false;
+            RefreshDots();
+        }
+        catch { Toasts.Show(Loc["nut_load_error"], isError: true); }
+        StateHasChanged();
     }
 
     // A meal dragged onto another slot of the day, or onto a day in the strip (same slot there). A taken slot swaps,
@@ -889,7 +941,13 @@
         disposed = true;
         clock?.Dispose();
         if (watch is not null) await watch.DisposeAsync();
-        try { if (dragWatch > 0) await JS.InvokeVoidAsync("nxtweek.dragMeal.unwatch", dragWatch); } catch { /* the page is going */ }
+        View.WeekDay = (selectedDate, Today);
+        try
+        {
+            if (dragWatch > 0) await JS.InvokeVoidAsync("nxtweek.dragMeal.unwatch", dragWatch);
+            if (pullWatch > 0) await JS.InvokeVoidAsync("nxtweek.pullRefresh.unwatch", pullWatch);
+        }
+        catch { /* the page is going */ }
         self?.Dispose();
     }
 }

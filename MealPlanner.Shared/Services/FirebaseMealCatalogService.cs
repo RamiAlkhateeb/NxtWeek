@@ -2,23 +2,62 @@ using MealPlanner.Shared.Models;
 
 namespace MealPlanner.Shared.Services;
 
+/// <summary>
+/// The shared meal library. While the app is open it is kept in memory (<see cref="CatalogMemory"/>): the first read
+/// downloads it, later reads are answered at once (and read again in the background once a few minutes old), and every
+/// write here updates the memory, so pages never wait for the whole catalog twice.
+/// </summary>
 public sealed class FirebaseMealCatalogService(FirebaseRest db) : IMealCatalogService
 {
     private const string CatalogPath = "MealCatalog";
     private static string MealPath(string id) => $"{CatalogPath}/{FirebaseRest.Key(id)}";
 
+    private readonly CatalogMemory memory = new();
+    private Task<List<MealCatalogItem>>? reading;
+
     public async Task<List<MealCatalogItem>> GetAllMealsAsync()
     {
-        var all = await db.GetAsync<Dictionary<string, MealCatalogItemDto>>(CatalogPath);
-        if (all is null) return new List<MealCatalogItem>();
+        if (memory.Snapshot() is { } remembered)
+        {
+            if (memory.IsStale(DateTime.UtcNow)) _ = RefreshQuietlyAsync();
+            return remembered;
+        }
+        await ReadAsync();
+        return memory.Snapshot() ?? new List<MealCatalogItem>();
+    }
 
-        return all.Select(kvp => kvp.Value.ToModel(kvp.Key)).ToList();
+    public async Task<List<MealCatalogItem>> RefreshAllMealsAsync()
+    {
+        await ReadAsync();
+        return memory.Snapshot() ?? new List<MealCatalogItem>();
+    }
+
+    // One download at a time: callers that ask meanwhile share it.
+    private Task<List<MealCatalogItem>> ReadAsync() => reading ??= ReadOnceAsync();
+
+    private async Task<List<MealCatalogItem>> ReadOnceAsync()
+    {
+        try
+        {
+            var all = await db.GetAsync<Dictionary<string, MealCatalogItemDto>>(CatalogPath);
+            var list = all?.Select(kvp => kvp.Value.ToModel(kvp.Key)).ToList() ?? new List<MealCatalogItem>();
+            memory.Remember(list, DateTime.UtcNow);
+            return list;
+        }
+        finally { reading = null; }
+    }
+
+    private async Task RefreshQuietlyAsync()
+    {
+        try { await ReadAsync(); } catch { /* the remembered catalog stays */ }
     }
 
     public async Task<MealCatalogItem?> GetMealByIdAsync(string id)
     {
         var dto = await db.GetAsync<MealCatalogItemDto>(MealPath(id));
-        return dto?.ToModel(id);
+        var meal = dto?.ToModel(id);
+        if (meal is not null) memory.Saved(meal);
+        return meal;
     }
 
     public async Task UpsertMealAsync(MealCatalogItem meal)
@@ -26,6 +65,7 @@ public sealed class FirebaseMealCatalogService(FirebaseRest db) : IMealCatalogSe
         if (string.IsNullOrWhiteSpace(meal.Id)) throw new ArgumentException("A meal ID is required.", nameof(meal));
         var dto = MealCatalogItemDto.FromModel(meal);
         await db.PutAsync(MealPath(meal.Id), dto);
+        memory.Saved(dto.ToModel(meal.Id));
     }
 
     public async Task<MealCatalogItem> CreateMealAsync(MealCatalogItem meal)
@@ -45,6 +85,7 @@ public sealed class FirebaseMealCatalogService(FirebaseRest db) : IMealCatalogSe
     public async Task SaveStepsAsync(string mealId, List<RecipeStep> steps)
     {
         await db.PatchAsync(MealPath(mealId), new { steps });
+        memory.StepsSaved(mealId, steps);
     }
 
     public async Task SeedCatalogAsync(List<MealCatalogItem> meals)
@@ -52,28 +93,30 @@ public sealed class FirebaseMealCatalogService(FirebaseRest db) : IMealCatalogSe
         var existing = await GetAllMealsAsync();
         var existingNames = existing.Select(x => NormalizeName(x.Name)).ToHashSet(StringComparer.Ordinal);
         var existingIds = existing.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var patched = false;
         foreach (var seed in meals)
         {
             if (existingIds.Contains(seed.Id) || existingNames.Contains(NormalizeName(seed.Name)))
             {
-                await BackfillNutritionAsync(existing, seed);
+                patched |= await BackfillNutritionAsync(existing, seed);
                 continue;
             }
             seed.IsSeed = true;
             seed.CreatedAt = seed.CreatedAt == default ? DateTimeOffset.UtcNow : seed.CreatedAt;
             await UpsertMealAsync(seed);
         }
+        if (patched) memory.Forget();   // backfills changed rows in place: read it all again next time
     }
 
     // A seed meal that already exists (same id, or a same-named older seed row) gets the
     // seed's nutrition, measured ingredients and slots, but only where it has none yet,
     // so values a user entered are never overwritten.
-    private async Task BackfillNutritionAsync(List<MealCatalogItem> existing, MealCatalogItem seed)
+    private async Task<bool> BackfillNutritionAsync(List<MealCatalogItem> existing, MealCatalogItem seed)
     {
-        if (seed.Nutrition is null && seed.IngredientLines.Count == 0) return;
+        if (seed.Nutrition is null && seed.IngredientLines.Count == 0) return false;
         var row = existing.FirstOrDefault(x => x.Id == seed.Id)
             ?? existing.FirstOrDefault(x => x.IsSeed && x.Language == seed.Language && NormalizeName(x.Name) == NormalizeName(seed.Name));
-        if (row is null) return;
+        if (row is null) return false;
 
         var patch = new Dictionary<string, object>();
         if (row.Nutrition is null && seed.Nutrition is not null) patch["nutrition"] = seed.Nutrition;
@@ -84,12 +127,13 @@ public sealed class FirebaseMealCatalogService(FirebaseRest db) : IMealCatalogSe
         }
         if (row.SuitableSlots.Count == 0 && seed.SuitableSlots.Count > 0) patch["suitableSlots"] = seed.SuitableSlots;
         if (row.PreparationMinutes is null && seed.PreparationMinutes is not null) patch["preparationMinutes"] = seed.PreparationMinutes;
-        if (patch.Count == 0) return;
+        if (patch.Count == 0) return false;
 
         await db.PatchAsync(MealPath(row.Id), patch);
         // A later seed with the same name (an older row matched twice) must see this row as filled.
         if (patch.ContainsKey("nutrition")) row.Nutrition = seed.Nutrition;
         if (patch.ContainsKey("ingredientLines")) row.IngredientLines = seed.IngredientLines;
+        return true;
     }
 
     private class MealCatalogItemDto

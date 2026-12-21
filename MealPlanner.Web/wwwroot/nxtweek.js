@@ -381,7 +381,38 @@ window.nxtweek.offlineAncestors = (prefix, path) => {
 };
 
 // A short vibration as feedback (ticking an item, marking a meal eaten), where the phone supports it.
-window.nxtweek.buzz = (ms = 12) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch { } };
+// A short tap of feedback. Android vibrates; iPhone browsers have no vibration, but iOS 18 plays its own tap when a
+// native switch is flipped, so there a hidden switch is flipped instead. iOS only allows that during the tap itself:
+// feedback from a timer (long press, drag lift) may stay silent there.
+window.nxtweek.haptic = (() => {
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let label = null, last = 0;
+    const flip = () => {
+        if (!label) {
+            label = document.createElement('label');
+            label.setAttribute('aria-hidden', 'true');
+            label.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+            const input = document.createElement('input');
+            input.type = 'checkbox'; input.setAttribute('switch', ''); input.tabIndex = -1;
+            label.appendChild(input);
+            document.body.appendChild(label);
+        }
+        label.click();
+    };
+    return {
+        ios,
+        tap(ms = 12) {
+            const now = performance.now();
+            if (now - last < 120) return;   // one tap of feedback per gesture
+            last = now;
+            try {
+                if (!ios && navigator.vibrate) navigator.vibrate(ms);
+                else if (ios) flip();
+            } catch { }
+        }
+    };
+})();
+window.nxtweek.buzz = (ms = 12) => window.nxtweek.haptic.tap(ms);
 
 // Swipe a list row sideways: towards the reading end ticks it, towards the start removes it. Rows carry
 // data-swipe-id; the row follows the finger and shows which action a release would take. Vertical scrolling and
@@ -429,6 +460,7 @@ window.nxtweek.swipeRows = (() => {
                 row.addEventListener('click', swallow, { capture: true, once: true });
                 setTimeout(() => row.removeEventListener('click', swallow, { capture: true }), 400);
                 if (action === 'tick' || action === 'remove') {
+                    window.nxtweek.buzz(12);
                     dotnetRef.invokeMethodAsync(method, row.dataset.swipeId, action).catch(() => { });
                 }
             };
@@ -650,7 +682,276 @@ window.nxtweek.dragMeal = (() => {
     document.addEventListener('focusout', () => setTimeout(update, 60));
 })();
 
-// A light tick when a bottom tab is tapped, like native tab bars.
+
+// ---------------------------------------------------------------------------------------------------------------
+// Navigation that feels native. The layout calls begin(target) before Blazor swaps the page and arrived() after the
+// new page's first render:
+// - going deeper slides the new screen in from the reading end, going back slides it out (View Transitions; the tab
+//   bar stays put); switching tabs is instant;
+// - going back, or returning to a tab, puts the scroll where it was; a new screen starts at the top;
+// - tapping the tab you are on scrolls to the top (or, from a screen under it, goes back to the tab's home).
+window.nxtweek.nav = (() => {
+    const tabRoots = ['/', '/meals', '/settings'];
+    const children = { '/': ['/month', '/shopping', '/ai-plan', '/progress', '/review', '/friends'], '/meals': ['/meal'], '/settings': [] };
+    const pathOf = href => new URL(href, location.href).pathname.replace(/\/+$/, '') || '/';
+    const tabOf = path => tabRoots.includes(path) ? path
+        : Object.keys(children).find(root => children[root].some(c => path === c || path.startsWith(c + '/'))) ?? null;
+    const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const supported = typeof document.startViewTransition === 'function';
+    const root = document.documentElement;
+    if (supported) root.classList.add('vt-on');
+    try { history.scrollRestoration = 'manual'; } catch { }
+    const positions = new Map();
+    let popped = false, skipNext = false, moving = false, kind = null, finish = null, scrollRaf = 0;
+
+    window.addEventListener('popstate', () => { popped = true; moving = true; });
+    window.addEventListener('scroll', () => {
+        if (moving || scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; if (!moving) positions.set(location.href, window.scrollY); });
+    }, { passive: true });
+
+    const kindOf = target => {
+        if (popped) { popped = false; return 'back'; }
+        const from = pathOf(location.href), to = pathOf(target);
+        if (from === to) return 'same';
+        if (tabRoots.includes(to)) return tabOf(from) === to && !tabRoots.includes(from) ? 'back' : 'tab';
+        return 'forward';
+    };
+
+    // Waits (up to 2 s) until the page is tall enough, unless the person starts scrolling first.
+    const restore = href => {
+        const y = positions.get(href) || 0;
+        let tries = 0, timer = 0;
+        const stop = () => { clearInterval(timer); window.removeEventListener('touchstart', stop); window.removeEventListener('wheel', stop); moving = false; };
+        const attempt = () => {
+            const room = document.documentElement.scrollHeight - window.innerHeight;
+            if (y <= 0 || room >= y - 2 || ++tries > 40) { window.scrollTo(0, Math.min(y, Math.max(0, room))); stop(); }
+        };
+        window.addEventListener('touchstart', stop, { once: true, passive: true });
+        window.addEventListener('wheel', stop, { once: true, passive: true });
+        timer = setInterval(attempt, 50);
+        attempt();
+    };
+
+    // Tapping the tab you are on.
+    document.addEventListener('click', e => {
+        const tab = e.target.closest?.('.mk-nav-item');
+        if (!tab) return;
+        window.nxtweek.buzz(8);
+        if (pathOf(tab.href) === pathOf(location.href)) {
+            e.preventDefault(); e.stopPropagation();
+            window.scrollTo({ top: 0, behavior: reduce() ? 'auto' : 'smooth' });
+        }
+    }, true);
+
+    return {
+        // Resolves once the old screen has been captured (or at once when there is nothing to animate).
+        begin(target) {
+            kind = kindOf(target);
+            moving = true;
+            if (skipNext || !supported || reduce() || kind === 'tab' || kind === 'same') { skipNext = false; return Promise.resolve(false); }
+            root.classList.add('vt-' + kind);
+            return new Promise(captured => {
+                const done = new Promise(r => { finish = r; });
+                try {
+                    const t = document.startViewTransition(() => { captured(true); return Promise.race([done, new Promise(r => setTimeout(r, 700))]); });
+                    t.finished.catch(() => { }).finally(() => root.classList.remove('vt-forward', 'vt-back'));
+                    t.ready.catch(() => { });
+                } catch { root.classList.remove('vt-forward', 'vt-back'); captured(false); }
+                setTimeout(() => captured(false), 300);   // never hold a navigation up
+            });
+        },
+        arrived() {
+            const k = kind; kind = null;
+            if (k === 'back' || k === 'tab') restore(location.href);
+            else { if (k === 'forward') window.scrollTo(0, 0); moving = false; }
+            finish?.(); finish = null;
+        },
+        // The edge swipe has already slid the page away: the next back needs no second animation.
+        skipNextTransition() { skipNext = true; },
+        isTabRoot: path => tabRoots.includes(pathOf(path ?? location.href))
+    };
+})();
+
+// Swipe from the edge to go back, as iPhone apps do (the left edge, or the right one in right-to-left languages). Only
+// in the iPhone home-screen app: Android and browser tabs have their own back gesture. Not on a tab's home screen; with a
+// bottom sheet open, the swipe closes the sheet. nxtweek.edgeBack=on in localStorage turns it on anywhere (for testing).
+window.nxtweek.edgeBack = (() => {
+    const standalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const enabled = () => { try { if (localStorage.getItem('nxtweek.edgeBack') === 'on') return true; } catch { } return window.nxtweek.haptic.ios && standalone(); };
+    const rtl = () => document.documentElement.dir === 'rtl';
+    const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let s = null, shade = null;
+    const shadeEl = () => {
+        if (!shade) { shade = document.createElement('div'); shade.className = 'mk-edge-shade'; document.body.appendChild(shade); }
+        return shade;
+    };
+    const place = (el, dx, animate) => {
+        el.style.transition = animate && !reduce() ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none';
+        el.style.transform = dx ? `translateX(${rtl() ? -dx : dx}px)` : '';
+        const sh = shadeEl();
+        sh.style.transition = el.style.transition.replace('transform', 'opacity');
+        sh.style.opacity = dx ? String(Math.max(0, 0.18 * (1 - dx / window.innerWidth))) : '0';
+    };
+    const clear = el => { el.style.transition = ''; el.style.transform = ''; el.classList.remove('is-edge-dragging'); if (shade) shade.style.opacity = '0'; };
+    window.addEventListener('touchstart', e => {
+        s = null;
+        if (e.touches.length !== 1 || !enabled() || document.documentElement.classList.contains('mk-is-dragging')) return;
+        const x = e.touches[0].clientX;
+        if ((rtl() ? window.innerWidth - x : x) > 22) return;
+        const backdrop = document.querySelector('.nxt-sheet-backdrop');
+        if (!backdrop && window.nxtweek.nav.isTabRoot()) return;
+        const el = backdrop ? backdrop.querySelector('.nxt-sheet') : document.querySelector('#app .mk-page');
+        if (!el) return;
+        s = { x, y: e.touches[0].clientY, t: performance.now(), el, backdrop, active: false, dx: 0 };
+    }, { passive: true });
+    window.addEventListener('touchmove', e => {
+        if (!s) return;
+        const p = e.touches[0];
+        const dx = (p.clientX - s.x) * (rtl() ? -1 : 1), dy = p.clientY - s.y;
+        if (!s.active) {
+            if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
+            if (dx < 8) return;
+            s.active = true;
+            s.el.classList.add('is-edge-dragging');
+        }
+        if (e.cancelable) e.preventDefault();
+        s.dx = Math.max(0, dx);
+        place(s.el, s.dx, false);
+    }, { passive: false });
+    const end = () => {
+        if (!s) return;
+        const st = s; s = null;
+        if (!st.active) return;
+        const speed = st.dx / Math.max(1, performance.now() - st.t);
+        const go = st.dx > window.innerWidth * 0.33 || (speed > 0.5 && st.dx > 40);
+        if (!go) { place(st.el, 0, true); setTimeout(() => clear(st.el), 240); return; }
+        window.nxtweek.buzz(10);
+        place(st.el, window.innerWidth, true);
+        setTimeout(() => {
+            if (st.backdrop) { st.backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true })); setTimeout(() => clear(st.el), 50); return; }
+            window.nxtweek.nav.skipNextTransition();
+            window.nxtweek.goBack('/');
+            setTimeout(() => clear(st.el), 700);   // the page is normally gone by then
+        }, reduce() ? 0 : 200);
+    };
+    window.addEventListener('touchend', end);
+    window.addEventListener('touchcancel', () => { if (s?.active) { place(s.el, 0, true); const el = s.el; setTimeout(() => clear(el), 240); } s = null; });
+    return { enabled };
+})();
+
+// Pull down at the top of a page to refresh it, with a spinner, like native lists. A page opts in with
+// watch(dotnetRef, method); only the latest watcher is live (one page at a time).
+window.nxtweek.pullRefresh = (() => {
+    let current = null, next = 1, s = null, indicator = null, busy = false;
+    const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const el = () => {
+        if (!indicator) {
+            indicator = document.createElement('div');
+            indicator.className = 'mk-ptr';
+            indicator.setAttribute('aria-hidden', 'true');
+            indicator.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/></svg>';
+            document.body.appendChild(indicator);
+        }
+        return indicator;
+    };
+    const show = (pull, armed) => {
+        const i = el();
+        i.style.transition = 'none';
+        i.style.opacity = String(Math.min(1, pull / 48));
+        i.style.transform = `translate(-50%, ${pull - 44}px) rotate(${pull * 4}deg)`;
+        i.classList.toggle('is-armed', armed);
+    };
+    const hide = () => {
+        const i = el();
+        i.style.transition = reduce() ? 'none' : 'transform .2s ease, opacity .2s ease';
+        i.style.transform = 'translate(-50%, -44px)'; i.style.opacity = '0';
+        i.classList.remove('is-armed', 'is-refreshing');
+    };
+    window.addEventListener('touchstart', e => {
+        s = null;
+        if (!current || busy || e.touches.length !== 1 || window.scrollY > 0) return;
+        if (e.target.closest?.('.nxt-sheet-backdrop, .mk-addbar, input, textarea')) return;
+        s = { x: e.touches[0].clientX, y: e.touches[0].clientY, active: false, armed: false };
+    }, { passive: true });
+    window.addEventListener('touchmove', e => {
+        if (!s || document.documentElement.classList.contains('mk-is-dragging')) { s = null; return; }
+        const p = e.touches[0], dy = p.clientY - s.y, dx = p.clientX - s.x;
+        if (!s.active) {
+            if (dy < 6) { if (dy < -4) s = null; return; }
+            if (Math.abs(dx) > dy || window.scrollY > 0) { s = null; return; }
+            s.active = true;
+        }
+        if (e.cancelable) e.preventDefault();
+        const pull = Math.min(110, dy * 0.5), armed = pull >= 64;
+        if (armed && !s.armed) window.nxtweek.buzz(10);
+        s.armed = armed;
+        show(pull, armed);
+    }, { passive: false });
+    window.addEventListener('touchend', () => {
+        if (!s) return;
+        const st = s; s = null;
+        if (!st.active) return;
+        if (!st.armed || !current) { hide(); return; }
+        busy = true;
+        const i = el();
+        i.style.transition = reduce() ? 'none' : 'transform .2s ease';
+        i.style.transform = 'translate(-50%, 18px)';
+        i.classList.add('is-refreshing');
+        const w = current;
+        Promise.race([w.ref.invokeMethodAsync(w.method), new Promise(r => setTimeout(r, 10000))])
+            .catch(() => { }).finally(() => { busy = false; hide(); });
+    });
+    return {
+        watch(dotnetRef, method) { const id = next++; current = { id, ref: dotnetRef, method }; return id; },
+        unwatch(id) { if (current?.id === id) current = null; }
+    };
+})();
+
+// Opening the app on Week shows the week as it was left, at once, while .NET starts (index.html paints the saved copy
+// into #mk-shell). Week saves a copy when it has loaded today; nothing derived from body data is kept: the rings' numbers
+// and arcs and the day strip's progress arcs are blanked. Photos (data URLs) are dropped to keep it small.
+window.nxtweek.shell = (() => {
+    let timer = 0;
+    const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    return {
+        save() {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                try {
+                    const shell = document.querySelector('#app .app-shell');
+                    if (!shell || document.querySelector('.nxt-sheet-backdrop')) return;
+                    const copy = shell.cloneNode(true);
+                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-ring-arc, .mk-mini-arc, .mk-tp-more, .mk-drag-ghost')
+                        .forEach(n => n.remove());
+                    copy.querySelectorAll('.mk-ring-centre, .mk-ring-left').forEach(n => { n.textContent = ''; });
+                    // a copy loses the strip's sideways scroll: keep only the week on screen
+                    copy.querySelectorAll('.mk-dstrip-week[aria-hidden="true"]').forEach(n => n.remove());
+                    copy.querySelectorAll('img[src^="data:"]').forEach(n => n.removeAttribute('src'));
+                    copy.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+                    const html = copy.outerHTML;
+                    if (html.length > 250000) return;
+                    localStorage.setItem('nxtweek.shell', JSON.stringify({
+                        path: '/', day: today(), user: localStorage.getItem('nxtweek.activeUserKey') || localStorage.getItem('nxtweek.guestId'),
+                        dir: document.documentElement.dir, lang: document.documentElement.lang, html
+                    }));
+                } catch { /* a full or blocked storage: no instant start next time */ }
+            }, 700);
+        },
+        hide() {
+            const el = document.getElementById('mk-shell');
+            if (!el || el.dataset.hiding) return;
+            el.dataset.hiding = '1';
+            el.style.transition = 'opacity .15s ease';
+            el.style.opacity = '0';
+            setTimeout(() => el.remove(), 160);
+        }
+    };
+})();
+
+// iPhone feedback for the main taps happens inside the tap (iOS ignores it later); Android vibrates from the app code.
 document.addEventListener('click', e => {
-    if (e.target.closest?.('.mk-nav-item:not(.is-active)')) window.nxtweek.buzz(8);
+    if (!window.nxtweek.haptic.ios) return;
+    if (e.target.closest?.('.mk-check, .mk-next .mk-btn, .mk-ring-figure.is-tap, .mk-buy-chip, .mk-trip-start, .mk-checkin .mk-btn, .mk-quickadd-add, .mk-pick-row'))
+        window.nxtweek.buzz(10);
 }, true);
