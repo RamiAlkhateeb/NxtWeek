@@ -14,9 +14,9 @@
 <NxtVersionBanner />
 
 @code {
-    // Native navigation (nxtweek.nav): before Blazor swaps the page, the old screen is captured for the slide; after the
-    // new page's first render the slide plays and the scroll is put back (or to the top for a new screen).
-    private IDisposable? changing;
+    // Native navigation (nxtweek.nav) starts the slides in the browser, before Blazor sees a navigation; the layout only
+    // reports each new page's first render, when the slide plays and the scroll is put back (or to the top). No
+    // LocationChanging handler: with one, Blazor undoes and redoes every back navigation, which made the app jump.
     private bool arrived;
 
     protected override async Task OnInitializedAsync()
@@ -26,21 +26,15 @@
         Nav.LocationChanged += OnLocationChanged;
     }
 
-    private async ValueTask OnLocationChanging(LocationChangingContext context)
-    {
-        try { await JS.InvokeAsync<bool>("nxtweek.nav.begin", context.TargetLocation); }
-        catch { /* no animation */ }
-    }
-
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => arrived = true;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            changing = Nav.RegisterLocationChangingHandler(OnLocationChanging);
             try
             {
+                await JS.InvokeVoidAsync("nxtweek.nav.ready");
                 await JS.InvokeVoidAsync("document.documentElement.setAttribute", "dir", Loc.Direction);
                 await JS.InvokeVoidAsync("document.documentElement.setAttribute", "lang", Loc.CurrentLanguage);
                 // The saved Week shown at start (index.html) is for Week only; Week hides it itself once it has loaded.
@@ -72,7 +66,6 @@
     {
         Loc.OnLanguageChanged -= HandleLanguageChanged;
         Nav.LocationChanged -= OnLocationChanged;
-        changing?.Dispose();
     }
 }
 

@@ -891,7 +891,12 @@
     {
         openSlot = null;
         addSlot = null;
-        Nav.NavigateTo($"/meals?day={selectedDate:yyyy-MM-dd}&slot={slot}{(replace ? "&replace=1" : "")}");
+        var url = $"/meals?day={selectedDate:yyyy-MM-dd}&slot={slot}{(replace ? "&replace=1" : "")}";
+        _ = InvokeAsync(async () =>
+        {
+            try { await JS.InvokeVoidAsync("nxtweek.nav.go", url); }   // the same slide as a link
+            catch { Nav.NavigateTo(url); }
+        });
     }
 
     private async Task SurpriseWeekAsync()

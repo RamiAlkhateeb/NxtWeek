@@ -288,15 +288,29 @@ It should also behave like one (3.22, `nxtweek.js`):
   ring arcs and day-strip arcs blanked, since they come from body data, and photos dropped), and `index.html` paints it
   into `#mk-shell` on the next start (same day and user only) until the live Week has loaded. Week reads its data in
   parallel, and App makes sure a profile exists in the background.
-- **Transitions.** `MainLayout` calls `nxtweek.nav.begin` from `RegisterLocationChangingHandler` and `arrived` after the
-  new page renders: deeper screens slide in (View Transitions, `vt-forward` / `vt-back`, mirrored in RTL, the tab bar
-  named `mk-tabbar` so it stays still), and tabs switch instantly. Without the API, or with reduced motion, there is no slide.
+- **Transitions.** Started in the browser, before Blazor sees a navigation (`nxtweek.nav`): internal link clicks are
+  taken in the capture phase and handed to `Blazor.navigateTo` once the old screen is captured, a back (popstate) is held
+  and replayed to Blazor the same way, and code navigations that should slide call `nxtweek.nav.go` (opening a meal,
+  choosing a meal for a slot). Deeper screens slide in (View Transitions, `vt-forward` / `vt-back`, mirrored in RTL, the
+  tab bar named `mk-tabbar` so it stays still); tabs switch instantly; no slide without the API or with reduced motion.
+  `MainLayout` only calls `ready()` and `arrived()`. **Never register a .NET `LocationChanging` handler**: with one,
+  Blazor undoes every back navigation and redoes it after the handler, so the app jumps back and forth.
 - **Tabs keep their place.** Going back, or returning to a tab, restores the scroll position; a new screen starts at the
   top. `ViewState` keeps Week's day (that same day only) and Meals' search and type for the session. Tapping the tab you
   are on scrolls to the top, or goes back to the tab's home from a screen under it.
 - **Edge swipe back** (`nxtweek.edgeBack`, the iPhone home-screen app only, or `nxtweek.edgeBack=on`): from the
   reading-start edge on any screen but a tab's home, or to close an open sheet.
 - **Pull to refresh** (`nxtweek.pullRefresh`) on Week, Shopping and Friends, without a skeleton.
+- **Large titles.** Once a page's `.mk-header .mk-title` has scrolled away, a slim frosted bar (`nxtweek.topbar`,
+  `.mk-topbar`) shows the title, with a back arrow on screens that have a `BackButton` (`.mk-back`).
+- **Sheets.** A tall sheet opens at about 60% height with its content scrolling inside (so every button stays
+  reachable); dragging its top up opens it fully; dragging down follows the finger, and a flick or the nearest stop
+  decides full, half or closed. While one is open the page behind scales back (`html.mk-sheet-open`).
+- **System font and status bar.** English and German use the system font (San Francisco, Roboto); Arabic keeps Cairo.
+  The status bar takes the header's card colour (`theme-color`, kept in step with the theme).
+- **No web tells.** No focus ring after a tap (keyboard focus still shows), no sticky hover on touch, a failed read is
+  tried once more before any "Couldn't load" (`FirebaseRest.GetAsync`), switches are real checkboxes with Safari's
+  `switch` (the native iOS switch on iPhone), and meal times use the phone's own time picker.
 - **Haptics.** `nxtweek.buzz` goes through `nxtweek.haptic`: Android vibrates, iPhone flips a hidden `<input switch>`
   (iOS 18 plays a tap). iOS allows that only inside the tap, so the main taps (buy, Mark as eaten, water, tabs, chips)
   get it from a click listener, and swipes from `swipeRows`' touchend.
