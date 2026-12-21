@@ -1,4 +1,6 @@
+using System.Text.Json;
 using MealPlanner.Shared.Models;
+using Microsoft.JSInterop;
 
 namespace MealPlanner.Shared.Services;
 
@@ -8,17 +10,43 @@ public interface ICatalogSeeder
     Task SeedAsync();
 }
 
-/// <summary>The built-in meals in all three languages, with their nutrition, seeded into <c>MealCatalog</c>.</summary>
-public sealed class CatalogSeeder(IMealCatalogService catalog) : ICatalogSeeder
+/// <summary>
+/// The built-in meals in all three languages, with their nutrition, seeded into <c>MealCatalog</c>. It runs once per
+/// version of the built-in meals on each device (a fingerprint in <c>nxtweek.catalogSeed</c>), not on every visit.
+/// </summary>
+public sealed class CatalogSeeder(IMealCatalogService catalog, IJSRuntime js) : ICatalogSeeder
 {
-    public async Task SeedAsync()
+    private const string SeededKey = "nxtweek.catalogSeed";
+    private Task? running;
+
+    public Task SeedAsync() => running ??= SeedOnceAsync();
+
+    private async Task SeedOnceAsync()
     {
         var meals = BuiltInMeals();
         // Built-in meals from before 3.0 get estimated nutrition; the seed backfill only fills rows without any.
         foreach (var seed in meals) seed.Nutrition ??= SeedMealNutrition.For(seed.Id);
         meals.AddRange(NutritionSeedMeals.All());
         foreach (var meal in meals.Where(m => string.IsNullOrWhiteSpace(m.Language))) meal.Language = "ar";
-        await catalog.SeedCatalogAsync(meals);
+        var fingerprint = Fingerprint(meals);
+        try { if (await js.InvokeAsync<string?>("localStorage.getItem", SeededKey) == fingerprint) return; }
+        catch { /* no storage: seed as before */ }
+        try
+        {
+            await catalog.SeedCatalogAsync(meals);
+            try { await js.InvokeVoidAsync("localStorage.setItem", SeededKey, fingerprint); } catch { }
+        }
+        catch { running = null; throw; }   // tried again next time
+    }
+
+    /// <summary>Changes whenever a built-in meal is added or changed, so the seed runs again after such a release.</summary>
+    public static string Fingerprint(IEnumerable<MealCatalogItem> meals)
+    {
+        var text = JsonSerializer.Serialize(meals.OrderBy(m => m.Id, StringComparer.Ordinal)
+            .Select(m => new { m.Id, m.Name, m.Language, m.Nutrition, m.IngredientLines, m.SuitableSlots, m.PreparationMinutes }));
+        var hash = 14695981039346656037UL;   // FNV-1a, stable across runs (string.GetHashCode is not)
+        foreach (var c in text) { hash ^= c; hash *= 1099511628211UL; }
+        return hash.ToString("x16");
     }
 
     /// <summary>The built-in catalog meals (all languages), before the 3.0 nutrition meals are added.</summary>

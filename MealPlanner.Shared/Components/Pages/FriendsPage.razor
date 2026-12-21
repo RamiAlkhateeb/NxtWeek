@@ -574,5 +574,30 @@
     private static string Initial(string name) => string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[0].ToString().ToUpperInvariant();
 
     private void OnLanguage() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Loc.OnLanguageChanged -= OnLanguage;
+    private DotNetObjectReference<FriendsPage>? self;
+    private int pullWatch;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (pullWatch != 0 || isLoading || loadError) return;
+        self ??= DotNetObjectReference.Create(this);
+        try { pullWatch = await JS.InvokeAsync<int>("nxtweek.pullRefresh.watch", self, nameof(OnPullRefresh)); }
+        catch { pullWatch = -1; }
+    }
+
+    // Pull to refresh: friends, requests, sync and their weeks are read again, without the loading skeleton.
+    [JSInvokable]
+    public async Task OnPullRefresh()
+    {
+        try { await LoadAsync(); }
+        catch { /* keep what is shown */ }
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Loc.OnLanguageChanged -= OnLanguage;
+        if (pullWatch > 0) _ = JS.InvokeVoidAsync("nxtweek.pullRefresh.unwatch", pullWatch).AsTask();
+        self?.Dispose();
+    }
 }

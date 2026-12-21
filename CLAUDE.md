@@ -182,7 +182,11 @@ leftovers and quick adds stay personal, and an answered entry is never changed. 
 of the list. Live updates use `LiveWatch` (Firebase REST streaming on one narrow path, plus a reload when the tab is shown
 again): Week watches this week's days, Shopping watches the shared list and both plans.
 
-The built-in meals are seeded by `ICatalogSeeder`; "Surprise my week" picks with `SurprisePicks` (pure, tested).
+The built-in meals are seeded by `ICatalogSeeder`, once per version of the seed data on each device (a fingerprint in
+`nxtweek.catalogSeed`) and in the background on Week; "Surprise my week" picks with `SurprisePicks` (pure, tested). The
+meal library is kept in memory while the app is open (`CatalogMemory` in `FirebaseMealCatalogService`, tested): one
+download per session, writes through the service update it, after five minutes it is still served and read again in the
+background, and `RefreshAllMealsAsync` (pull to refresh) reads it now. Callers always get their own copies.
 
 Write day slots only through `IDayPlanService` (or `IMealAssignService`, which picks a slot):
 it saves the whole day, so a legacy `weeklyPlan` day becomes the new shape on its first edit.
@@ -278,6 +282,24 @@ The app should feel native: screens fade in (opacity only, so pinned bars stay p
 chrome cannot be selected or long-pressed for a callout, text fields are 16px (no iOS zoom), the tab bar is frosted and
 buzzes lightly on a tab change, and while typing `nxtweek.js` sets `.kb-open` and `--kb` on `<html>` so the tab bar steps
 aside and the add box, Undo, toasts and sheets sit on the keyboard. The manifest has Today, Shopping and Meals shortcuts.
+
+It should also behave like one (3.22, `nxtweek.js`):
+- **Instant start.** Week saves a copy of today's screen (`nxtweek.shell`, only the visible strip week; ring numbers,
+  ring arcs and day-strip arcs blanked, since they come from body data, and photos dropped), and `index.html` paints it
+  into `#mk-shell` on the next start (same day and user only) until the live Week has loaded. Week reads its data in
+  parallel, and App makes sure a profile exists in the background.
+- **Transitions.** `MainLayout` calls `nxtweek.nav.begin` from `RegisterLocationChangingHandler` and `arrived` after the
+  new page renders: deeper screens slide in (View Transitions, `vt-forward` / `vt-back`, mirrored in RTL, the tab bar
+  named `mk-tabbar` so it stays still), and tabs switch instantly. Without the API, or with reduced motion, there is no slide.
+- **Tabs keep their place.** Going back, or returning to a tab, restores the scroll position; a new screen starts at the
+  top. `ViewState` keeps Week's day (that same day only) and Meals' search and type for the session. Tapping the tab you
+  are on scrolls to the top, or goes back to the tab's home from a screen under it.
+- **Edge swipe back** (`nxtweek.edgeBack`, the iPhone home-screen app only, or `nxtweek.edgeBack=on`): from the
+  reading-start edge on any screen but a tab's home, or to close an open sheet.
+- **Pull to refresh** (`nxtweek.pullRefresh`) on Week, Shopping and Friends, without a skeleton.
+- **Haptics.** `nxtweek.buzz` goes through `nxtweek.haptic`: Android vibrates, iPhone flips a hidden `<input switch>`
+  (iOS 18 plays a tap). iOS allows that only inside the tap, so the main taps (buy, Mark as eaten, water, tabs, chips)
+  get it from a click listener, and swipes from `swipeRows`' touchend.
 
 The 2.0 redesign (see `docs/REDESIGN.md`) lives in `MealPlanner.Web/wwwroot/css/mk.css` (`mk-*` classes, loaded after `app.css`); new UI should use those
 classes. `app.css` only keeps what the remaining legacy pages (recover, install) still use.

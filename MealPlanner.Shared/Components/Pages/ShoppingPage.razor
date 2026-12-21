@@ -1032,15 +1032,23 @@
 
     private ElementReference listCard;
     private DotNetObjectReference<ShoppingPage>? self;
-    private int swipeWatch;
+    private int swipeWatch, pullWatch;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (swipeWatch != 0 || isLoading || loadError) return;
         self ??= DotNetObjectReference.Create(this);
-        try { swipeWatch = await JS.InvokeAsync<int>("nxtweek.swipeRows.watch", listCard, self, nameof(OnSwipe)); }
+        try
+        {
+            swipeWatch = await JS.InvokeAsync<int>("nxtweek.swipeRows.watch", listCard, self, nameof(OnSwipe));
+            pullWatch = await JS.InvokeAsync<int>("nxtweek.pullRefresh.watch", self, nameof(OnPullRefresh));
+        }
         catch { swipeWatch = -1; /* tapping still works */ }
     }
+
+    // Pull to refresh: the list, the plan and the stores are read again.
+    [JSInvokable]
+    public Task OnPullRefresh() => RefreshAsync();
 
     // The open items as text, by store and in shop order, for WhatsApp and the like.
     private async Task ShareListAsync()
@@ -1214,6 +1222,7 @@
     {
         if (trip is not null) _ = JS.InvokeAsync<bool>("nxtweek.keepAwake", false).AsTask();
         if (swipeWatch > 0) _ = JS.InvokeVoidAsync("nxtweek.swipeRows.unwatch", swipeWatch).AsTask();
+        if (pullWatch > 0) _ = JS.InvokeVoidAsync("nxtweek.pullRefresh.unwatch", pullWatch).AsTask();
         self?.Dispose();
         Loc.OnLanguageChanged -= OnLanguageChanged;
         foreach (var w in watches) _ = w.DisposeAsync().AsTask();

@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @inject ILocalizationService Loc
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @implements IDisposable
 
 <div class="app-shell @($"lang-{Loc.CurrentLanguage}")" dir="@Loc.Direction" lang="@Loc.CurrentLanguage" style="flex-direction: column; align-items: center;">
@@ -13,22 +14,46 @@
 <NxtVersionBanner />
 
 @code {
+    // Native navigation (nxtweek.nav): before Blazor swaps the page, the old screen is captured for the slide; after the
+    // new page's first render the slide plays and the scroll is put back (or to the top for a new screen).
+    private IDisposable? changing;
+    private bool arrived;
+
     protected override async Task OnInitializedAsync()
     {
         await Loc.InitializeAsync();
         Loc.OnLanguageChanged += HandleLanguageChanged;
+        Nav.LocationChanged += OnLocationChanged;
     }
+
+    private async ValueTask OnLocationChanging(LocationChangingContext context)
+    {
+        try { await JS.InvokeAsync<bool>("nxtweek.nav.begin", context.TargetLocation); }
+        catch { /* no animation */ }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => arrived = true;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
+            changing = Nav.RegisterLocationChangingHandler(OnLocationChanging);
             try
             {
                 await JS.InvokeVoidAsync("document.documentElement.setAttribute", "dir", Loc.Direction);
                 await JS.InvokeVoidAsync("document.documentElement.setAttribute", "lang", Loc.CurrentLanguage);
+                // The saved Week shown at start (index.html) is for Week only; Week hides it itself once it has loaded.
+                if (Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').Length > 0) await JS.InvokeVoidAsync("nxtweek.shell.hide");
             }
             catch { }
+        }
+        if (arrived)
+        {
+            arrived = false;
+            try { await JS.InvokeVoidAsync("nxtweek.nav.arrived"); } catch { }
+            if (Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').Length > 0)
+                try { await JS.InvokeVoidAsync("nxtweek.shell.hide"); } catch { }
         }
     }
 
@@ -46,6 +71,8 @@
     public void Dispose()
     {
         Loc.OnLanguageChanged -= HandleLanguageChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+        changing?.Dispose();
     }
 }
 

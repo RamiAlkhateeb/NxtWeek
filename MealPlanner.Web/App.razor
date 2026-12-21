@@ -134,12 +134,18 @@ else
             }
         }
         if (user is null || string.IsNullOrWhiteSpace(user.Uid)) return;
-        var profile = await UserService.GetProfileAsync(user.Uid);
-        if (profile is null)
+        // Making sure a profile exists does not hold up the first screen.
+        _ = EnsureProfileAsync(user);
+    }
+
+    private async Task EnsureProfileAsync(AuthUser user)
+    {
+        try
         {
-            profile = new UserProfile { Uid = user.Uid, DisplayName = user.IsGuest ? Loc["guest_name"] : user.DisplayName };
-            await UserService.CreateProfileAsync(profile);
+            if (await UserService.GetProfileAsync(user.Uid) is null)
+                await UserService.CreateProfileAsync(new UserProfile { Uid = user.Uid, DisplayName = user.IsGuest ? Loc["guest_name"] : user.DisplayName });
         }
+        catch (Exception ex) { Console.WriteLine($"[App] Could not check the profile: {ex.Message}"); }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
