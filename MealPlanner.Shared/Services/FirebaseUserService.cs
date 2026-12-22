@@ -33,7 +33,7 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
     // nobody's weight or plan detail should travel to another browser as a side effect.
     private static readonly string[] ProfileFields =
     [
-        "uid", "username", "authUid", "syncEmail", "displayName", "firstWeekAutoFilled", "shareNutrition",
+        "uid", "username", "authUid", "syncEmail", "displayName", "avatar", "firstWeekAutoFilled", "shareNutrition",
         "friendIds", "favoriteMealIds", "selectedMealIds", "incomingFriendRequests", "outgoingFriendRequestIds"
     ];
 

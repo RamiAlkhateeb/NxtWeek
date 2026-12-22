@@ -8,6 +8,7 @@
 @inject IDayPlanService DayPlan
 @inject INutritionStore NutritionStore
 @inject ISyncService Sync
+@inject IAvatarService AvatarStore
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject ILocalizationService Loc
@@ -57,6 +58,10 @@
             @if (!string.IsNullOrWhiteSpace(feedback)) { <div class="mk-notice @(isError ? "is-error" : "")" role="status">@feedback</div> }
 
             <div class="mk-username-card">
+                <button type="button" class="mk-avatar-edit" aria-label="@Loc[myAvatar is null ? "avatar_add" : "avatar_change"]" @onclick="() => showAvatar = true">
+                    <UserAvatar User="@uid" Name="@uid" Value="@myAvatar" Class="is-lg" />
+                    <span class="mk-avatar-badge" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.5-2h5L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></span>
+                </button>
                 <div class="mk-username-text">
                     <span class="mk-subtitle">@Loc["friends_your_username"]</span>
                     <strong dir="ltr">@uid</strong>
@@ -70,7 +75,7 @@
             @foreach (var request in incomingRequests)
             {
                 <article class="mk-request">
-                    <span class="mk-avatar is-pink" aria-hidden="true">@Initial(request.SenderDisplayName)</span>
+                    <UserAvatar User="@request.SenderUid" Name="@request.SenderDisplayName" Value="@avatars.GetValueOrDefault(request.SenderUid)" Class="is-pink" />
                     <div class="mk-person-copy">
                         <strong>@request.SenderDisplayName</strong>
                         <span class="mk-subtitle">@Loc["friends_wants_to_add"]</span>
@@ -87,7 +92,7 @@
             @if (syncRequest is { } sr)
             {
                 <article class="mk-request">
-                    <span class="mk-avatar is-pink" aria-hidden="true">@SyncIcon()</span>
+                    <UserAvatar User="@sr.From" Name="@NameOf(sr.From, sr.FromName)" Value="@AvatarOf(sr.From)" Class="is-pink" />
                     <div class="mk-person-copy">
                         <strong>@NameOf(sr.From, sr.FromName)</strong>
                         <span class="mk-subtitle">@Loc["nut_sync_request_body"]</span>
@@ -105,7 +110,10 @@
             {
                 <section class="mk-card mk-sync-card">
                     <div class="mk-sync-head">
-                        <span class="mk-sync-icon" aria-hidden="true">@SyncIcon()</span>
+                        <span class="mk-sync-who">
+                            <UserAvatar User="@l.Partner" Name="@NameOf(l.Partner)" Value="@AvatarOf(l.Partner)" Class="is-lg" />
+                            <span class="mk-sync-icon" aria-hidden="true">@SyncIcon()</span>
+                        </span>
                         <span class="mk-set-link-copy">
                             <b>@Loc.T("nut_syncing_with", NameOf(l.Partner))</b>
                             <span>@Loc["nut_syncing_body"]</span>
@@ -153,7 +161,7 @@
                 var week = friendWeeks.GetValueOrDefault(friend.Uid);
                 <section class="mk-friend @(open ? "is-open" : "")">
                     <button class="mk-friend-head" @onclick="() => openFriend = open ? null : friend.Uid" aria-expanded="@(open ? "true" : "false")">
-                        <span class="mk-avatar is-ink" aria-hidden="true">@Initial(friend.DisplayName)</span>
+                        <UserAvatar User="@friend.Uid" Name="@friend.DisplayName" Value="@friend.Avatar" Class="is-ink" />
                         <span class="mk-person-copy">
                             <strong>@friend.DisplayName</strong>
                             <span class="mk-subtitle">
@@ -246,7 +254,7 @@
                 @foreach (var user in discoverable)
                 {
                     <article class="mk-request is-plain">
-                        <span class="mk-avatar" aria-hidden="true">@Initial(user.DisplayName)</span>
+                        <span class="mk-avatar" aria-hidden="true">@Avatars.Initial(user.DisplayName)</span>
                         <div class="mk-person-copy">
                             <strong>@user.DisplayName</strong>
                             <span class="mk-subtitle" dir="ltr">@@@user.Username</span>
@@ -282,11 +290,14 @@
     </div>
 </NxtBottomSheet>
 
+<AvatarSheet IsOpen="showAvatar" User="@uid" Name="@uid" Value="@myAvatar" ValueChanged="v => myAvatar = v" OnDismiss="() => showAvatar = false" />
+
 @code {
     private string uid = "", displayName = "";
-    private bool isLoading = true, loadError, isBusy, isError, hasUsername, shareNutrition, showStop;
+    private bool isLoading = true, loadError, isBusy, isError, hasUsername, shareNutrition, showStop, showAvatar;
     private string friendUsername = "", feedback = "";
-    private string? openFriend, outgoing;
+    private string? openFriend, outgoing, myAvatar;
+    private Dictionary<string, string?> avatars = new(); // of people who asked, whose profile is not read
     private List<FriendRequest> incomingRequests = new();
     private List<UserProfile> friends = new();
     private List<UserProfile> discoverable = new();
@@ -336,6 +347,7 @@
         hasUsername = !string.IsNullOrWhiteSpace(profile?.Username);
         displayName = string.IsNullOrWhiteSpace(profile?.DisplayName) ? uid : profile.DisplayName;
         shareNutrition = profile?.ShareNutrition ?? false;
+        myAvatar = profile?.Avatar;
         favorites = (profile?.FavoriteMealIds ?? new()).ToHashSet();
         incomingRequests = profile?.IncomingFriendRequests?.Values.OrderByDescending(r => r.SentAtUtc).ToList() ?? new();
         var friendIds = profile?.FriendIds?.Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? new();
@@ -356,6 +368,8 @@
         link = await linkTask;
         syncRequest = await requestTask;
         outgoing = await outgoingTask;
+        var asking = incomingRequests.Select(r => r.SenderUid).Append(syncRequest?.From ?? "").Where(k => k.Length > 0 && friends.All(f => f.Uid != k)).Distinct();
+        avatars = (await Task.WhenAll(asking.Select(async key => (key, avatar: await AvatarStore.GetAsync(key))))).ToDictionary(a => a.key, a => a.avatar);
 
         // This week of every friend: their meals; calories and protein only for those who share.
         var weeks = await Task.WhenAll(friends.Select(async f =>
@@ -407,6 +421,8 @@
 
     private string NameOf(string key, string? fallback = null) =>
         friends.FirstOrDefault(f => f.Uid == key)?.DisplayName is { Length: > 0 } n ? n : string.IsNullOrWhiteSpace(fallback) ? key : fallback;
+
+    private string? AvatarOf(string key) => friends.FirstOrDefault(f => f.Uid == key)?.Avatar ?? avatars.GetValueOrDefault(key);
 
     private async Task SendRequest()
     {
@@ -571,7 +587,6 @@
     }
 
     private MealCatalogItem? MealFor(string? mealId) => !string.IsNullOrEmpty(mealId) && catalog.TryGetValue(mealId, out var meal) ? meal : null;
-    private static string Initial(string name) => string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[0].ToString().ToUpperInvariant();
 
     private void OnLanguage() => InvokeAsync(StateHasChanged);
     private DotNetObjectReference<FriendsPage>? self;

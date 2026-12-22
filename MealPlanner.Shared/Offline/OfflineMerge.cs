@@ -21,7 +21,7 @@ public sealed class PendingWrite
 public static class OfflineMerge
 {
     // Health data and photos are never kept on the device or queued: they need the connection, as before.
-    private static readonly string[] PrivateSegments = ["body", "nutritionProfile", "progressPhotos", "mealPhotos"];
+    private static readonly string[] PrivateSegments = ["body", "nutritionProfile", "progressPhotos", "mealPhotos", "avatarPhoto"];
 
     public static bool MayKeep(string path)
     {

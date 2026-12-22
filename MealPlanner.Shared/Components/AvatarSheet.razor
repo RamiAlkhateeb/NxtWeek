@@ -1,0 +1,143 @@
+@inject IAvatarService AvatarStore
+@inject ILocalizationService Loc
+@inject IJSRuntime JS
+@inject ToastService Toasts
+@inject UndoService Undo
+@implements IAsyncDisposable
+
+@* Choosing the picture beside your name: the camera, a photo from the phone (both cropped to a circle first), or a
+   drawn avatar. A choice is saved at once, with Undo. *@
+<NxtBottomSheet IsOpen="IsOpen" Title="@Loc[cropping ? "avatar_crop_title" : "avatar_title"]" OnDismiss="CloseAsync">
+    @if (cropping)
+    {
+        <div class="mk-sheet-body mk-crop" dir="@Loc.Direction">
+            <p class="mk-subtitle">@Loc["avatar_crop_hint"]</p>
+            <canvas @ref="canvas" class="mk-crop-view" tabindex="0" role="img" aria-label="@Loc["avatar_crop_hint"]"></canvas>
+            <label class="mk-crop-zoom">
+                <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5"/></svg>
+                <input @ref="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="@Loc["avatar_zoom"]" />
+                <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5"/></svg>
+            </label>
+            <button class="mk-btn is-lg is-block" disabled="@busy" @onclick="SavePhotoAsync">@Loc["avatar_save"]</button>
+            <button class="mk-btn is-soft is-block" disabled="@busy" @onclick="StopCropAsync">@Loc["cancel"]</button>
+        </div>
+    }
+    else
+    {
+        <div class="mk-sheet-body" dir="@Loc.Direction">
+            <div class="mk-me">
+                <UserAvatar User="@User" Name="@Name" Value="@Value" Class="is-xl" />
+                <p class="mk-subtitle">@Loc["avatar_hint"]</p>
+            </div>
+            <div class="mk-avatar-ways">
+                <button class="mk-btn is-soft" disabled="@busy" @onclick="() => PickAsync(true)">
+                    <svg class="i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.500 6H8l1.5-2h5L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+                    @Loc["avatar_camera"]
+                </button>
+                <button class="mk-btn is-soft" disabled="@busy" @onclick="() => PickAsync(false)">
+                    <svg class="i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4 3 2.5L16 12l4 4"/></svg>
+                    @Loc["avatar_gallery"]
+                </button>
+            </div>
+            <h3 id="avatar-pick" class="mk-avatar-head">@Loc["avatar_pick"]</h3>
+            <div class="mk-avatar-grid" role="group" aria-labelledby="avatar-pick">
+                @foreach (var id in Avatars.All)
+                {
+                    <button type="button" class="@(Value == id ? "is-active" : "")" aria-pressed="@(Value == id ? "true" : "false")" aria-label="@Loc["avatar_" + id]"
+                            disabled="@busy" @onclick="() => ChooseAsync(id)"><img src="@Avatars.Url(id)" alt="" width="56" height="56" /></button>
+                }
+            </div>
+            @if (Value is not null)
+            {
+                <button class="mk-link-btn mk-avatar-none" disabled="@busy" @onclick="() => ChooseAsync(null)">@Loc["avatar_none"]</button>
+            }
+        </div>
+    }
+</NxtBottomSheet>
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string User { get; set; } = "";
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? Value { get; set; }
+    /// <summary>The value now stored: called after a choice and after its Undo.</summary>
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+
+    private ElementReference canvas, zoom;
+    private bool cropping, startCrop, busy;
+
+    private async Task PickAsync(bool camera)
+    {
+        busy = true;
+        try
+        {
+            // "ok", "cancelled", or "unreadable" when the file is not a picture this browser can open.
+            var picked = await JS.InvokeAsync<string>("nxtweek.photoCrop.pick", camera);
+            if (picked == "ok" && IsOpen) cropping = startCrop = true;
+            else if (picked == "unreadable") Toasts.Show(Loc["avatar_unreadable"], isError: true);
+        }
+        catch { Toasts.Show(Loc["avatar_unreadable"], isError: true); }
+        finally { busy = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!startCrop) return;
+        startCrop = false;
+        await JS.InvokeVoidAsync("nxtweek.photoCrop.start", canvas, zoom);
+    }
+
+    private Task SavePhotoAsync() => ChangeAsync(async () =>
+    {
+        var photo = await JS.InvokeAsync<string>("nxtweek.photoCrop.result", Avatars.PhotoSize);
+        return await AvatarStore.SetPhotoAsync(User, photo);
+    });
+
+    private Task ChooseAsync(string? avatar) => avatar == Value ? CloseAsync() : ChangeAsync(async () =>
+    {
+        await AvatarStore.SetAsync(User, avatar);
+        return avatar;
+    });
+
+    private async Task ChangeAsync(Func<Task<string?>> save)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            var (user, before) = (User, Value);
+            var photoBefore = Avatars.IsPhoto(before) ? await AvatarStore.GetPhotoAsync(user, before!) : null;
+            var now = await save();
+            await ValueChanged.InvokeAsync(now);
+            var text = Loc[now is null ? "avatar_removed" : "avatar_saved"];
+            if (Avatars.IsPhoto(before) && photoBefore is null) Toasts.Show(text); // the old photo could not be read, so there is nothing to put back
+            else Undo.Offer(text, async () =>
+            {
+                if (photoBefore is null) await AvatarStore.SetAsync(user, before);
+                else before = await AvatarStore.SetPhotoAsync(user, photoBefore);
+                await ValueChanged.InvokeAsync(before);
+            });
+            await CloseAsync();
+        }
+        catch { Toasts.Show(Loc["nut_save_error"], isError: true); }
+        finally { busy = false; }
+    }
+
+    private async Task StopCropAsync()
+    {
+        cropping = false;
+        try { await JS.InvokeVoidAsync("nxtweek.photoCrop.stop"); } catch { }
+    }
+
+    private async Task CloseAsync()
+    {
+        if (cropping) await StopCropAsync();
+        await OnDismiss.InvokeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (cropping) await StopCropAsync();
+    }
+}

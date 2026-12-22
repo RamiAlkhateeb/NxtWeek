@@ -9,7 +9,7 @@ There is no mascot; do not add one.
 | Project | What lives there |
 |---|---|
 | `MealPlanner.Shared` | **All** pages, components, models and service interfaces. A Razor class library — this is where nearly every change goes. |
-| `MealPlanner.Tests` | xUnit tests for the pure logic in `MealPlanner.Shared/Nutrition` (targets, day totals, slots, stamps and check-in, weight trend, weekly summary, suggestions, shopping amounts). |
+| `MealPlanner.Tests` | xUnit tests, mostly for the pure logic in `MealPlanner.Shared/Nutrition` (targets, day totals, slots, stamps and check-in, weight trend, weekly summary, suggestions, shopping amounts). |
 | `MealPlanner.Web` | The WASM host: `Program.cs` (DI), `App.razor`, `MainLayout`, `wwwroot` (CSS, icons, illustrations, service worker), and the browser-specific service implementations. |
 
 ```bash
@@ -80,6 +80,7 @@ nxtweek.theme
 | Body data, goal and target overrides (health data, signed-in only) | `users/{key}/nutritionProfile` |
 | Weight and waist (signed-in only, never localStorage) | `users/{key}/body/{yyyy-MM-dd}` |
 | Weekly progress photo, JPEG data URL (signed-in only, never localStorage, never shared) | `users/{key}/progressPhotos/{monday}` |
+| Picture beside the name: an avatar id or `photo:{when}` / the photo itself, 256 px JPEG data URL (never localStorage) | `users/{key}/avatar`, `users/{key}/avatarPhoto` |
 | Share daily calories and protein with friends (off by default) | `users/{key}/shareNutrition` |
 | AI meal photos, shared by all users (480 px JPEG data URL) | `MealPhotos/{mealId}` |
 | Recipe steps (text and optional minutes), shared with the meal | `MealCatalog/{id}/steps` |
@@ -192,6 +193,13 @@ towards the start removes it.
 The page runs one change at a time and applies a live update that arrives meanwhile right after it. Items ticked before 3.15 still show struck through and can be unticked; "Clear bought"
 removes them. Old accounts with several stores see all their items together.
 
+The picture beside a name is `<UserAvatar>`: the person's photo, one of the 20 drawn avatars (`Avatars.All`,
+`wwwroot/img/avatars/{id}.svg`, each with an `avatar_{id}` string; add one by adding all three) or the first letter. It is
+chosen in `AvatarSheet`, opened from the top of Settings and from Friends: camera, a photo from the phone, or an avatar,
+saved at once with Undo. A photo is moved and zoomed under a circle first (`nxtweek.photoCrop`), which also drops its place and
+time. Another person's photo is shown only when it is an embedded JPEG (`Avatars.IsSafePhoto`), never a web address. Friends,
+friend requests and sync show it; "People on Makdous" keeps letters, so nobody's picture is read before they are connected.
+
 Friends: each friend's week shows their meals (tap one to add it to your favourites) and, only when they share, calories
 and protein. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
 (`FriendShare.ProteinDays`). Sync (`ISyncService`) links one friend at a time: the one asked accepts after a confirmation, and
@@ -267,7 +275,7 @@ also from a remembered parent or wider key range; writes that fail for lack of n
 `nxtweek.offline.outbox` and are sent in order before the next write, when the browser is back online, every 20 s and
 on the next start. Pending writes are laid over cached reads (`OfflineMerge`, pure and tested), so the app shows its own
 offline edits. `OfflineBanner` says when the app is offline and how much is waiting. Health data and photos
-(`body`, `nutritionProfile`, `progressPhotos`, `mealPhotos`, `MealPhotos`, `PhotoQuota`) are never kept or queued
+(`body`, `nutritionProfile`, `progressPhotos`, `mealPhotos`, `avatarPhoto`, `MealPhotos`, `PhotoQuota`) are never kept or queued
 (`OfflineMerge.MayKeep`); Home and Week leave the calorie circles empty when the body data cannot be read. The cache is a
 convenience, never the source of truth.
 

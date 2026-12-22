@@ -1,0 +1,30 @@
+@inject IAvatarService AvatarStore
+
+@* The round picture beside a person's name: their photo, the avatar they picked, or the first letter of their name.
+   Decorative, since the name always stands next to it. *@
+<span class="mk-avatar @Class @(src is null ? "" : "has-pic")" aria-hidden="true">
+    @if (src is not null) { <img src="@src" alt="" /> }
+    else { @Avatars.Initial(Name) }
+</span>
+
+@code {
+    /// <summary>Whose picture: the key under users/.</summary>
+    [Parameter, EditorRequired] public string User { get; set; } = "";
+    [Parameter, EditorRequired] public string? Name { get; set; }
+    /// <summary>The stored avatar value (see Avatars).</summary>
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string Class { get; set; } = "";
+
+    private string? src, shown;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{User}\n{Value}";
+        if (shown == key) return;
+        shown = key;
+        src = Avatars.Url(Value);
+        if (!Avatars.IsPhoto(Value)) return;
+        var photo = await AvatarStore.GetPhotoAsync(User, Value!);
+        if (shown == key) src = photo;
+    }
+}

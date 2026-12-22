@@ -234,7 +234,7 @@ async function updateServiceWorker() {
   };
   document.addEventListener('touchstart', e => {
     const sheet = e.target.closest?.('.nxt-sheet');
-    if (!sheet || e.touches.length !== 1 || e.target.closest('input, textarea, select, [role="slider"]')) return;
+    if (!sheet || e.touches.length !== 1 || e.target.closest('input, textarea, select, [role="slider"], .mk-crop-view')) return;
     const y = e.touches[0].clientY;
     const grip = y - sheet.getBoundingClientRect().top < 56;   // the handle and the title
     if (!grip && !scrolledToTop(e.target, sheet)) return;
@@ -1105,4 +1105,110 @@ window.nxtweek.topbar = (() => {
     };
     new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     sync();
+})();
+
+// The profile photo: a picture from the camera or the phone's photos, moved and zoomed under a circle, saved as a
+// small square JPEG. Drawing it on a canvas also drops what the file says about where and when it was taken.
+window.nxtweek.photoCrop = (() => {
+  let image = null;    // the picked picture on a canvas of at most 1600 px, so moving it stays smooth
+  let view = null;     // { canvas, range, zoom, x, y }: the point of the picture (0..1) in the middle of the circle
+
+  const pick = camera => new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    if (camera) input.setAttribute('capture', 'user');
+    input.hidden = true;
+    document.body.append(input);   // iOS may drop a picker that is not in the page
+    const done = answer => { input.remove(); resolve(answer); };
+    input.addEventListener('cancel', () => done('cancelled'));
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (!file) { done('cancelled'); return; }
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const copy = document.createElement('canvas');
+        copy.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        copy.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const pen = copy.getContext('2d');
+        pen.fillStyle = '#fff';   // a see-through PNG would turn black as a JPEG
+        pen.fillRect(0, 0, copy.width, copy.height);
+        pen.drawImage(img, 0, 0, copy.width, copy.height);
+        URL.revokeObjectURL(url);
+        image = copy;
+        done('ok');
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); done('unreadable'); };
+      img.src = url;
+    });
+    input.click();
+  });
+
+  // The square of the picture that is shown: its side, kept inside the picture whatever the zoom and place.
+  const square = () => {
+    const side = Math.min(image.width, image.height) / view.zoom;
+    const hx = side / 2 / image.width, hy = side / 2 / image.height;
+    view.x = Math.min(1 - hx, Math.max(hx, view.x));
+    view.y = Math.min(1 - hy, Math.max(hy, view.y));
+    return { side, left: view.x * image.width - side / 2, top: view.y * image.height - side / 2 };
+  };
+  const paint = (canvas, size) => {
+    const { side, left, top } = square();
+    const pen = canvas.getContext('2d');
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(image, left, top, side, side, 0, 0, size, size);
+  };
+  const draw = () => { if (view && image) paint(view.canvas, view.canvas.width); };
+  const zoomTo = value => {
+    view.zoom = Math.min(+view.range.max, Math.max(1, value));
+    view.range.value = view.zoom;
+    draw();
+  };
+
+  const start = (canvas, range) => {
+    if (!image) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    canvas.width = canvas.height = Math.round(canvas.clientWidth * dpr);
+    // Faces are usually a little above the middle of a tall photo.
+    view = { canvas, range, zoom: 1, x: 0.5, y: image.height > image.width ? 0.42 : 0.5 };
+    range.value = 1;
+    range.addEventListener('input', () => zoomTo(+range.value));
+    const move = (dx, dy) => {
+      const perPx = square().side / canvas.clientWidth;
+      view.x -= dx * perPx / image.width;
+      view.y -= dy * perPx / image.height;
+      draw();
+    };
+    const fingers = new Map();
+    const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture?.(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+    canvas.addEventListener('pointermove', e => {
+      const last = fingers.get(e.pointerId);
+      if (!last) return;
+      const before = fingers.size === 2 ? spread() : 0, share = fingers.size;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (before > 0) zoomTo(view.zoom * spread() / before);
+      move((e.clientX - last.x) / share, (e.clientY - last.y) / share);
+    });
+    for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => fingers.delete(e.pointerId));
+    canvas.addEventListener('wheel', e => { e.preventDefault(); zoomTo(view.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
+    canvas.addEventListener('keydown', e => {
+      const step = { ArrowLeft: [12, 0], ArrowRight: [-12, 0], ArrowUp: [0, 12], ArrowDown: [0, -12] }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      move(...step);
+    });
+    draw();
+    window.nxtweek.sheetReveal(canvas);
+  };
+
+  const result = size => {
+    const out = document.createElement('canvas');
+    out.width = out.height = size;
+    paint(out, size);
+    return out.toDataURL('image/jpeg', 0.82);
+  };
+
+  return { pick, start, result, stop() { image = null; view = null; } };
 })();

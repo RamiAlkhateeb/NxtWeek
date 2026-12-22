@@ -548,16 +548,44 @@ html, body { background: var(--nxt-page); }
 /* ---- Friends ---- */
 .mk-add-friend { display: flex; align-items: center; gap: 8px; }
 .mk-add-friend .mk-search { flex: 1; margin: 0; }
-.mk-username-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--nxt-inset); border-radius: 16px; padding: 6px 14px; }
-.mk-username-text { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
-.mk-username-text strong { overflow-wrap: anywhere; text-align: start; }
+.mk-username-card { display: flex; align-items: center; gap: 10px; background: var(--nxt-inset); border-radius: 16px; padding: 8px 14px; }
+/* The round picture beside a name (UserAvatar), choosing it (AvatarSheet) and fitting a photo in the circle. */
+.mk-avatar-edit { position: relative; flex: none; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mk-avatar-badge { position: absolute; inset-block-end: 2px; inset-inline-end: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--nxt-ink); color: var(--nxt-on-ink); box-shadow: 0 0 0 2px var(--nxt-inset); }
+.mk-avatar-badge svg { width: 13px; height: 13px; }
+.mk-me { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.mk-me p { margin: 0; }
+.mk-avatar-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mk-avatar-ways .mk-btn { min-width: 0; padding-inline: 10px; }
+.mk-avatar-head { margin: 6px 0 0; font-size: 15px; font-weight: 700; }
+.mk-avatar-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.mk-avatar-grid button { padding: 0; border: 0; background: none; border-radius: 50%; aspect-ratio: 1; max-width: 72px; width: 100%; justify-self: center; cursor: pointer; transition: transform .12s ease; }
+.mk-avatar-grid button:active { transform: scale(.94); }
+.mk-avatar-grid img { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.mk-avatar-grid .is-active { box-shadow: 0 0 0 3px var(--nxt-card), 0 0 0 6px var(--mk-accent); }
+.mk-avatar-none { justify-self: center; min-height: 44px; font-size: 14px; }
+.mk-crop .mk-subtitle { margin: 0; text-align: center; }
+.mk-crop-view { width: min(280px, 100%); aspect-ratio: 1; justify-self: center; border-radius: 50%; background: var(--nxt-inset); touch-action: none; cursor: grab; }
+.mk-crop-view:active { cursor: grabbing; }
+.mk-crop-zoom { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--mk-muted); }
+.mk-crop-zoom input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--nxt-text); }
+.mk-sync-who { position: relative; flex: none; }
+.mk-sync-who .mk-sync-icon { position: absolute; inset-block-end: -4px; inset-inline-end: -6px; width: 24px; height: 24px; box-shadow: 0 0 0 2px var(--nxt-card); background: var(--mk-eaten); color: var(--mk-on-eaten); }
+.mk-sync-who .mk-sync-icon svg { width: 13px; height: 13px; }
+.mk-username-text { flex: 1; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.mk-username-text strong { align-self: flex-start; overflow-wrap: anywhere; }
+.mk-avatar-edit .mk-avatar:not(.has-pic) { background: var(--nxt-card); }
 .mk-btn.is-outline { background: var(--nxt-card); color: var(--nxt-text); box-shadow: inset 0 0 0 1px var(--nxt-border); }
 .mk-btn.is-sm { height: 44px; padding: 0 14px; font-size: 13px; }
 .mk-icon-btn.is-outline { background: var(--nxt-card); color: var(--mk-muted); box-shadow: inset 0 0 0 1px var(--nxt-border); }
 .mk-icon-btn.is-lg { width: 44px; height: 44px; }
 .mk-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--nxt-inset); color: var(--nxt-text); font-weight: 800; display: grid; place-items: center; flex: none; }
+.mk-avatar.has-pic { background: var(--nxt-inset); overflow: hidden; }
+.mk-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .mk-avatar.is-pink { background: var(--mk-accent-soft); color: var(--mk-accent-ink-2, var(--mk-accent-ink)); }
 .mk-avatar.is-ink { background: var(--nxt-ink); color: var(--nxt-on-ink); width: 44px; height: 44px; }
+.mk-avatar.is-lg { width: 48px; height: 48px; font-size: 19px; }
+.mk-avatar.is-xl { width: 96px; height: 96px; font-size: 38px; }
 .mk-avatar.tone-0 { background: #e8f1fb; color: #1d5a9e; }
 .mk-avatar.tone-1 { background: #e6f6ec; color: #177a41; }
 .mk-avatar.tone-2 { background: #fff1e6; color: #a8530f; }
@@ -918,6 +946,7 @@ html, body { background: var(--nxt-page); }
 .mk-set-list { gap: 0; padding-block: 4px; }
 .mk-set-item { display: flex; align-items: center; gap: 12px; min-height: 60px; padding-block: 10px; border-bottom: 1px solid var(--nxt-border); color: var(--nxt-text); text-decoration: none; }
 .mk-set-item:last-child { border-bottom: 0; }
+.mk-page .mk-set-me { width: 100%; min-height: 68px; padding-inline: 0; background: none; border: 0; border-bottom: 1px solid var(--nxt-border); font: inherit; text-align: start; cursor: pointer; }
 .mk-set-item .mk-set-link-copy strong { font-size: 15px; font-weight: 700; }
 .mk-set-item .mk-set-link-copy span { font-size: 12.5px; color: var(--mk-muted); }
 .mk-set-icon { width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--nxt-inset); }
