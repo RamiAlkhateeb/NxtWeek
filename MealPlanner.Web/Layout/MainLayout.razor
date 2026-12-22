@@ -37,7 +37,7 @@
                 await JS.InvokeVoidAsync("nxtweek.nav.ready");
                 await JS.InvokeVoidAsync("document.documentElement.setAttribute", "dir", Loc.Direction);
                 await JS.InvokeVoidAsync("document.documentElement.setAttribute", "lang", Loc.CurrentLanguage);
-                // The saved Week shown at start (index.html) is for Week only; Week hides it itself once it has loaded.
+                // The saved Home shown at start (index.html) is for Home only; Home hides it itself once it has loaded.
                 if (Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').Length > 0) await JS.InvokeVoidAsync("nxtweek.shell.hide");
             }
             catch { }

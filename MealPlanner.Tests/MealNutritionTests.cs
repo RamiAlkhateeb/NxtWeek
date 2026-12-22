@@ -75,8 +75,6 @@ public class MealNutritionTests
             Assert.True(meal.Nutrition is null || meal.Nutrition.Source is NutritionSource.Estimate or NutritionSource.Manual);
             Assert.NotEmpty(meal.SuitableSlots);
         }
-        // Koshari ships without nutrition so the "No nutrition yet" state is reachable.
-        Assert.Null(NutritionSeedMeals.All().First(m => m.Id == "n10").Nutrition);
     }
 
     [Fact]

@@ -37,7 +37,17 @@
     --mk-dot-vegan: #22a85a;
     --mk-dot-default: #98989f;
 
-    --mk-nav-h: 78px;
+    /* The floating tab bar: its height and its distance from the bottom edge. --mk-nav-h plus the safe area is where the
+       bar ends, which is how everything pinned above it is placed. */
+    --mk-bar-h: 66px;
+    --mk-bar-gap: max(14px, env(safe-area-inset-bottom) - 8px);
+    --mk-nav-h: calc(var(--mk-bar-h) + var(--mk-bar-gap) - env(safe-area-inset-bottom, 0px));
+    --mk-surface: var(--nxt-page);        /* what the page is painted with; white on the four tabs (.mk-flat) */
+    --mk-glass: rgb(252 252 254 / .5);
+    --mk-glass-edge: rgb(255 255 255 / .9);
+    --mk-glass-shadow: 0 0 0 .5px rgb(0 0 0 / .1), 0 12px 30px rgb(0 0 0 / .16), inset 0 1px 1px #fff, inset 0 -8px 14px rgb(0 0 0 / .025);
+    --mk-glass-hl: rgb(0 0 0 / .07);
+    --mk-glass-ink: #55555a;
     --mk-radius-card: 24px;
     --mk-radius-hero: 28px;
     --mk-radius-row: 20px;
@@ -60,6 +70,12 @@
 :root[data-theme="dark"] {
     --mk-muted: #98989f;
     --mk-hairline: #2c2c2e;
+
+    --mk-glass: rgb(48 48 53 / .5);
+    --mk-glass-edge: rgb(255 255 255 / .12);
+    --mk-glass-shadow: 0 0 0 .5px rgb(0 0 0 / .5), 0 12px 30px rgb(0 0 0 / .55), inset 0 1px 1px rgb(255 255 255 / .16), inset 0 -8px 14px rgb(255 255 255 / .03);
+    --mk-glass-hl: rgb(255 255 255 / .13);
+    --mk-glass-ink: #b9b9c0;
 
     --mk-accent-soft: rgba(255, 55, 95, .16);
     --mk-accent-ink: #ff6482;
@@ -110,7 +126,7 @@ html, body { background: var(--nxt-page); }
 }
 .mk-page button { min-height: 0; }
 .mk-page button:not(:disabled), .mk-page [role="button"] { cursor: pointer; }
-.mk-page svg.i, .mk-cele svg.i, .mk-nav svg.i, .mk-fab svg.i, .mk-svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mk-page svg.i, .mk-pop svg.i, .mk-cele svg.i, .mk-nav svg.i, .mk-svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ----- header card ------------------------------------------------------ */
 .mk-header {
@@ -148,7 +164,6 @@ html, body { background: var(--nxt-page); }
 .mk-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
 .mk-icon-btn:active:not(:disabled) { transform: scale(.94); }
 .mk-icon-btn svg { width: 20px; height: 20px; }
-.mk-dot-badge { position: absolute; top: 9px; inset-inline-start: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--nxt-accent); border: 2px solid var(--nxt-card); }
 
 .mk-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -176,10 +191,6 @@ html, body { background: var(--nxt-page); }
     background: var(--nxt-ink); color: var(--nxt-on-ink);
     box-shadow: 0 8px 20px rgba(0,0,0,.25);
 }
-.mk-fab.is-accent { background: var(--nxt-accent); color: #fff; box-shadow: 0 8px 20px rgba(255,45,85,.4); }
-.mk-fab.is-center { left: 50%; transform: translateX(-50%); height: 44px; }
-.mk-fab.is-start { inset-inline-start: max(16px, calc(50% - 300px + 16px)); }
-.mk-fab svg { width: 18px; height: 18px; }
 
 /* ----- chips & segmented ------------------------------------------------ */
 .mk-chip-row { display: flex; gap: 8px; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
@@ -223,38 +234,40 @@ html, body { background: var(--nxt-page); }
 .mk-dot.t-vegetarian { background: var(--mk-dot-vegetarian); }
 .mk-dot.t-vegan { background: var(--mk-dot-vegan); }
 
-/* ----- bottom navigation ------------------------------------------------ */
+/* ----- bottom navigation: a floating glass bar -------------------------- */
 .mk-nav {
-    position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+    position: fixed; bottom: var(--mk-bar-gap); left: 50%; transform: translateX(-50%);
     z-index: 1000;
-    width: 100%; max-width: 600px;
-    height: calc(var(--mk-nav-h) + env(safe-area-inset-bottom));
-    padding: 0 6px env(safe-area-inset-bottom);
-    box-sizing: border-box;
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center;
+    width: calc(100% - 28px); max-width: 480px; height: var(--mk-bar-h);
+    padding: 5px; box-sizing: border-box;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 1px solid var(--mk-glass-edge); border-radius: 26px;
     background: var(--nxt-card);
-    border-radius: 24px 24px 0 0;
-    box-shadow: 0 -1px 0 var(--nxt-border), 0 -8px 24px rgba(0,0,0,.04);
+    box-shadow: var(--mk-glass-shadow);
+    transition: transform .2s ease;
 }
-.mk-nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: var(--mk-muted); min-width: 0; }
-.mk-nav-item .mk-nav-label { font-size: 11px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.mk-nav-icon { position: relative; height: 30px; min-width: 30px; display: flex; align-items: center; justify-content: center; border-radius: 999px; transition: background-color .16s ease; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .mk-nav { background: var(--mk-glass); -webkit-backdrop-filter: blur(13px) saturate(190%); backdrop-filter: blur(13px) saturate(190%); }
+}
+@media (prefers-reduced-transparency: reduce) {
+    .mk-nav { background: var(--nxt-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* What scrolls under the bar fades out towards the edge instead of being cut off below it. */
+.mk-nav-fade { position: fixed; z-index: 900; inset: auto 0 0; height: calc(44px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--mk-surface) 25%, transparent); pointer-events: none; }
+/* The highlight slides to the open tab. */
+.mk-nav-hl { position: absolute; top: 5px; bottom: 5px; width: calc((100% - 10px) / 4); inset-inline-start: calc(5px + var(--i) * (100% - 10px) / 4); border-radius: 21px; background: var(--mk-glass-hl); transition: inset-inline-start .32s cubic-bezier(.3, 1.25, .5, 1); }
+.mk-nav-item { position: relative; display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 0; text-decoration: none; color: var(--mk-glass-ink); }
+.mk-nav-item .mk-nav-label { font-size: 12px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.mk-nav-icon { position: relative; display: grid; place-items: center; transition: transform .12s ease; }
 .mk-nav-icon svg { width: 22px; height: 22px; }
 .mk-nav-item.is-active { color: var(--nxt-text); }
-.mk-nav-item.is-active .mk-nav-icon { width: 52px; background: var(--nxt-ink); color: var(--nxt-on-ink); }
-.mk-nav-item.is-active .mk-nav-label { font-weight: 700; }
-.mk-nav-item.is-center { margin-top: -18px; color: var(--mk-accent-ink); }
-.mk-nav-item.is-center .mk-nav-icon {
-    width: 54px; height: 54px; background: linear-gradient(135deg, #ff5a7a, #ff2d55); color: #fff;
-    border: 4px solid var(--nxt-card); box-shadow: 0 6px 16px rgba(255,45,85,.4);
-}
-.mk-nav-item.is-center .mk-nav-icon svg { width: 24px; height: 24px; }
-.mk-nav-item.is-center .mk-nav-label { font-weight: 700; }
+.mk-nav-item.is-active .mk-nav-icon svg { stroke-width: 2.6; }
+.mk-nav-item:active .mk-nav-icon { transform: scale(.88); }
 .mk-nav-badge {
-    position: absolute; top: 0; inset-inline-start: -4px;
-    min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box;
-    border-radius: 7px; background: var(--nxt-accent); color: #fff;
-    font-size: 9px; font-weight: 700; line-height: 14px; text-align: center;
+    position: absolute; top: -4px; inset-inline-start: calc(100% - 7px);
+    min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+    border-radius: 8px; background: var(--nxt-accent); color: #fff;
+    font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
 }
 
 /* ----- shared bits used across screens ---------------------------------- */
@@ -271,7 +284,6 @@ html, body { background: var(--nxt-page); }
 .mk-sheet-body p { margin: 0; color: var(--mk-muted); font-size: 14px; line-height: 1.6; }
 
 /* ----- Week -------------------------------------------------------------- */
-.mk-week .mk-stack { gap: 8px; }
 
 .mk-daystrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .mk-day {
@@ -387,18 +399,7 @@ html, body { background: var(--nxt-page); }
 
 /* ----- Meals ------------------------------------------------------------- */
 .mk-grid { padding: 14px 16px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.mk-meal-card { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 12px; background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: 22px; }
-.mk-meal-tile { position: relative; height: 104px; border-radius: 16px; }
-.mk-meal-tile img { width: auto; height: 82px; max-width: 90%; }
 .mk-meal-tile.has-photo img, .mk-meal-tile img:not([src^="img/"]) { width: 100%; height: 100%; max-width: none; }
-.mk-meal-open { position: absolute; inset: 0; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; }
-.mk-heart { position: absolute; top: 4px; inset-inline-start: 4px; width: 44px; height: 44px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; color: #6c6c70; }
-.mk-heart > span { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.9); display: flex; align-items: center; justify-content: center; }
-.mk-heart svg { width: 18px; height: 18px; }
-.mk-heart.is-on { color: #d70f3c; }
-.mk-meal-foot { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
-.mk-meal-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; border: 0; background: transparent; padding: 0; text-align: start; color: inherit; font: inherit; }
-.mk-meal-name { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 
 /* ----- Meal details ------------------------------------------------------ */
 .mk-details { padding-bottom: calc(var(--mk-nav-h) + 96px + env(safe-area-inset-bottom)); }
@@ -506,8 +507,6 @@ html, body { background: var(--nxt-page); }
 .mk-store-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .mk-store-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .mk-store-name { font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; }
-.mk-progress { display: block; height: 6px; border-radius: 99px; background: var(--nxt-inset); overflow: hidden; }
-.mk-progress i { display: block; height: 100%; border-radius: 99px; background: var(--mk-ok, #34c759); transition: width .25s; }
 .mk-store-body { margin-top: 12px; display: flex; flex-direction: column; gap: 2px; }
 .mk-quickadd { display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 42px; border-radius: 99px; background: var(--nxt-inset); color: var(--mk-muted); margin-bottom: 6px; box-shadow: inset 0 0 0 1px var(--nxt-border); }
 .mk-quickadd input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; font: inherit; color: var(--nxt-text); }
@@ -563,8 +562,6 @@ html, body { background: var(--nxt-page); }
 .mk-friend { background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: 24px; overflow: hidden; }
 .mk-friend-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 60px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .mk-friend-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; }
-.mk-weeknav { display: flex; align-items: center; justify-content: space-between; }
-.mk-weeknav-label { font-weight: 700; font-size: 14px; }
 .mk-friend-days { display: flex; flex-direction: column; gap: 6px; transition: opacity .15s; }
 .mk-friend-days.is-loading { opacity: .5; }
 .mk-friend-day { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 44px; padding: 4px 10px; border-radius: 14px; background: var(--nxt-bg, var(--nxt-inset)); }
@@ -667,7 +664,6 @@ html, body { background: var(--nxt-page); }
 /* A clear focus ring for keyboard users on every control (the legacy one in app.css is faint). */
 :where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid var(--nxt-accent); outline-offset: 2px; }
 .mk-details-card .mk-nut { padding-block: 12px; }
-.mk-meal-nut { padding: 6px 4px 2px; }
 .mk-ingredients-sheet .mk-nut { margin-bottom: 4px; }
 
 /* ----- 3.0: touch targets (44 px) and wrapping for long German labels --------------- */
@@ -692,7 +688,6 @@ html, body { background: var(--nxt-page); }
 .mk-tag.is-accent { background: var(--mk-accent-soft); color: var(--mk-accent-ink); }
 
 /* day strip */
-.mk-dstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .mk-dchip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 7px; border: 0; border-radius: 16px; background: var(--nxt-inset); color: var(--nxt-text); font: inherit; min-height: 60px; min-width: 0; }
 .mk-dchip-name { font-size: 11px; color: var(--mk-muted); font-weight: 600; }
 .mk-dchip-num { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -701,10 +696,7 @@ html, body { background: var(--nxt-page); }
 .mk-dchip.is-on .mk-dchip-name { color: inherit; opacity: .8; }
 
 /* targets panel */
-.mk-tp { margin: 12px 16px 0; background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: var(--mk-radius-card); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .mk-tp-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 13px; }
-.mk-tp-small { font-size: 12px; color: var(--mk-muted); font-variant-numeric: tabular-nums; }
-.mk-tp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .mk-bar { position: relative; height: 8px; border-radius: 4px; background: var(--nxt-inset); overflow: hidden; }
 .mk-bar.is-thin { height: 5px; }
 .mk-bar i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 4px; display: block; }
@@ -717,13 +709,6 @@ html, body { background: var(--nxt-page); }
 @media (prefers-reduced-motion: reduce) { .mk-tp-sticky .mk-tp { transition: none; } }
 
 /* slots */
-.mk-slots { gap: 10px; }
-.mk-slot { background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: var(--mk-radius-row); padding: 8px; padding-inline-start: 10px; display: flex; align-items: center; gap: 8px; min-height: 84px; }
-.mk-slot.is-eaten { background: var(--nxt-inset); border-color: transparent; }
-.mk-slot.is-eaten .mk-slot-tile { opacity: .6; }
-.mk-slot.is-eaten .mk-slot-name { color: var(--mk-muted); }
-.mk-slot.is-eaten .mk-nchip:not(.is-protein) { background: var(--nxt-card); }
-.mk-slot-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: start; }
 .mk-slot-tile { width: 52px; height: 52px; border-radius: 15px; flex: none; display: grid; place-items: center; overflow: hidden; }
 .mk-slot-tile img { width: 82%; height: 82%; object-fit: contain; }
 .mk-slot-tile.is-quick { background: var(--mk-accent-soft); color: var(--mk-accent-ink); }
@@ -733,7 +718,6 @@ html, body { background: var(--nxt-page); }
 .mk-slot-name { font-size: 15px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
 
 .mk-gauge { position: relative; width: 54px; height: 8px; border-radius: 4px; background: var(--nxt-inset); flex: none; display: inline-block; }
-.mk-slot.is-eaten .mk-gauge { background: var(--nxt-card); }
 .mk-gauge-zone { position: absolute; inset-block: 0; inset-inline-start: 60%; width: 20%; background: var(--mk-ok-soft); box-shadow: inset 0 0 0 1px var(--mk-ok); border-radius: 3px; }
 .mk-gauge-dot { position: absolute; top: -2px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--nxt-card); margin-inline-start: -6px; box-sizing: border-box; }
 .mk-gauge-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -786,8 +770,6 @@ html, body { background: var(--nxt-page); }
 
 /* Sheets render outside .mk-page, so their outline icons need the same stroke style. */
 .nxt-sheet svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-/* Three tabs leave room for whole labels; long German ones wrap instead of being cut off. */
-.mk-nav-item .mk-nav-label { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; overflow-wrap: anywhere; }
 
 /* ----- 3.0 progress: weight, waist, weekly check and summary ---------------------- */
 .mk-stat-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
@@ -842,6 +824,7 @@ html, body { background: var(--nxt-page); }
 .mk-ask { min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--mk-accent-soft); color: var(--mk-accent-ink); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .mk-ask svg { width: 16px; height: 16px; }
 .mk-budget { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.mk-budget .mk-bar { flex: none; }   /* a column would squeeze the bars to nothing */
 .mk-suggest-list { display: flex; flex-direction: column; gap: 8px; }
 .mk-suggest { display: flex; align-items: center; gap: 10px; background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: var(--mk-radius-row); padding: 8px; }
 .mk-suggest-reason { font-size: 12.5px; font-weight: 700; color: var(--mk-ok-ink); }
@@ -937,36 +920,12 @@ html, body { background: var(--nxt-page); }
 
 /* A small dot on a header icon (new friend requests). */
 .mk-has-dot { position: relative; }
-.mk-dot { position: absolute; top: 8px; inset-inline-end: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--nxt-accent); box-shadow: 0 0 0 2px var(--nxt-inset); }
+.mk-has-dot .mk-dot { position: absolute; top: 8px; inset-inline-end: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--nxt-accent); box-shadow: 0 0 0 2px var(--nxt-inset); }
 
 /* ---------- Week 3.1: targets card, slots, check-in, add and move sheets ---------- */
-.mk-dstrip.has-arrows { grid-template-columns: 32px minmax(0, 1fr) 32px; }
-.mk-dstrip-scroll { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; padding: 2px 0; }
-.mk-dstrip-scroll::-webkit-scrollbar { display: none; }
-.mk-dstrip-week { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0 2px; box-sizing: border-box; }
-.mk-dstrip-arrow { border: 0; background: transparent; color: var(--nxt-text); border-radius: 12px; min-height: 60px; padding: 0; display: grid; place-items: center; }
-.mk-dstrip-arrow:disabled { opacity: .3; }
-.mk-dstrip-arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-.mk-tp { gap: 0; }
-.mk-tp-more { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--nxt-border); }
-.mk-tp-macro-pair { display: flex; gap: 12px; flex-wrap: wrap; }
-.mk-tp-macro-pair > div { flex: 1 1 120px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.mk-tp-hint { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mk-muted); }
-.mk-tp-hint svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.mk-tp-foot { margin-top: 10px; }
-.mk-tp-toggle { min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: var(--mk-muted); font: inherit; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
-.mk-tp-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-.mk-slot.is-filled { flex-direction: column; align-items: stretch; gap: 8px; }
-.mk-slot.is-empty { width: 100%; min-height: 64px; border: 1.5px dashed var(--nxt-border); background: transparent; align-items: center; padding: 10px 12px; font: inherit; color: inherit; text-align: start; }
-.mk-slot-add { font-size: 15px; font-weight: 700; color: var(--mk-muted); }
-.mk-slot-plus { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 2px dashed var(--nxt-border); color: var(--mk-muted); display: grid; place-items: center; }
-.mk-slot-plus svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .mk-slot-name.is-struck { text-decoration: line-through; }
-.mk-checkin { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--mk-accent-soft); border-radius: 14px; padding: 6px; padding-inline-start: 12px; }
-.mk-checkin-q { flex: 1 1 120px; font-size: 13px; font-weight: 700; color: var(--mk-accent-ink); }
-.mk-checkin .mk-btn { min-height: 44px; }
 .mk-btn.is-card { background: var(--nxt-card); color: var(--nxt-text); }
 
 .mk-add-sheet .mk-search { flex: none; }
@@ -992,7 +951,6 @@ html, body { background: var(--nxt-page); }
 
 /* ---------- Meals 3.1: filters, sort, top meals ---------- */
 .mk-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.mk-meal-filters { align-items: center; }
 .mk-top-meals { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 12px; }
 .mk-top-meals .mk-label { margin: 0; }
 .mk-top-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
@@ -1087,10 +1045,6 @@ html, body { background: var(--nxt-page); }
 .mk-review-link { padding: 4px 16px; }
 .mk-review-row .mk-tile { width: 56px; height: 56px; border-radius: 16px; }
 .mk-review-foot > .mk-subtitle { flex-basis: 100%; }
-.mk-week-top { padding: 0 16px; }
-.mk-week-top:empty { display: none; }
-.mk-week-top > :last-child { margin-bottom: 0; }
-.mk-week-top .mk-stamp-line { margin: 4px 0 0; }
 
 /* ---- Step 7: shopping by servings ---- */
 .mk-shop-h { margin: 0; font-size: 15px; font-weight: 800; }
@@ -1236,47 +1190,11 @@ html, body { background: var(--nxt-page); }
 .mk-clear-bought { margin-top: 10px; }
 
 /* ---- Target rings on Week (smartwatch style) ---- */
-.mk-rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.mk-rings.is-water-only { grid-template-columns: minmax(0, 1fr); }
-.mk-ring { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.mk-ring-figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
-.mk-ring-dial { display: block; position: relative; width: min(108px, 26vw); aspect-ratio: 1; }
-.mk-ring-dial svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; }
-.mk-ring-track { fill: none; stroke: var(--nxt-inset); stroke-width: 11; }
-.mk-ring-arc { fill: none; stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray .6s ease-out, stroke-dashoffset .6s ease-out; }
-.mk-ring-arc.is-planned { opacity: .3; stroke-linecap: butt; }
-.mk-ring-centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.1; padding: 18%; }
-.mk-ring-centre b { font-size: clamp(17px, 5.2vw, 23px); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--nxt-text); }
-.mk-ring-centre span { font-size: 10px; color: var(--mk-muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
-.mk-ring-caption { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
-.mk-ring-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; }
-.mk-ring-label i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.mk-ring-left { font-size: 12px; color: var(--mk-muted); font-variant-numeric: tabular-nums; }
-.mk-ring-left b { font-size: 14px; font-weight: 800; color: var(--nxt-text); }
-.mk-ring.is-over .mk-ring-left b { color: var(--mk-accent-ink); }
 @media (prefers-reduced-motion: reduce) { .mk-ring-arc { transition: none; } }
-.mk-ring-arc.is-empty { visibility: hidden; }
-.mk-tp .mk-rings { padding: 4px 0 2px; }
 
 /* ---- Mini rings in the day strip ---- */
-.mk-mini-ring { width: 16px; height: 16px; display: block; }
-.mk-mini-ring svg { width: 100%; height: 100%; display: block; transform: rotate(-90deg); }
-.mk-mini-track { fill: none; stroke: currentColor; opacity: .18; stroke-width: 2.6; }
-.mk-mini-ring.is-planned .mk-mini-track, .mk-mini-ring.is-partlyeaten .mk-mini-track { stroke: var(--nxt-accent); opacity: .35; }
-.mk-mini-arc { fill: none; stroke: var(--nxt-accent); stroke-width: 2.6; stroke-linecap: round; }
-.mk-mini-ring.is-logged .mk-mini-arc, .mk-mini-ring.is-logged .mk-mini-track { stroke: var(--mk-ok); opacity: 1; }
-.mk-mini-tick { fill: none; stroke: var(--mk-ok); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transform: rotate(90deg); transform-origin: 10px 10px; }
-.mk-dchip.is-on .mk-mini-arc { stroke: var(--nxt-on-ink); }
-.mk-dchip.is-on .mk-mini-ring.is-logged .mk-mini-arc, .mk-dchip.is-on .mk-mini-ring.is-logged .mk-mini-track { stroke: var(--mk-ok); }
 
 /* ---- Next meal (today at a glance) ---- */
-.mk-next { margin: 12px 16px 0; padding: 12px; border-radius: var(--mk-radius-card); background: var(--nxt-card); border: 1px solid var(--nxt-border); display: flex; flex-direction: column; gap: 10px; }
-.mk-next-open { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; padding: 0; cursor: pointer; }
-.mk-next-tile { width: 64px; height: 64px; flex: none; border-radius: 18px; overflow: hidden; }
-.mk-next-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mk-next-eyebrow { font-size: 12px; font-weight: 700; color: var(--mk-accent-ink); text-transform: none; }
-.mk-next-name { font-size: 19px; font-weight: 800; line-height: 1.25; }
-.mk-next .mk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; }
 
 
 /* ---- Undo bar ---- */
@@ -1294,14 +1212,8 @@ html, body { background: var(--nxt-page); }
 .mk-shop-item[data-swipe="remove"] { background: #ff3b30; color: #fff; }
 .mk-shop-hint { font-size: 12px; color: var(--mk-muted); text-align: center; margin: 8px 0 0; }
 
-.mk-ring-left.is-done { color: var(--mk-water); font-weight: 800; }
 
 /* ---- Water ring: the ring itself is the button ---- */
-.mk-ring-figure.is-tap { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; border: 0; background: transparent; padding: 4px; border-radius: 20px; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.mk-ring-figure.is-tap:active .mk-ring-dial { transform: scale(.96); }
-.mk-ring-figure.is-tap.is-pressing .mk-ring-dial { transform: scale(.9); transition: transform .5s ease-out; }
-.mk-ring-figure.is-tap:focus-visible { outline: 2px solid var(--mk-water); outline-offset: 2px; }
-.mk-ring-dial { transition: transform .12s ease-out; }
 @media (prefers-reduced-motion: reduce) { .mk-ring-dial { transition: none; } .mk-ring-figure.is-tap:active .mk-ring-dial, .mk-ring-figure.is-tap.is-pressing .mk-ring-dial { transform: none; } }
 
 /* ---- Week title: opens Month view; "Today" chip on other days ---- */
@@ -1310,7 +1222,6 @@ html, body { background: var(--nxt-page); }
 .mk-title-btn:focus-visible { outline: 2px solid var(--nxt-accent); outline-offset: 3px; }
 .mk-title-btn .mk-subtitle { display: inline-flex; align-items: center; gap: 2px; }
 .mk-title-chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.mk-today-chip { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--mk-accent-soft); color: var(--mk-accent-ink); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; align-self: center; }
 
 /* ---- Edit meal button on the meal page ---- */
 .mk-pill-btn.mk-edit-meal { background: var(--nxt-inset); color: var(--nxt-text); min-height: 40px; }
@@ -1356,8 +1267,7 @@ html, body { background: var(--nxt-page); }
 .mk-plan-add { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .mk-plan-add svg { width: 19px; height: 19px; stroke-width: 2; }
 
-/* Shopping 3.18: one meals line, a ⋯ menu, and the add box pinned above the tabs */
-.mk-shopping { padding-bottom: calc(var(--mk-nav-h) + 120px + env(safe-area-inset-bottom)); }
+/* Shopping 3.18: one meals line and a ⋯ menu */
 .mk-plan-line { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .mk-plan-line > .mk-subtitle { margin: 0; }
 .mk-plan-summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 16px;
@@ -1382,18 +1292,10 @@ html, body { background: var(--nxt-page); }
 .mk-menu-item svg { width: 21px; height: 21px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .mk-menu-item.is-danger { color: var(--nxt-danger, #ff3b30); }
 
-.mk-addbar { position: fixed; z-index: 45; inset-inline: max(12px, calc(50% - 288px)); bottom: calc(var(--mk-nav-h) + 8px + env(safe-area-inset-bottom));
-  display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 26px; background: var(--nxt-card);
-  box-shadow: 0 0 0 1px var(--nxt-border), 0 10px 30px rgba(0,0,0,.12); }
-.mk-addbar .mk-quickadd { margin: 0; height: 48px; padding-inline: 14px 4px; }
-.mk-addbar .mk-quickadd-add { height: 40px; }
-.mk-addbar .mk-buy-again { margin: 0; padding: 4px 6px 0; }
 .mk-quickadd-store { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 42%; height: 34px; padding: 0 8px 0 5px; padding-inline: 5px 8px;
   border: 0; border-radius: 99px; background: var(--nxt-card); box-shadow: inset 0 0 0 1px var(--nxt-border); color: var(--nxt-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .mk-quickadd-store > span:not(.mk-store-thumb) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-quickadd-store > svg { width: 14px; height: 14px; flex: none; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; }
-/* Undo and toasts sit above the add box on this page. */
-body:has(.mk-addbar) .mk-undo, body:has(.mk-addbar) .nxt-toast { bottom: calc(var(--mk-nav-h) + 84px + env(safe-area-inset-bottom)); }
 /* .mk-page button resets min-height; these keep their touch size. */
 .mk-page .mk-plan-summary { min-height: 48px; }
 .mk-page .mk-later-toggle { min-height: 40px; }
@@ -1430,53 +1332,42 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 .mk-nav, .mk-header, .mk-btn, .mk-chip, .mk-icon-btn, .mk-slot, .mk-dchip, .mk-shop-item, .mk-plan-chip, .mk-menu-item,
 .mk-tip, .mk-trip-bar, .mk-store-head, .nxt-sheet button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* iOS zooms into text fields under 16px; native apps never do. */
-.mk-page input, .mk-page textarea, .mk-page select, .nxt-sheet input, .nxt-sheet textarea, .mk-addbar input { font-size: 16px; }
+.mk-page input, .mk-page textarea, .mk-page select, .nxt-sheet input, .nxt-sheet textarea { font-size: 16px; }
 /* Each screen fades in, the way a native screen arrives. (Opacity only: a transform would move pinned bars.) */
 @keyframes mk-page-in { from { opacity: 0; } }
 .mk-page { animation: mk-page-in .2s ease-out; }
 /* Press states: things you tap give a little. */
-.mk-slot-open, .mk-dchip, .mk-chip, .mk-plan-summary, .mk-trip-start, .mk-store-toggle, .mk-next-open, .mk-tip-ok { transition: transform .12s ease, opacity .12s ease; }
-.mk-slot-open:active, .mk-next-open:active, .mk-plan-summary:active { transform: scale(.98); }
+.mk-dchip, .mk-chip, .mk-plan-summary, .mk-trip-start, .mk-store-toggle, .mk-tip-ok { transition: transform .12s ease, opacity .12s ease; }
+.mk-plan-summary:active { transform: scale(.98); }
 .mk-dchip:active, .mk-chip:active:not(:disabled), .mk-trip-start:active, .mk-tip-ok:active { transform: scale(.95); }
 .mk-shop-item-name:active, .mk-store-toggle:active { opacity: .6; }
-.mk-nav-item { -webkit-user-select: none; user-select: none; transition: transform .12s ease; }
-.mk-nav-item:active { transform: scale(.92); }
-/* The tab bar is frosted, like a native one. */
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    .mk-nav { background: color-mix(in srgb, var(--nxt-card) 80%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
-}
+.mk-nav-item { -webkit-user-select: none; user-select: none; }
 .mk-header { padding-top: max(16px, env(safe-area-inset-top)); }
 /* While typing, the tab bar steps aside and bars pinned to the bottom sit on the keyboard (--kb, nxtweek.js). */
-.kb-open .mk-nav { transform: translate(-50%, 110%); pointer-events: none; }
-.mk-nav { transition: transform .2s ease; }
-.kb-open .mk-addbar { bottom: calc(var(--kb, 0px) + 8px); }
-.kb-open .mk-fab, .kb-open .mk-details-cta { display: none; }
+.kb-open .mk-nav { transform: translate(-50%, 220%); pointer-events: none; }
+.kb-open .mk-nav-fade { display: none; }
+.kb-open .mk-details-cta { display: none; }
 @media (prefers-reduced-motion: reduce) {
     .mk-page { animation: none; }
-    .mk-nav, .mk-nav-item, .mk-slot-open, .mk-dchip, .mk-chip, .mk-plan-summary, .mk-trip-start, .mk-store-toggle, .mk-next-open, .mk-tip-ok { transition: none; }
+    .mk-nav, .mk-nav-hl, .mk-nav-icon, .mk-dchip, .mk-chip, .mk-plan-summary, .mk-trip-start, .mk-store-toggle, .mk-tip-ok { transition: none; }
 }
 
 /* ----- calmer Week header: narrow phones fold Friends and Progress into one menu ----- */
-.mk-hdr-more { display: none; }
 @media (max-width: 419px) {
-    .mk-hdr-wide { display: none; }
-    .mk-hdr-more { display: inline-flex; }
 }
 .mk-menu-label { flex: 1; min-width: 0; }
 .mk-menu-item { text-decoration: none; }
 .mk-nav-badge.is-inline { position: static; min-width: 22px; height: 22px; border-radius: 11px; font-size: 12px; line-height: 22px; padding: 0 6px; }
 
 /* ----- empty states with one action ----- */
-.mk-empty-week, .mk-shop-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
-.mk-empty-week { padding: 20px 16px 16px; }
+.mk-shop-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
 .mk-shop-empty { padding: 18px 8px 14px; }
 .mk-empty-art { width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; background: var(--mk-accent-soft); color: var(--mk-accent-ink); margin-bottom: 4px; }
 .mk-empty-art svg { width: 26px; height: 26px; }
 .mk-empty-title { font-size: 17px; font-weight: 800; }
-.mk-empty-week .mk-subtitle, .mk-shop-empty .mk-subtitle { max-width: 30ch; }
-.mk-empty-week .mk-btn-row { justify-content: center; margin-top: 8px; width: 100%; }
+.mk-shop-empty .mk-subtitle { max-width: 30ch; }
 .mk-shop-empty > .mk-btn { margin-top: 8px; }
-.mk-empty-week .mk-btn svg, .mk-shop-empty .mk-btn svg { width: 18px; height: 18px; }
+.mk-shop-empty .mk-btn svg { width: 18px; height: 18px; }
 
 /* ----- one-time gesture tips ----- */
 .mk-tip { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; padding-inline: 12px 10px; border-radius: 18px;
@@ -1500,14 +1391,6 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 @keyframes mk-tip-ring { 0%, 30% { opacity: 0; transform: scale(.6); } 60% { opacity: 1; } 100% { opacity: 0; transform: scale(1.2); } }
 @media (prefers-reduced-motion: reduce) { .mk-tip, .mk-tip-hand, .mk-tip-track { animation: none !important; } }
 
-/* ----- drag a meal ----- */
-.mk-slot.is-filled { -webkit-touch-callout: none; }
-.mk-slot.is-lifted { opacity: .35; }
-.mk-drag-ghost { box-shadow: 0 18px 40px rgba(0,0,0,.22); transform: scale(1.03) rotate(-1deg); border-radius: var(--mk-radius-row); transition: none; }
-.mk-is-dragging, .mk-is-dragging * { -webkit-user-select: none !important; user-select: none !important; cursor: grabbing; }
-.mk-is-dragging .mk-slot:not(.is-lifted), .mk-is-dragging .mk-dchip { outline: 2px dashed color-mix(in srgb, var(--nxt-accent) 45%, transparent); outline-offset: 2px; }
-.mk-slot.is-drop-target, .mk-dchip.is-drop-target { outline: 2px solid var(--nxt-accent) !important; outline-offset: 2px; background: var(--mk-accent-soft); }
-
 /* ----- shopping mode ----- */
 .mk-trip-start { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 0; border-radius: 99px;
   background: var(--nxt-ink); color: var(--nxt-on-ink); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
@@ -1529,11 +1412,8 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 .mk-shopping.is-trip .mk-check { width: 34px; height: 34px; }
 .mk-shopping.is-trip .mk-store-head-name { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .mk-trip-meter i { transition: none; } }
-/* While a meal is lifted, the day strip pins to the top so every day of the week is a place to drop it. */
-.mk-is-dragging .mk-week > .mk-header { position: sticky; top: 0; z-index: 40; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
-.mk-week > .mk-tip { margin: 12px 16px 0; }
 /* With the keyboard up, Undo, messages and bottom sheets sit above it too. */
-.kb-open .mk-undo, .kb-open .nxt-toast, .kb-open body:has(.mk-addbar) .mk-undo, .kb-open body:has(.mk-addbar) .nxt-toast { bottom: calc(var(--kb, 0px) + 84px); }
+.kb-open .mk-undo, .kb-open .nxt-toast { bottom: calc(var(--kb, 0px) + 16px); }
 .kb-open .nxt-sheet-backdrop { padding-bottom: var(--kb, 0px); }
 .kb-open .nxt-sheet { max-height: calc(90dvh - var(--kb, 0px)); }
 
@@ -1551,6 +1431,7 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 /* Screen transitions (View Transitions): deeper screens slide in from the reading end and back out; the tab bar stays. */
 .vt-on .mk-page { animation: none; }
 .mk-nav { view-transition-name: mk-tabbar; }
+::view-transition-group(mk-tabbar) { border-radius: 26px; }   /* the glass keeps its corners while a screen slides */
 ::view-transition-group(mk-tabbar) { animation: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); animation-fill-mode: both; mix-blend-mode: normal; }
 .vt-forward::view-transition-old(root) { animation-name: mk-vt-push-old; }
@@ -1653,3 +1534,166 @@ html:not([lang="ar"]), html:not([lang="ar"]) body { font-family: var(--nxt-font)
 }
 @supports selector(::thumb) { .mk-switch-input { accent-color: var(--mk-ok); } }
 .mk-switch-input:disabled { opacity: .7; cursor: default; }
+
+
+/* ======================================================================
+   4.0: minimal. Four tabs on a floating glass bar; Home, Week, Meals and
+   Shopping are plain white pages: thin lines instead of cards, one action
+   per row
+   ====================================================================== */
+html:has(.mk-flat) { --mk-surface: var(--nxt-card); }
+html:has(.mk-flat), html:has(.mk-flat) body, .mk-page.mk-flat { background: var(--nxt-card); }
+#mk-shell:has(.mk-flat) { background: var(--nxt-card); }
+.mk-flat .mk-header { background: transparent; box-shadow: none; border-radius: 0; padding-inline: 20px; padding-bottom: 8px; gap: 10px; }
+.mk-flat .mk-title { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; }
+html[lang="ar"] .mk-flat .mk-title { letter-spacing: 0; line-height: 1.4; }
+.mk-flat .mk-header .mk-subtitle { font-size: 14px; margin-top: 2px; }
+.mk-flat .mk-header-actions { align-items: center; gap: 0; margin-inline-end: -10px; }
+.mk-flat .mk-stack { padding-inline: 20px; }
+.mk-flat .mk-link-btn { font-size: 14px; }
+.mk-page.mk-flat .mk-link-btn { min-height: 44px; }
+
+/* ----- the day's calorie circle and its panel ----- */
+.mk-cal { flex: none; min-width: 44px; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; display: grid; justify-items: center; align-content: center; gap: 1px; -webkit-tap-highlight-color: transparent; }
+.mk-page .mk-cal { min-height: 44px; }
+.mk-cal:active .mk-cal-dial { transform: scale(.92); }
+.mk-cal-dial { position: relative; display: grid; place-items: center; transition: transform .12s ease; }
+.mk-cal-dial svg { display: block; transform: rotate(-90deg); }
+.mk-cal-dial circle { fill: none; }
+.mk-cal-dial b { position: absolute; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mk-cal-track { stroke: var(--nxt-border); }
+.mk-cal-arc { stroke: var(--mk-kc); transition: stroke-dasharray .4s ease, stroke-dashoffset .4s ease; }
+.mk-cal-arc.is-planned { opacity: .32; }
+.mk-cal-caption { font-size: 12px; color: var(--mk-muted); }
+@media (prefers-reduced-motion: reduce) { .mk-cal-arc, .mk-cal-dial { transition: none; } }
+
+.mk-pop-veil { position: fixed; inset: 0; z-index: 1200; touch-action: none; }
+.mk-pop { position: fixed; z-index: 1210; top: 76px; inset-inline-end: 14px; width: min(320px, calc(100vw - 28px)); box-sizing: border-box; padding: 14px 18px 12px;
+  border-radius: 20px; background: var(--nxt-card); color: var(--nxt-text); box-shadow: 0 0 0 1px var(--nxt-border), 0 18px 44px rgb(0 0 0 / .22); animation: mk-pop-in .16s ease-out; }
+:root[data-theme="dark"] .mk-pop { background: #28282b; }
+.mk-pop:focus { outline: none; }
+@keyframes mk-pop-in { from { opacity: 0; transform: scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .mk-pop { animation: none; } }
+.mk-pop-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.mk-meter { padding-block: 8px; }
+.mk-meter p { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 15px; }
+.mk-meter p b { flex: 1; font-weight: 600; }
+.mk-meter p span { color: var(--mk-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.mk-meter .mk-bar.is-thin { height: 6px; }
+:root[data-theme="dark"] .mk-pop .mk-bar { background: #3a3a3e; }
+.mk-meter.is-water { padding-bottom: 0; }
+.mk-meter.is-water p { margin-bottom: 0; }
+.mk-meter-row { display: flex; align-items: center; gap: 4px; margin-inline: -12px; }
+.mk-pop.is-menu { width: 214px; padding: 8px; }
+.mk-pop-menu a { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 12px; border-radius: 12px; color: inherit; text-decoration: none; font-size: 16px; font-weight: 500; }
+.mk-pop-menu a:active { background: var(--nxt-inset); }
+
+/* ----- Home: today with a tick per meal, then two days as lines ----- */
+.mk-home-line { display: inline-flex; align-items: center; gap: 4px; margin: -4px 0 0; min-height: 32px; font-size: 14px; font-weight: 600; color: var(--mk-accent-ink); text-decoration: none; }
+.mk-home-line svg { width: 15px; height: 15px; }
+.mk-home-days { padding: 2px 20px 0; }
+.mk-today { display: flex; align-items: center; }
+.mk-today-open, .mk-line, .mk-meal-row { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.mk-page .mk-today-open, .mk-page .mk-meal-row { min-height: 64px; }
+.mk-today-open:active, .mk-line:active, .mk-meal-row:active { opacity: .55; }
+.mk-today-pic { flex: none; width: 44px; height: 44px; border-radius: 14px; }
+.mk-today-pic.is-empty { display: grid; place-items: center; background: var(--nxt-inset); color: var(--mk-muted); }
+.mk-today-pic.is-empty svg { width: 20px; height: 20px; }
+.mk-today-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mk-today-name { font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.mk-today .mk-today-open:has(.mk-today-pic.is-empty) .mk-today-name, .mk-line.is-empty .mk-line-name { font-weight: 400; color: var(--mk-muted); }
+.mk-today.is-eaten .mk-today-name, .mk-line.is-eaten .mk-line-name { color: var(--mk-muted); }
+.mk-today.is-eaten .mk-today-pic { opacity: .5; }
+.is-skipped .mk-today-name, .is-skipped .mk-line-name, .mk-wk-cell.is-skipped > span { text-decoration: line-through; }
+.mk-x { margin-inline-start: 6px; font-size: 12px; font-weight: 600; color: var(--mk-muted); white-space: nowrap; }
+.mk-tick { flex: none; width: 44px; height: 44px; margin-inline-end: -9px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+.mk-tick i { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--mk-muted) 55%, var(--nxt-card)); display: grid; place-items: center; color: transparent; transition: background-color .15s ease, border-color .15s ease; }
+.mk-tick svg { width: 15px; height: 15px; }
+.mk-page .mk-tick svg.i { stroke-width: 3.4; }
+.mk-tick[aria-checked="true"] i { background: var(--mk-ok); border-color: var(--mk-ok); color: #fff; }
+.mk-tick:active i { transform: scale(.88); }
+.mk-home-day { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--nxt-border); }
+.mk-home-day-head { display: flex; align-items: center; gap: 8px; }
+.mk-home-day-head h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.mk-home-day-head span:not(.mk-cal-dial) { color: var(--mk-muted); font-size: 14px; }
+.mk-home-day-head .mk-cal { margin-inline: auto -11px; }
+.mk-page .mk-line { min-height: 44px; }
+.mk-line { font-size: 15px; }
+.mk-line-slot { flex: none; width: 108px; font-size: 14px; color: var(--mk-muted); }
+.mk-line-name { flex: 1; min-width: 0; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+
+/* ----- Week: seven days by meal ----- */
+.mk-weekgrid-page > .mk-tip { margin: 4px 16px 10px; }
+.mk-wk { padding: 0 14px; touch-action: pan-y; }
+.mk-wk.is-later { animation: mk-wk-in .2s ease-out; }
+.mk-wk.is-earlier { animation: mk-wk-in-back .2s ease-out; }
+[dir="rtl"] .mk-wk.is-later { animation-name: mk-wk-in-back; }
+[dir="rtl"] .mk-wk.is-earlier { animation-name: mk-wk-in; }
+@keyframes mk-wk-in { from { opacity: 0; transform: translateX(28px); } }
+@keyframes mk-wk-in-back { from { opacity: 0; transform: translateX(-28px); } }
+@media (prefers-reduced-motion: reduce) { .mk-wk { animation: none !important; } }
+.mk-wk-row { display: grid; grid-template-columns: 50px repeat(var(--cols), minmax(0, 1fr)); min-height: 74px; border-top: 1px solid var(--nxt-border); }
+.mk-wk-row.is-head { min-height: 0; border: 0; font-size: 13px; color: var(--mk-muted); }
+.mk-wk-row.is-head span { padding: 0 6px 6px; }
+.mk-wk-row.is-today { background: var(--nxt-inset); border-radius: 16px; border-top-color: transparent; }
+.mk-wk-row.is-today + .mk-wk-row { border-top-color: transparent; }
+.mk-wk-row.is-today .mk-cal-caption { color: var(--mk-accent-ink); font-weight: 700; }
+.mk-wk-cell { display: flex; align-items: center; min-width: 0; padding: 8px 6px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; text-align: start; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.mk-wk-cell > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
+.mk-wk-cell:active { opacity: .55; }
+.mk-wk-cell.is-eaten { color: var(--mk-muted); font-weight: 500; }
+.mk-wk-cell.is-empty { font-size: 20px; font-weight: 400; color: color-mix(in srgb, var(--mk-muted) 75%, var(--nxt-card)); }
+.mk-wk-row.is-past .mk-wk-cell.is-empty { color: color-mix(in srgb, var(--mk-muted) 32%, var(--nxt-card)); }
+.mk-wk-pair { display: grid; grid-auto-rows: 1fr; min-width: 0; }
+.mk-wk-pair .mk-wk-cell { padding-block: 4px; font-size: 13px; }
+.mk-page .mk-wk-pair .mk-wk-cell { min-height: 40px; }
+.mk-wk-pair .mk-wk-cell > span { -webkit-line-clamp: 2; }
+.mk-wk-foot { gap: 8px; }
+.mk-wk-foot .mk-btn { border-radius: 14px; }
+.mk-wk-surprise { align-self: center; }
+
+/* drag a meal to another cell */
+.mk-wk-cell.is-lifted { opacity: .35; }
+.mk-drag-ghost { box-sizing: border-box; background: var(--nxt-card); border-radius: 12px; box-shadow: 0 0 0 1px var(--nxt-border), 0 18px 40px rgb(0 0 0 / .22); transform: scale(1.04) rotate(-1deg); transition: none; }
+.mk-is-dragging, .mk-is-dragging * { -webkit-user-select: none !important; user-select: none !important; cursor: grabbing; }
+.mk-is-dragging .mk-wk-cell:not(.is-lifted) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nxt-accent) 28%, transparent); }
+.mk-wk-cell.is-drop-target { box-shadow: inset 0 0 0 2px var(--nxt-accent) !important; background: var(--mk-accent-soft); }
+
+/* ----- Meals: a plain list ----- */
+.mk-flat .mk-search { height: 46px; border-radius: 14px; }
+.mk-types { display: flex; gap: clamp(12px, 3.7vw, 20px); overflow-x: auto; scrollbar-width: none; margin-inline: -20px; padding-inline: 20px; }
+.mk-types::-webkit-scrollbar { display: none; }
+.mk-types button { flex: none; padding: 0; border: 0; background: none; color: var(--mk-muted); font: inherit; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+.mk-page .mk-types button { min-height: 44px; }
+.mk-types [aria-pressed="true"] { color: var(--nxt-text); box-shadow: inset 0 -2px var(--nxt-text); }
+.mk-meal-list { padding: 0 20px; }
+.mk-meal-line { display: flex; align-items: center; }
+.mk-fav { width: 13px; height: 13px; margin-inline-start: 6px; color: var(--mk-accent); vertical-align: -1px; }
+.mk-fits { color: var(--mk-ok-ink); font-weight: 600; }
+.mk-meal-line .mk-icon-btn { margin-inline-end: -10px; }
+.mk-meal-end { display: grid; justify-items: center; padding: 10px 20px 0; }
+
+/* ----- Shopping: the add box on top, then one plain list ----- */
+.mk-addtop { display: flex; flex-direction: column; gap: 10px; padding: 0 20px 4px; }
+.mk-addtop .mk-quickadd { margin: 0; height: 46px; padding-inline: 14px 4px; border-radius: 14px; background: var(--nxt-inset); box-shadow: none; }
+.mk-addtop .mk-quickadd-add { height: 38px; border-radius: 11px; }
+.mk-addtop .mk-quickadd-add:disabled { display: none; }
+.mk-addtop .mk-buy-again { margin: 0; }
+.mk-flat .mk-shop-card { padding: 0; }
+.mk-flat .mk-plan-line { min-height: 44px; }
+.mk-flat .mk-plan-summary { flex: 0 1 auto; padding: 0; gap: 4px; background: none; box-shadow: none; font-weight: 500; color: var(--mk-muted); }
+.mk-page.mk-flat .mk-plan-summary { min-height: 44px; }
+.mk-flat .mk-plan-add-all { margin-inline-start: auto; }
+.mk-flat .mk-shop-list-head { padding: 0; min-height: 44px; border-top: 1px solid var(--nxt-border); }
+.mk-flat .mk-shop-list-head:not(:has(.mk-trip-start)) { min-height: 0; border: 0; }
+.mk-flat .mk-trip-start { height: auto; padding: 0; background: none; color: var(--mk-accent-ink); font-weight: 700; }
+.mk-flat .mk-store-head { border-top: 1px solid var(--nxt-border); margin-top: 12px; padding: 8px 0 0; }
+.mk-flat .mk-store-head.is-first { margin-top: 0; }
+.mk-flat .mk-store-head-name { font-size: 17px; font-weight: 700; }
+.mk-flat .mk-shop-item { padding-block: 4px; }
+.mk-flat .mk-shop-item + .mk-shop-item { border-top: 0; }
+.mk-flat .mk-shop-item-name { font-size: 16px; font-weight: 500; }
+.mk-flat .mk-shop-amount { color: var(--mk-muted); font-weight: 500; }
+.mk-flat .mk-trip-bar { margin-bottom: 8px; }
+.mk-flat .mk-store-head .mk-icon-btn { margin-inline-end: -10px; }
+.mk-shopping.mk-flat .mk-stack { gap: 0; padding-top: 0; }

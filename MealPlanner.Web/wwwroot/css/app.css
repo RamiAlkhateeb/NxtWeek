@@ -29,7 +29,7 @@
     --radius-pill: var(--nxt-radius-pill);
 
     
-    --nxt-bottom-nav-h: 76px;
+    --nxt-bottom-nav-h: var(--mk-nav-h);
 
     
     --type-meat-bg: var(--nxt-inset);       --type-meat-fg: var(--nxt-text);

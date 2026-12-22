@@ -27,6 +27,7 @@ public sealed class CatalogSeeder(IMealCatalogService catalog, IJSRuntime js) : 
         // Built-in meals from before 3.0 get estimated nutrition; the seed backfill only fills rows without any.
         foreach (var seed in meals) seed.Nutrition ??= SeedMealNutrition.For(seed.Id);
         meals.AddRange(NutritionSeedMeals.All());
+        meals.AddRange(ArabicSeedMeals.All());
         foreach (var meal in meals.Where(m => string.IsNullOrWhiteSpace(m.Language))) meal.Language = "ar";
         var fingerprint = Fingerprint(meals);
         try { if (await js.InvokeAsync<string?>("localStorage.getItem", SeededKey) == fingerprint) return; }

@@ -200,21 +200,24 @@ public static class NutritionSeedMeals
         SuitableSlots = new() { MealSlot.Meal1, MealSlot.Dinner },
         Ingredients = new() { "Braune Linsen", "Reis, trocken", "Zwiebel", "Olivenöl" },
         IngredientLines = new() { new() { Id = "brownLentils", Name = "Braune Linsen", QtyPerServing = 70, Unit = "g", Aisle = "pantry" }, new() { Id = "rice", Name = "Reis, trocken", QtyPerServing = 50, Unit = "g", Aisle = "pantry" }, new() { Id = "onion", Name = "Zwiebel", QtyPerServing = 1, Unit = "pc", Aisle = "produce" }, new() { Id = "oil", Name = "Olivenöl", QtyPerServing = 10, Unit = "ml", Aisle = "pantry" } } },
-    // koshari (no nutrition on purpose: shows the "Estimate from ingredients" flow)
+    // koshari
     new() { Id = "n10", Name = "كشري", MealType = MealType.Vegetarian, Language = "ar", Tags = new() { "rice" },
         PreparationMinutes = 45, ServingsYield = 4,
+        Nutrition = new() { Kcal = 540, Protein = 20, Carbs = 110, Fat = 2, Fibre = 8, Source = NutritionSource.Estimate },
         SuitableSlots = new() { MealSlot.Meal1, MealSlot.Dinner },
         Ingredients = new() { "أرز", "عدس بني", "معكرونة", "بصل" },
         IngredientLines = new() { new() { Id = "rice", Name = "أرز", QtyPerServing = 60, Unit = "g", Aisle = "pantry" }, new() { Id = "brownLentils", Name = "عدس بني", QtyPerServing = 40, Unit = "g", Aisle = "pantry" }, new() { Id = "pasta", Name = "معكرونة", QtyPerServing = 40, Unit = "g", Aisle = "pantry" }, new() { Id = "onion", Name = "بصل", QtyPerServing = 1, Unit = "pc", Aisle = "produce" } } },
-    // koshari (no nutrition on purpose: shows the "Estimate from ingredients" flow)
+    // koshari
     new() { Id = "en_n10", Name = "Koshari", MealType = MealType.Vegetarian, Language = "en", Tags = new() { "rice" },
         PreparationMinutes = 45, ServingsYield = 4,
+        Nutrition = new() { Kcal = 540, Protein = 20, Carbs = 110, Fat = 2, Fibre = 8, Source = NutritionSource.Estimate },
         SuitableSlots = new() { MealSlot.Meal1, MealSlot.Dinner },
         Ingredients = new() { "Rice, dry", "Brown lentils", "Pasta", "Onion" },
         IngredientLines = new() { new() { Id = "rice", Name = "Rice, dry", QtyPerServing = 60, Unit = "g", Aisle = "pantry" }, new() { Id = "brownLentils", Name = "Brown lentils", QtyPerServing = 40, Unit = "g", Aisle = "pantry" }, new() { Id = "pasta", Name = "Pasta", QtyPerServing = 40, Unit = "g", Aisle = "pantry" }, new() { Id = "onion", Name = "Onion", QtyPerServing = 1, Unit = "pc", Aisle = "produce" } } },
-    // koshari (no nutrition on purpose: shows the "Estimate from ingredients" flow)
+    // koshari
     new() { Id = "de_n10", Name = "Koshari", MealType = MealType.Vegetarian, Language = "de", Tags = new() { "rice" },
         PreparationMinutes = 45, ServingsYield = 4,
+        Nutrition = new() { Kcal = 540, Protein = 20, Carbs = 110, Fat = 2, Fibre = 8, Source = NutritionSource.Estimate },
         SuitableSlots = new() { MealSlot.Meal1, MealSlot.Dinner },
         Ingredients = new() { "Reis, trocken", "Braune Linsen", "Nudeln", "Zwiebel" },
         IngredientLines = new() { new() { Id = "rice", Name = "Reis, trocken", QtyPerServing = 60, Unit = "g", Aisle = "pantry" }, new() { Id = "brownLentils", Name = "Braune Linsen", QtyPerServing = 40, Unit = "g", Aisle = "pantry" }, new() { Id = "pasta", Name = "Nudeln", QtyPerServing = 40, Unit = "g", Aisle = "pantry" }, new() { Id = "onion", Name = "Zwiebel", QtyPerServing = 1, Unit = "pc", Aisle = "produce" } } },

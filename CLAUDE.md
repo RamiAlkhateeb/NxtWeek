@@ -94,36 +94,46 @@ stored under its first name, `PostWorkout`. Fields from before 3.1 (`days/*/type
 `trainingDays`, `overrides/rest` in `nutritionProfile`) are still read but never written; `INutritionStore.GetMealPrefsAsync`
 builds `mealPrefs` from them once. A slot entry is planned, eaten or skipped; skipped counts nowhere.
 
-Three bottom tabs: Week, Meals, Settings. Friends, Shopping and Progress open from icons in the Week header; below 420 px
-wide only Shopping stays and the rest (Friends with its request dot, Progress, Month view) fold into one menu (`mk-hdr-more`).
+Four bottom tabs: Home, Week, Meals, Shopping. Settings, Friends, Progress and Month view open from the ⋯ menu on Home (with
+a dot, and a count on the Home tab, for a friend request). Which tab a deeper screen belongs to is written twice, in
+`BottomNav.TabChildren` and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
 save for everyone; goal and body data are saved only for a signed-in user, so a guest who declines to sign in
 continues with the default targets. Settings is grouped as You, App and Account.
 
-The Week page shows calories, protein and water as three smartwatch-style rings (`TargetRing` in `TargetsPanel`, arcs
-from `DayStatus.RingArcs`: eaten solid, planned faint, full and in the accent colour when over) with what is left. Water
-counts glasses against a goal of 8 (`DayStatus.WaterGoal`, up to `WaterMax`); tapping the water ring adds a glass and holding it
-removes one (`TargetRing.OnTap` / `OnLongPress`, `nxtweek.longPress`, `IDayPlanService.SetWaterAsync`), each with Undo; past the goal it shows "Goal reached", never "over" (`OverIsGood`). Without body data
-(offline) only the water ring shows. Under the rings, today shows the next meal as a big card with one-tap
-"Mark as eaten" (`DayStatus.NextMeal`). Each day in the strip has a mini ring with the
-share of the calorie target eaten (`DayStatus.EatenShare`), green with a tick when the day is logged. carbs and fat appear under Details only when
-`mealPrefs.trackMacros` is on. An empty slot is one "Add a meal" target that opens `AddMealSheet` (search,
-suggestions with a reason, Rediscover, Browse all meals, Quick add). The day strip swipes a whole week at a time from 8 weeks back to next week (one `GetDaysAsync` for the range;
-older weeks are in Month view). There is no week-range row: the date title opens Month view, and on any other day a
-"Today" chip next to it jumps back. The slot sheet puts Mark as eaten / Change meal first, nutrition as one line that opens,
-and has no leftover switch any more (the `Leftover` field is still read). Every bottom sheet closes with a swipe down
-(`nxtweek.js`). Slot cards have no tick button: once today's
-planned meal is past its time the card asks "Did you eat this?" (`DayStatus.NeedsCheckIn`); No marks it skipped.
+Home (`/`) and Week (`/week`) are one component, `PlanPage`, so they share data and sheets and switching is instant; it draws
+one or the other from the address (`Nav.LocationChanged`, since the plain `RouteView` keeps the instance). A `Cell` (date
+and slot) says which meal an open sheet is about. Both load one range, 8 weeks back to next week, with one `GetDaysAsync`
+(older weeks are in Month view), and `ViewState.PlanUrl` says where a meal just planned is shown.
+
+Home shows three days. Today is a row per slot with picture, name, slot and time, and one round tick: ticked is eaten, not
+ticked is not. The tick is the only answer (there is no "Did you eat this?" and no "Mark as eaten" card; the slot sheet has
+the same switch, not for future days; old `Skipped` entries still show struck through and the tick makes them eaten).
+Tomorrow and the day after are plain lines. Each day has a small circle for its calories (`CalorieCircle`, arcs from
+`DayStatus.RingArcs`: eaten solid, planned faint); tapping it opens `DayPanel` in a `Popover` with calories, protein (carbs and
+fat when `mealPrefs.trackMacros` is on) and water with a glass less or more (`DayStatus.WaterGoal` 8, up to `WaterMax`; not
+for future days). Without body data (offline) the circle is empty and the panel only has water. The Sunday review and the
+Ramadan iftar countdown are one text line each under the date, only when they apply.
+
+Week is a grid of seven days by meal (`DayStatus.WeekColumns`: a column per main meal, and one column the snacks share, split
+when both are on), with the date inside the day's circle and today as one band. Arrows or a sideways swipe
+(`nxtweek.swipeWeeks`) change the week; "This week" appears two or more weeks away. An empty week that is not over offers "Copy last week"
+and "Surprise my week"; otherwise "Surprise my week" is one link while a coming Meal 1 is empty.
+
+An empty place opens `AddMealSheet` (search, suggestions with a reason, Rediscover, "Plan my day" when the day still has open
+protein and more than one empty slot, Browse all meals, Quick add). The slot sheet puts Mark as eaten / Change meal first, nutrition as one
+line that opens, and has no leftover switch any more (the `Leftover` field is still read). Every bottom sheet closes with a
+swipe down (`nxtweek.js`).
 A meal is moved or copied to another slot or day through `IDayPlanService.MoveEntryAsync` / `CopyEntryAsync`
-(rules in `PlanMoves`: a move onto a taken slot swaps, a copy replaces). A filled slot card can also be held until it lifts
-and dragged onto another slot or a day in the strip (`nxtweek.dragMeal`, `data-drag-slot` / `data-drop-slot` /
-`data-drop-day`; the header pins while dragging), which moves it the same way, with Undo. A week with nothing planned from
-today on shows one card with "Surprise my week" and "Copy last week" (`ShowEmptyWeek`). The assistant (`/ai-plan`) only has the
+(rules in `PlanMoves`: a move onto a taken slot swaps, a copy replaces). A meal in the week grid can also be held until it
+lifts and dragged onto any other cell (`nxtweek.dragMeal`, `data-cell="yyyy-MM-dd/Slot"`, `data-drag`), which moves it the same
+way, with Undo. The assistant (`/ai-plan`) only has the
 two on-device asks; there is no free-text Gemini chat.
 
-Meals: search, and the meal types (All, Meat, Chicken, Fish & seafood, Vegetarian) as chips under it, one tap each; the
-filter sheet only holds the language. The list is in one order (`MealFiltering.Recommended`: favourites, then most eaten,
-then name); there is no sort or nutrition filter. "Your top meals" shows the five most eaten meals of the last 12 weeks (`MealFiltering.TopMeals`).
+Meals: search, the meal types as text tabs (All, Meat, Chicken, Fish & seafood, Vegetarian) and a plain list with one action per
+row: a tap opens the meal, or picks it when a place in the plan is waiting for one (then ⓘ opens its page). The list is in
+one order (`MealFiltering.Recommended`: favourites with a small heart, then most eaten, then name); there is no sort or
+nutrition filter, and nutrition is on the meal's own page. Meals in other languages show from one link after the list.
 The details call also fills a missing cooking time. A meal's page has an Edit button (name and type); in its sheet a meal the
 user added (`CreatedBy`) can be deleted and a shared built-in meal hidden, both after a confirmation and with Undo. Both
 only set `IsArchived`, so days that already use the meal keep showing it. The Week slot sheet links to the meal's page
@@ -131,13 +141,13 @@ only set `IsArchived`, so days that already use the meal keep showing it. The We
 clears the ingredient lists, cooking time and an estimated nutrition on a fresh copy (typed nutrition stays), then
 `IMealDetailsService.FillMissingAsync` fills them for the new name; a failure changes nothing.
 
-Progress is one page: weight and waist with the weekly check, the weekly summary, badges (`Badges`, pure: first full
+Progress is one page: weight and waist with the weekly check, the weekly summary with the days logged this week, "Your top meals" (`MealFiltering.TopMeals`, the last 12 weeks), badges (`Badges`, pure: first full
 week, protein 7 days in a row, 10 different meals, first batch cook, shared a week; computed from eaten meals only, so a
 missed day never takes one away) and the private weekly photo.
 
 Come-back features, all without notifications, with their rules in `ComeBack` and `PlanMoves.CopyWeek` (pure, tested):
-the stamp line on Week counts logged days (`DayStatus.Stamps`; a missed day never resets anything); the Sunday review
-(`/review?week=`) is announced on Week from Sunday 18:00 through Monday until opened (`mealPrefs.reviewSeen`), and its
+the stamp line on Progress counts logged days (`DayStatus.Stamps`: every slot of the day ticked, or the day is over and at least one is, `DayLogged`; a missed day never resets anything); the Sunday review
+(`/review?week=`) is announced on Home from Sunday 18:00 through Monday until opened (`mealPrefs.reviewSeen`), and its
 "Plan next week" copies meals and servings into the empty slots of the following week from today on; "Copy this week" shows
 on an empty next week; `CelebrationOverlay` marks day complete and protein reached (no animation under reduced motion).
 Ramadan mode (`mealPrefs.ramadan`) renames Meal 1, Dinner and the evening snack to suhoor, iftar and late snack with
@@ -146,17 +156,17 @@ their own `ramadanTimes`: show slot names with `Loc[prefs.NameKey(slot)]` and ti
 
 Shopping (`/shopping`) is shopping by servings: the meals still to cook from today to Sunday (not eaten, skipped or
 leftover) folded into one line ("Meals this week: n", opening a sheet of them), one list in shop order, and the add box
-pinned above the tabs (`mk-addbar`; Undo and toasts move up above it). "Start shopping" turns on shopping mode for the trip (`nxtweek.shopTrip`, kept for 8 hours across a reload): big rows,
+on top (`mk-addtop`), so nothing is stacked above the tab bar. "Start shopping" turns on shopping mode for the trip (`nxtweek.shopTrip`, kept for 8 hours across a reload): big rows,
 the screen kept on (`nxtweek.keepAwake`), a sticky "4 of 10 bought" bar, and Done, which offers to move what is left to
 Later. An empty list shows one action, "Add this week's ingredients". Share, Add store, Clear bought and Clear list are in
 the header's ⋯ menu. Nothing goes on the list by itself: a meal's sheet (servings, meal prep) has "Add ingredients to the
 list" and the meals line has "Add ingredients" for the week; both open a picker of the ingredients with check boxes, none
 ticked ("Already on the list" marked, Select all), and only the ticked ones are added: one meal's amounts on top of what is
 there, the week's raising what is already there to what the plan needs (`ShoppingAggregator.AddFromPlan`, pure and tested). Ticking an item buys it: it leaves the list
-with Undo, and the purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" opens above the add box while its text box
+with Undo, and the purchase is recorded in `shoppingHistory` in the same write (`BuyItemsAsync`). "Buy again" opens under the add box while its text box
 has focus: two scrolling rows of one-tap chips from that history (`ShoppingHistory.Suggest`, pure and tested: what is due by its usual interval first,
 then the most bought; never what is on the list or hidden; the `nut_staples` list fills a short history; typing filters
-them; nothing shows above the box otherwise); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. "Buy later" in an item's sheet
+them; nothing shows there otherwise); a chip adds the item to its remembered store with the amount bought last time, and Edit hides one. "Buy later" in an item's sheet
 sets its `later` flag (`SetLaterAsync`): it waits in a collapsed "Later" section at the end of the list, not counted, shared or
 swiped, with "Move to list" per item and "Move all back"; it stays a list item. With more than one store the list is grouped by store, each store's head folds its rows away (remembered on the device in
 `nxtweek.shopCollapsed`; Collapse / Expand all in the ⋯ menu; a store opens when an item is added to it), and the add box shows which store typed items go to (tap to change); moving an item
@@ -180,10 +190,11 @@ catalog meal on a day from today on into the partner's day (`SyncMerge.Mirror`).
 leftovers and quick adds stay personal, and an answered entry is never changed. Both use the requester's shopping list
 (`IShoppingListService.GetListOwnerAsync`), and "Add all ingredients" counts both people's servings. Stopping gives the other side a copy
 of the list. Live updates use `LiveWatch` (Firebase REST streaming on one narrow path, plus a reload when the tab is shown
-again): Week watches this week's days, Shopping watches the shared list and both plans.
+again): Home and Week watch this week's days, Shopping watches the shared list and both plans.
 
-The built-in meals are seeded by `ICatalogSeeder`, once per version of the seed data on each device (a fingerprint in
-`nxtweek.catalogSeed`) and in the background on Week; "Surprise my week" picks with `SurprisePicks` (pure, tested). The
+The built-in meals (`CatalogSeeder`, `NutritionSeedMeals` in three languages, `ArabicSeedMeals`: 40 Arab home dishes, `m50`–`m89`,
+whose nutrition is worked out from their amounts per serving) are seeded by `ICatalogSeeder`, once per version of the seed data on each device (a fingerprint in
+`nxtweek.catalogSeed`) and in the background on Home; "Surprise my week" picks with `SurprisePicks` (pure, tested). The
 meal library is kept in memory while the app is open (`CatalogMemory` in `FirebaseMealCatalogService`, tested): one
 download per session, writes through the service update it, after five minutes it is still served and read again in the
 background, and `RefreshAllMealsAsync` (pull to refresh) reads it now. Callers always get their own copies.
@@ -218,12 +229,11 @@ picked), then up to three chat models the key can reach, and reports a switch in
 ## Undo and feedback
 
 Changes that are easy to regret offer Undo for six seconds in the bar above the tabs (`UndoService` + `UndoBar` in the
-layout, a Makdous component because Nxt.UI's toast has no action): removing a meal, moving or copying it, deleting or hiding a meal from the library, "No" on the
-check-in, adding or removing a glass of water, removing or buying a shopping item and Clear list. The offer replaces the usual toast. Marking a meal eaten, ticking an
+layout, a Makdous component because Nxt.UI's toast has no action): removing a meal, moving or copying it, deleting or hiding a meal from the library, removing or buying a shopping item and Clear list. The offer replaces the usual toast. Marking a meal eaten, ticking an
 item and swiping one away give a short vibration (`nxtweek.buzz`) where the phone supports it.
 
 Gestures are taught once each by a `GestureTip` (`GestureTips`, seen list in `nxtweek.tipsSeen` on the device): swipe
-to buy and fold a store on Shopping (not during a trip), hold the water ring (after a first glass) and drag a meal on Week.
+to buy and fold a store on Shopping (not during a trip), and drag a meal on Week.
 A tip goes for good on "Got it" or when the gesture is used; pages show at most one at a time (`FirstToShow`).
 
 ## Recipe steps and cooking mode
@@ -248,7 +258,7 @@ also from a remembered parent or wider key range; writes that fail for lack of n
 on the next start. Pending writes are laid over cached reads (`OfflineMerge`, pure and tested), so the app shows its own
 offline edits. `OfflineBanner` says when the app is offline and how much is waiting. Health data and photos
 (`body`, `nutritionProfile`, `progressPhotos`, `mealPhotos`, `MealPhotos`, `PhotoQuota`) are never kept or queued
-(`OfflineMerge.MayKeep`); the Week page hides the targets card when the body data cannot be read. The cache is a
+(`OfflineMerge.MayKeep`); Home and Week leave the calorie circles empty when the body data cannot be read. The cache is a
 convenience, never the source of truth.
 
 ## Meal pictures
@@ -279,14 +289,20 @@ archetype `Tag`, then a name keyword (matched in all three languages), then the
 ## Look and feel
 
 The app should feel native: screens fade in (opacity only, so pinned bars stay put), taps give (`:active` scale), UI
-chrome cannot be selected or long-pressed for a callout, text fields are 16px (no iOS zoom), the tab bar is frosted and
+chrome cannot be selected or long-pressed for a callout, text fields are 16px (no iOS zoom), the tab bar is glass and
 buzzes lightly on a tab change, and while typing `nxtweek.js` sets `.kb-open` and `--kb` on `<html>` so the tab bar steps
-aside and the add box, Undo, toasts and sheets sit on the keyboard. The manifest has Today, Shopping and Meals shortcuts.
+aside and Undo, toasts and sheets sit on the keyboard. The manifest has Today, Shopping and Meals shortcuts.
+
+Since 4.0 it is minimal: the four tabs are plain surfaces (`mk-flat`, `--nxt-card`) with thin lines instead of cards, one action per
+row and no hint lines; deeper screens keep their cards. The tab bar (`.mk-nav`) floats a little above the bottom edge as a rounded glass
+rectangle: blurred, light on its edges, solid when the phone asks for reduced transparency, with a highlight that slides to
+the open tab and a fade (`.mk-nav-fade`) under it. Its height and gap are `--mk-bar-h` and `--mk-bar-gap`; place things above it with
+`--mk-nav-h` plus the safe area. A small panel under the button it belongs to is a `Popover` (`nxtweek.popover`).
 
 It should also behave like one (3.22, `nxtweek.js`):
-- **Instant start.** Week saves a copy of today's screen (`nxtweek.shell`, only the visible strip week; ring numbers,
-  ring arcs and day-strip arcs blanked, since they come from body data, and photos dropped), and `index.html` paints it
-  into `#mk-shell` on the next start (same day and user only) until the live Week has loaded. Week reads its data in
+- **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs left out, since they come from body
+  data, no copy while a panel is open, and photos dropped), and `index.html` paints it
+  into `#mk-shell` on the next start (same day and user only) until the live Home has loaded. The page reads its data in
   parallel, and App makes sure a profile exists in the background.
 - **Transitions.** Started in the browser, before Blazor sees a navigation (`nxtweek.nav`): internal link clicks are
   taken in the capture phase and handed to `Blazor.navigateTo` once the old screen is captured, a back (popstate) is held
@@ -296,11 +312,11 @@ It should also behave like one (3.22, `nxtweek.js`):
   `MainLayout` only calls `ready()` and `arrived()`. **Never register a .NET `LocationChanging` handler**: with one,
   Blazor undoes every back navigation and redoes it after the handler, so the app jumps back and forth.
 - **Tabs keep their place.** Going back, or returning to a tab, restores the scroll position; a new screen starts at the
-  top. `ViewState` keeps Week's day (that same day only) and Meals' search and type for the session. Tapping the tab you
+  top. `ViewState` keeps the week Week showed (that same day only) and Meals' search and type for the session. Tapping the tab you
   are on scrolls to the top, or goes back to the tab's home from a screen under it.
 - **Edge swipe back** (`nxtweek.edgeBack`, the iPhone home-screen app only, or `nxtweek.edgeBack=on`): from the
   reading-start edge on any screen but a tab's home, or to close an open sheet.
-- **Pull to refresh** (`nxtweek.pullRefresh`) on Week, Shopping and Friends, without a skeleton.
+- **Pull to refresh** (`nxtweek.pullRefresh`) on Home, Week, Shopping and Friends, without a skeleton.
 - **Large titles.** Once a page's `.mk-header .mk-title` has scrolled away, a slim frosted bar (`nxtweek.topbar`,
   `.mk-topbar`) shows the title, with a back arrow on screens that have a `BackButton` (`.mk-back`).
 - **Sheets.** A tall sheet opens at about 60% height with its content scrolling inside (so every button stays
@@ -312,7 +328,7 @@ It should also behave like one (3.22, `nxtweek.js`):
   tried once more before any "Couldn't load" (`FirebaseRest.GetAsync`), switches are real checkboxes with Safari's
   `switch` (the native iOS switch on iPhone), and meal times use the phone's own time picker.
 - **Haptics.** `nxtweek.buzz` goes through `nxtweek.haptic`: Android vibrates, iPhone flips a hidden `<input switch>`
-  (iOS 18 plays a tap). iOS allows that only inside the tap, so the main taps (buy, Mark as eaten, water, tabs, chips)
+  (iOS 18 plays a tap). iOS allows that only inside the tap, so the main taps (buy, the eaten tick, a glass of water, tabs, chips)
   get it from a click listener, and swipes from `swipeRows`' touchend.
 
 The 2.0 redesign (see `docs/REDESIGN.md`) lives in `MealPlanner.Web/wwwroot/css/mk.css` (`mk-*` classes, loaded after `app.css`); new UI should use those

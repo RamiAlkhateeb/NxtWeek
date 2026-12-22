@@ -2,11 +2,9 @@ using MealPlanner.Shared.Models;
 
 namespace MealPlanner.Shared.Nutrition;
 
-public enum DayDot { None, Planned, PartlyEaten, AllEaten }
-
 public enum ProteinZone { Low, Aim, High }
 
-/// <summary>Small pure rules behind the day strip, the protein gauge and the servings stepper.</summary>
+/// <summary>Small pure rules behind the calorie circle, logged days, the week grid, the protein gauge and the servings stepper.</summary>
 public static class DayStatus
 {
     public const double ProteinAimLow = 30;
@@ -16,60 +14,46 @@ public static class DayStatus
     public const double ServingsMin = 0.5;
     public const double ServingsMax = 6;
 
-    /// <summary>The dot under a day chip, counting only the meals that are on. Skipped meals are answered, not eaten.</summary>
-    public static DayDot DotFor(PlanDay? day, MealPrefs? prefs = null)
-    {
-        if (day is null) return DayDot.None;
-        var entries = DayMath.SlotsFor(prefs).Where(day.Slots.ContainsKey).Select(s => day.Slots[s]).ToList();
-        if (entries.Count == 0) return DayDot.None;
-        if (entries.All(e => e.Eaten)) return DayDot.AllEaten;
-        return entries.Any(e => e.Eaten) ? DayDot.PartlyEaten : DayDot.Planned;
-    }
-
     /// <summary>
-    /// A day earns its stamp when every meal that is on has an answer: eaten or skipped.
-    /// An empty slot, or a day with nothing in it, is not logged.
+    /// Every meal that is on is eaten (or was skipped, an answer older days still hold). An empty slot, or a day with
+    /// nothing in it, is not complete.
     /// </summary>
-    public static bool DayLogged(PlanDay? day, MealPrefs? prefs = null)
+    public static bool DayComplete(PlanDay? day, MealPrefs? prefs = null)
     {
         if (day is null) return false;
         var slots = DayMath.SlotsFor(prefs);
         return slots.Count > 0 && slots.All(s => day.Slots.TryGetValue(s, out var e) && (e.Eaten || e.Skipped));
     }
 
-    /// <summary>How many days of the week starting at <paramref name="monday"/> are logged. A missed day never resets it.</summary>
-    public static int Stamps(DateOnly monday, IReadOnlyDictionary<DateOnly, PlanDay> days, MealPrefs? prefs = null) =>
-        Enumerable.Range(0, 7).Count(i => DayLogged(days.GetValueOrDefault(monday.AddDays(i)), prefs));
+    /// <summary>
+    /// A day earns its stamp when it is complete, or, once it is over, when at least one meal was ticked as eaten: a meal
+    /// left without a tick was not eaten, and nothing asks about it.
+    /// </summary>
+    public static bool DayLogged(PlanDay? day, MealPrefs? prefs, bool isOver) =>
+        DayComplete(day, prefs) || (isOver && day is not null && DayMath.SlotsFor(prefs).Any(s => day.Slots.TryGetValue(s, out var e) && e.Eaten));
 
-    /// <summary>"Did you eat this?" is asked for today's planned meal once its time has passed.</summary>
-    /// <summary>Glasses of water a day: the goal shown on Week, and the most that can be logged.</summary>
-    public const int WaterGoal = 8;
-    public const int WaterMax = 16;
+    /// <summary>How many days of the week starting at <paramref name="monday"/> are logged. A missed day never resets it.</summary>
+    public static int Stamps(DateOnly monday, IReadOnlyDictionary<DateOnly, PlanDay> days, DateOnly today, MealPrefs? prefs = null) =>
+        Enumerable.Range(0, 7).Select(i => monday.AddDays(i)).Count(d => DayLogged(days.GetValueOrDefault(d), prefs, d < today));
 
     /// <summary>
-    /// Today's next meal: the earliest planned meal (not answered yet) whose time has not passed. Meals already past
-    /// their time are asked about on their own card instead.
+    /// The columns of the week grid, by time: one for each main meal, then one that the snacks share, so the week never
+    /// needs more than three.
     /// </summary>
-    public static MealSlot? NextMeal(PlanDay? day, MealPrefs prefs, TimeOnly now)
+    public static IReadOnlyList<IReadOnlyList<MealSlot>> WeekColumns(MealPrefs? prefs = null)
     {
-        if (day is null) return null;
-        foreach (var slot in DayMath.SlotsFor(prefs))
-        {
-            if (day.Slots.GetValueOrDefault(slot) is not { } entry || entry.Eaten || entry.Skipped) continue;
-            if (string.IsNullOrEmpty(entry.MealId) && entry.Quick is null) continue;
-            if (TimeOnly.TryParse(prefs.TimeOf(slot), out var time) && time > now) return slot;
-        }
-        return null;
+        var slots = DayMath.SlotsFor(prefs);
+        var columns = slots.Where(s => !IsSnack(s)).Select(s => (IReadOnlyList<MealSlot>)[s]).ToList();
+        var snacks = slots.Where(IsSnack).ToList();
+        if (snacks.Count > 0) columns.Add(snacks);
+        return columns;
     }
 
-    /// <summary>The share of the calorie target eaten (0 to 1), for the mini ring under a day.</summary>
-    public static double EatenShare(double eatenKcal, double targetKcal) => Percent(eatenKcal, targetKcal) / 100;
+    private static bool IsSnack(MealSlot slot) => slot is MealSlot.PostWorkout or MealSlot.Snack;
 
-    public static bool NeedsCheckIn(SlotEntry? entry, string slotTime, TimeOnly now, bool isToday = true)
-    {
-        if (!isToday || entry is null || entry.Eaten || entry.Skipped) return false;
-        return TimeOnly.TryParse(slotTime, out var time) && time <= now;
-    }
+    /// <summary>Glasses of water a day: the goal shown in the day's panel, and the most that can be logged.</summary>
+    public const int WaterGoal = 8;
+    public const int WaterMax = 16;
 
     /// <summary>Aim for 30–40 g protein per meal.</summary>
     public static ProteinZone ZoneFor(double proteinGrams) =>

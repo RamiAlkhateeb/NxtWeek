@@ -18,13 +18,12 @@
 @inject ViewState View
 @inject IJSRuntime JS
 
-<div class="mk-page mk-meals" dir="@Loc.Direction">
-    <header class="mk-header is-sticky">
+<div class="mk-page mk-flat mk-meals" dir="@Loc.Direction">
+    <header class="mk-header">
         <div class="mk-header-row">
             <h1 class="mk-title">@Loc["meals_title"]</h1>
-            <button class="mk-icon-btn" aria-label="@Loc["meals_filter"]" @onclick="() => showFilters = true">
-                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
-                @if (!filterByAppLanguage) { <span class="mk-dot-badge" aria-hidden="true"></span> }
+            <button type="button" class="mk-icon-btn is-plain" aria-label="@Loc["meals_new_meal"]" @onclick="OpenNewMeal">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             </button>
         </div>
 
@@ -43,7 +42,7 @@
                         @Loc.T("meals_pick_for_day", PickDayLabel)
                     }
                 </span>
-                <a href="@($"./?day={selectedDate:yyyy-MM-dd}")" class="mk-banner-cancel">@Loc["cancel"]</a>
+                <a href="@View.PlanUrl(selectedDate)" class="mk-banner-cancel">@Loc["cancel"]</a>
             </div>
         }
 
@@ -52,13 +51,13 @@
             <input type="search" placeholder="@Loc["meals_search_placeholder"]" aria-label="@Loc["meals_search_placeholder"]" @bind="searchText" @bind:event="oninput" />
         </label>
 
-        @* The meal types as chips, one tap each; the filter sheet only holds the language. *@
-        <div class="mk-chip-row is-wrap mk-meal-filters" role="group" aria-label="@Loc["meals_meal_type"]">
-            <button class="mk-chip @(selectedMealType is null ? "is-active" : "")" aria-pressed="@(selectedMealType is null ? "true" : "false")" @onclick="() => selectedMealType = null">@Loc["meals_filter_all"]</button>
+        @* The meal types, one tap each. *@
+        <div class="mk-types" role="group" aria-label="@Loc["meals_meal_type"]">
+            <button type="button" aria-pressed="@(selectedMealType is null ? "true" : "false")" @onclick="() => selectedMealType = null">@Loc["meals_filter_all"]</button>
             @foreach (var type in AllTypes)
             {
                 var t = type;
-                <button class="mk-chip @(selectedMealType == t ? "is-active" : "")" aria-pressed="@(selectedMealType == t ? "true" : "false")" @onclick="() => selectedMealType = t">@Loc.GetMealTypeName(t)</button>
+                <button type="button" aria-pressed="@(selectedMealType == t ? "true" : "false")" @onclick="() => selectedMealType = t">@Loc.GetMealTypeName(t)</button>
             }
         </div>
     </header>
@@ -70,7 +69,7 @@
 
     @if (isLoading)
     {
-        <div class="mk-grid"><NxtSkeleton /><NxtSkeleton /><NxtSkeleton /><NxtSkeleton /></div>
+        <div class="mk-stack"><NxtSkeleton /><NxtSkeleton /><NxtSkeleton /><NxtSkeleton /></div>
     }
     else if (loadError)
     {
@@ -93,69 +92,39 @@
     }
     else
     {
-        @if (ShowTopMeals)
-        {
-            <section class="mk-top-meals" aria-labelledby="mk-top-title">
-                <h2 id="mk-top-title" class="mk-label">@Loc["nut_top_meals"]</h2>
-                <div class="mk-top-row">
-                    @foreach (var (meal, count) in topMeals)
+        @* One action per row: a tap opens the meal, or picks it when a place in the plan is waiting for one (then its page
+           stays one tap away). Favourites and the most eaten come first, so what is cooked often is at the top. *@
+        <div class="mk-meal-list">
+            @foreach (var meal in FilteredMeals)
+            {
+                var m = meal;
+                <div class="mk-meal-line" @key="m.Id">
+                    <button type="button" class="mk-meal-row" aria-label="@(isContextMode ? Loc.T("nut_slot_entry", PickLabel, m.Name) : m.Name)" @onclick="() => TapMealAsync(m)">
+                        <span class="mk-today-pic mk-tile @MealTypeStyle.T(m.MealType)" aria-hidden="true"><MealPhoto Meal="m" /></span>
+                        <span class="mk-today-copy">
+                            <span class="mk-today-name">@m.Name@if (IsFavorite(m)) { <svg class="mk-fav" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="@Loc["meal_favorite"]"><path d="M12 21s-8-5-9.5-10A5 5 0 0 1 12 7a5 5 0 0 1 9.5 4C20 16 12 21 12 21z"/></svg> }</span>
+                            <span class="mk-subtitle">@Loc.GetMealTypeName(m.MealType)@if (m.PreparationMinutes is > 0) { <text> · @Loc.T("nut_minutes", Loc.Num(m.PreparationMinutes.Value))</text> }@if (pickBudget is { } pb && MealFiltering.FitsToday(m, pb.OpenKcal)) { <text> · </text><span class="mk-fits">@Loc["nut_fits_today"]</span> }</span>
+                        </span>
+                    </button>
+                    @if (isContextMode)
                     {
-                        var m = meal;
-                        <button type="button" class="mk-top-meal" aria-label="@Loc.T("nut_top_meal_label", m.Name, count)" @onclick="() => OpenMeal(m)">
-                            <span class="mk-tile @MealTypeStyle.T(m.MealType)" aria-hidden="true"><MealPhoto Meal="m" /></span>
-                            <span class="mk-top-name">@m.Name</span>
-                            <span class="mk-top-count" aria-hidden="true">@Loc.T("nut_times_eaten", count)</span>
+                        <button type="button" class="mk-icon-btn is-plain is-muted" aria-label="@Loc.T("nut_open_meal", m.Name)" @onclick="() => OpenMeal(m)">
+                            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/></svg>
                         </button>
                     }
                 </div>
-            </section>
-        }
-        <div class="mk-grid">
-            @foreach (var meal in FilteredMeals)
-            {
-                var favorite = userProfile?.FavoriteMealIds?.Contains(meal.Id) ?? false;
-                <article class="mk-meal-card">
-                    <div class="mk-tile mk-meal-tile @MealTypeStyle.T(meal.MealType) @(string.IsNullOrWhiteSpace(meal.PhotoUrl) ? "" : "has-photo")">
-                        <button class="mk-meal-open" aria-label="@meal.Name" @onclick="() => OpenMeal(meal)"><MealPhoto Meal="meal" /></button>
-                        <button class="mk-heart @(favorite ? "is-on" : "")" aria-pressed="@favorite" aria-label="@(favorite ? Loc["meal_remove_favorite_short"] : Loc["meal_favorite"])" @onclick="() => ToggleFavorite(meal)">
-                            <span><svg viewBox="0 0 24 24" fill="@(favorite ? "currentColor" : "none")" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-5-9.5-10A5 5 0 0 1 12 7a5 5 0 0 1 9.5 4C20 16 12 21 12 21z"/></svg></span>
-                        </button>
-                    </div>
-                    <div class="mk-meal-foot">
-                        <button class="mk-meal-text" @onclick="() => OpenMeal(meal)">
-                            <span class="mk-meal-name">@meal.Name</span>
-                            <span class="mk-subtitle">@Loc.GetMealTypeName(meal.MealType)@if (meal.PreparationMinutes is > 0) { <text> · @Loc.T("nut_minutes", Loc.Num(meal.PreparationMinutes.Value))</text> }</span>
-                        </button>
-                        <button class="mk-icon-btn is-ink" aria-label="@(pickSlot is { } addSlot ? Loc.T("nut_add_to", Loc[slotPrefs.NameKey(addSlot)]) : isContextMode ? Loc.T("meals_add_to_named_day", PickDayLabel) : Loc["meals_add_to_day_short"])" @onclick="() => SelectMeal(meal)">
-                            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                        </button>
-                    </div>
-                    <div class="mk-meal-nut">
-                        <NutritionChips Nutrition="meal.Nutrition">
-                            @if (pickBudget is { } pb && MealFiltering.FitsToday(meal, pb.OpenKcal)) { <span class="mk-tag is-ok">@Loc["nut_fits_today"]</span> }
-                        </NutritionChips>
-                    </div>
-                </article>
             }
         </div>
     }
 
-    <button class="mk-fab is-accent is-start" @onclick="OpenNewMeal">
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        @Loc["meals_new_meal"]
-    </button>
-</div>
-
-<NxtBottomSheet IsOpen="showFilters" Title="@Loc["meals_filter"]" OnDismiss="() => showFilters = false">
-    <div class="mk-sheet-body" dir="@Loc.Direction">
-        <span class="mk-label">@Loc["meals_language_filter"]</span>
-        <div class="mk-seg">
-            <button class="@(filterByAppLanguage ? "is-active" : "")" @onclick="() => filterByAppLanguage = true">@Loc["meals_lang_app"]</button>
-            <button class="@(!filterByAppLanguage ? "is-active" : "")" @onclick="() => filterByAppLanguage = false">@Loc["meals_lang_all"]</button>
+    @if (!isLoading && !loadError)
+    {
+        @* Meals in other languages: rarely wanted, so one quiet line after the list. *@
+        <div class="mk-meal-end">
+            <button type="button" class="mk-link-btn" aria-pressed="@(filterByAppLanguage ? "false" : "true")" @onclick="() => filterByAppLanguage = !filterByAppLanguage">@Loc[filterByAppLanguage ? "meals_show_all_languages" : "meals_show_app_language"]</button>
         </div>
-        <button class="mk-btn is-lg is-block" @onclick="() => showFilters = false">@Loc["done_action"]</button>
-    </div>
-</NxtBottomSheet>
+    }
+</div>
 
 <NxtBottomSheet IsOpen="@(showDayPicker && browseMeal is not null)" Eyebrow="@browseMeal?.Name" Title="@Loc["meals_add_to_day"]" OnDismiss="CloseDayPicker">
     <div class="mk-sheet-list" dir="@Loc.Direction">
@@ -218,10 +187,9 @@
     private MealType? selectedMealType;
     private bool loadError;
     private Dictionary<string, int> eatenCounts = new();
-    private List<(MealCatalogItem Meal, int Count)> topMeals = new();
 
-    private bool ShowTopMeals => topMeals.Count > 0 && pickSlot is null && !isContextMode
-                                 && selectedMealType is null && string.IsNullOrWhiteSpace(searchText);
+    private bool IsFavorite(MealCatalogItem meal) => userProfile?.FavoriteMealIds?.Contains(meal.Id) ?? false;
+    private string PickLabel => pickSlot is { } slot ? Loc.T("nut_add_to", Loc[slotPrefs.NameKey(slot)]) : Loc.T("meals_add_to_named_day", PickDayLabel);
 
     private void ClearFilters()
     {
@@ -229,7 +197,6 @@
         searchText = "";
     }
     private bool filterByAppLanguage = true;
-    private bool showFilters;
 
     private DateOnly selectedDate;
     private bool isContextMode;
@@ -329,13 +296,12 @@
             allMeals = await mealsTask;
             userProfile = await profileTask;
             if (pickSlot is not null) await LoadPickBudgetAsync();
-            topMeals = MealFiltering.TopMeals(eatenCounts, allMeals);
         }
         catch { loadError = true; }
         finally { isLoading = false; }
     }
 
-    // "Your top meals" and the Recommended order come from what was eaten in the last 12 weeks. Not essential.
+    // The order (favourites, then most eaten) comes from what was eaten in the last 12 weeks. Not essential.
     private async Task ReadHistoryAsync()
     {
         try
@@ -391,11 +357,11 @@
     private void OpenMeal(MealCatalogItem meal) =>
         _ = GoAsync(isContextMode ? $"/meal/{meal.Id}?day={selectedDate:yyyy-MM-dd}{(pickSlot is { } s ? $"&slot={s}" : "")}" : $"/meal/{meal.Id}");
 
-    private async Task ToggleFavorite(MealCatalogItem meal)
+    private Task TapMealAsync(MealCatalogItem meal)
     {
-        await UserService.ToggleFavoriteMealAsync(uid, meal.Id);
-        userProfile ??= new UserProfile();
-        if (userProfile.FavoriteMealIds.Contains(meal.Id)) userProfile.FavoriteMealIds.Remove(meal.Id); else userProfile.FavoriteMealIds.Add(meal.Id);
+        if (isContextMode) return SelectMeal(meal);
+        OpenMeal(meal);
+        return Task.CompletedTask;
     }
 
     private async Task SelectMeal(MealCatalogItem meal)
@@ -463,7 +429,7 @@
             var text = pickSlot is null
                 ? Loc.T("meals_added_toast", meal.Name, Loc.GetDayName(date.DayOfWeek))
                 : Loc.T("nut_added_toast", Loc[slotPrefs.NameKey(slot)]);
-            Nav.NavigateTo($"/?day={date:yyyy-MM-dd}&toast={Uri.EscapeDataString(text)}");
+            Nav.NavigateTo(View.PlanUrl(date, text));
         }
         catch (Exception ex)
         {

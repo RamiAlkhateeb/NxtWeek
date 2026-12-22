@@ -1,0 +1,51 @@
+@inject ILocalizationService Loc
+
+@* What a day adds up to, in the panel under its calorie circle: calories, protein (carbs and fat when they are tracked)
+   and, up to today, water with a glass less or more. Calories and protein come from body data, which is never kept on the
+   device: offline without it only water shows. *@
+<h2 class="mk-pop-title">@Title</h2>
+@if (ShowTargets)
+{
+    @Meter(Loc["nut_calories"], "nut_x_of_y", Totals.Eaten.Kcal, Totals.Planned.Kcal, Totals.Targets.Kcal, "var(--mk-kc)")
+    @Meter(Loc["nut_protein"], "nut_x_of_y_g", Totals.Eaten.Protein, Totals.Planned.Protein, Totals.Targets.Protein, "var(--mk-pro)")
+    @if (TrackMacros)
+    {
+        @Meter(Loc["nut_carbs"], "nut_x_of_y_g", Totals.Eaten.Carbs, Totals.Planned.Carbs, Totals.Targets.Carbs, "var(--mk-carb)")
+        @Meter(Loc["nut_fat"], "nut_x_of_y_g", Totals.Eaten.Fat, Totals.Planned.Fat, Totals.Targets.Fat, "var(--mk-fat)")
+    }
+}
+else
+{
+    <p class="mk-subtitle">@Loc["nut_targets_offline"]</p>
+}
+@if (ShowWater)
+{
+    <div class="mk-meter is-water">
+        <p><b>@Loc["nut_water"]</b><span aria-live="polite">@Loc.T("nut_x_of_y_glasses", Loc.Num(Water), Loc.Num(DayStatus.WaterGoal))</span></p>
+        <div class="mk-meter-row">
+            <button type="button" class="mk-icon-btn is-plain" aria-label="@Loc["nut_glass_remove"]" disabled="@(Water <= 0)" @onclick="() => OnWater.InvokeAsync(Water - 1)">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+            </button>
+            <MacroBar Eaten="Water" Target="DayStatus.WaterGoal" Colour="var(--mk-water)" Thin="true" />
+            <button type="button" class="mk-icon-btn is-plain mk-glass-add" aria-label="@Loc["nut_glass_add"]" disabled="@(Water >= DayStatus.WaterMax)" @onclick="() => OnWater.InvokeAsync(Water + 1)">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public DayTotals Totals { get; set; } = default!;
+    [Parameter] public bool ShowTargets { get; set; } = true;
+    [Parameter] public bool TrackMacros { get; set; }
+    [Parameter] public bool ShowWater { get; set; }
+    [Parameter] public int Water { get; set; }
+    [Parameter] public EventCallback<int> OnWater { get; set; }
+
+    private RenderFragment Meter(string name, string format, double eaten, double planned, double target, string colour) =>
+        @<div class="mk-meter">
+            <p><b>@name</b><span>@Loc.T(format, Loc.Num(eaten), Loc.Num(target))</span></p>
+            <MacroBar Eaten="eaten" Planned="planned" Target="target" Colour="@colour" Thin="true" />
+        </div>;
+}

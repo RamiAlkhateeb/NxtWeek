@@ -16,6 +16,7 @@
 @inject ToastService Toasts
 @inject UndoService Undo
 @inject IMealDetailsService MealDetails
+@inject ViewState View
 
 <div class="mk-page mk-details" dir="@Loc.Direction">
     @if (isLoading)
@@ -375,8 +376,8 @@
         try
         {
             await Assigner.AssignAsync(uid, selectedDay, meal, slot);
-            var message = Uri.EscapeDataString(Loc.T("nut_added_toast", Loc[mealPrefs.NameKey(slot)]));
-            Nav.NavigateTo($"/?day={selectedDay:yyyy-MM-dd}&toast={message}");
+            var message = Loc.T("nut_added_toast", Loc[mealPrefs.NameKey(slot)]);
+            Nav.NavigateTo(View.PlanUrl(selectedDay, message));
         }
         catch (Exception ex)
         {

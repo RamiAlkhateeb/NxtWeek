@@ -90,12 +90,34 @@
             }
 
             <h2 class="mk-section-title">@Loc["nut_summary_tab"]</h2>
+            <p class="mk-stamp-line">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>
+                @Loc.T("nut_stamp_line", Loc.Num(DayStatus.Stamps(ThisMonday, days, Today, prefs)))
+            </p>
             <a class="mk-card mk-review-link" href="@($"review?week={ThisMonday.AddDays(-7):yyyy-MM-dd}")">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 13.5L7 21l5-2.5 5 2.5-1.5-7.5"/></svg>
                 <span class="mk-set-link-copy">@Loc["nut_last_review"]</span>
                 <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </a>
             @Summary()
+
+            @if (topMeals.Count > 0)
+            {
+                @* What is eaten most (the last 12 weeks); Meals lists these first. *@
+                <section class="mk-top-meals" aria-labelledby="mk-top-title">
+                    <h2 id="mk-top-title" class="mk-section-title">@Loc["nut_top_meals"]</h2>
+                    <div class="mk-top-row">
+                        @foreach (var (meal, count) in topMeals)
+                        {
+                            <a class="mk-top-meal" href="@($"meal/{meal.Id}")" aria-label="@Loc.T("nut_top_meal_label", meal.Name, count)">
+                                <span class="mk-tile @MealTypeStyle.T(meal.MealType)" aria-hidden="true"><MealPhoto Meal="meal" /></span>
+                                <span class="mk-top-name">@meal.Name</span>
+                                <span class="mk-top-count" aria-hidden="true">@Loc.T("nut_times_eaten", count)</span>
+                            </a>
+                        }
+                    </div>
+                </section>
+            }
 
             <h2 class="mk-section-title">@Loc["nut_badges"]</h2>
             <BadgeGrid Items="badges" />
@@ -121,6 +143,7 @@
     private List<BodyLog> logs = new();
     private Dictionary<DateOnly, PlanDay> days = new();
     private Dictionary<string, MealCatalogItem> catalog = new();
+    private List<(MealCatalogItem Meal, int Count)> topMeals = new();
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
     private static DateOnly ThisMonday => Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7));
@@ -155,6 +178,7 @@
             prefs = await NutritionStore.GetMealPrefsAsync(uid);
             days = await daysTask;
             catalog = (await catalogTask).ToDictionary(m => m.Id);
+            topMeals = MealFiltering.TopMeals(MealFiltering.EatenCounts(days.Where(d => d.Key >= Today.AddDays(-84)).ToDictionary(), Today), catalog.Values.Where(m => !m.IsArchived).ToList());
             logs = await logsTask;
             photos = await photosTask;
             badges = Badges.For(days, Today, prefs, TargetCalculator.For(profile).Protein, id => catalog.GetValueOrDefault(id)?.Nutrition, sharedWeek: await SharedAsync(sharedTask));
