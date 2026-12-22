@@ -179,6 +179,8 @@ async function updateServiceWorker() {
   const vh = () => window.innerHeight;
   const halfH = () => Math.round(vh() * 0.6);
   const fullH = sheet => Math.min(sheet.scrollHeight, Math.round(vh() * 0.9));
+  // The meal panel is short and its main button must show, so it never rests at half height.
+  const restsAtHalf = sheet => sheet.scrollHeight > vh() * 0.75 && !sheet.classList.contains('mk-meal-sheet');
   const ease = 'cubic-bezier(.2,.9,.3,1)';
   const animate = (sheet, on) => {
     sheet.style.transition = on && !reduce() ? `translate .3s ${ease}, max-height .3s ${ease}` : 'none';
@@ -209,11 +211,20 @@ async function updateServiceWorker() {
       seen.add(sheet);
       requestAnimationFrame(() => {
         animate(sheet, false);
-        setHalf(sheet, sheet.scrollHeight > vh() * 0.75);
+        setHalf(sheet, restsAtHalf(sheet));
       });
     });
   };
   new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+
+  // More content unfolded in a sheet: open it fully and bring the end of that content into view.
+  window.nxtweek.sheetReveal = el => {
+    const sheet = el?.closest?.('.nxt-sheet');
+    if (!sheet) return;
+    animate(sheet, true);
+    setHalf(sheet, false);
+    requestAnimationFrame(() => sheet.scrollTo({ top: sheet.scrollHeight, behavior: reduce() ? 'auto' : 'smooth' }));
+  };
 
   let drag = null;
   const scrolledToTop = (el, sheet) => {
@@ -262,7 +273,7 @@ async function updateServiceWorker() {
       return;
     }
     // down
-    const canHalf = !half && sheet.scrollHeight > vh() * 0.75;
+    const canHalf = !half && restsAtHalf(sheet);
     const gap = Math.max(0, startH - halfH());
     if (half) {
       if (dy > Math.min(140, startH * 0.3) || (v > 0.6 && dy > 40)) return close(sheet);
@@ -502,7 +513,7 @@ window.nxtweek.swipeRows = (() => {
     };
 })();
 
-// Swipe the week grid (.mk-wk) sideways for another week: towards the reading start for a later one. The grid follows the
+// Swipe the week's days (.mk-wk) sideways for another week: towards the reading start for a later one. They follow the
 // finger a little; vertical scrolling, taps and a lifted meal (dragMeal) are left alone.
 window.nxtweek.swipeWeeks = (() => {
     const watched = new Map();
@@ -578,8 +589,8 @@ window.nxtweek.popover = {
     closed(anchorId) { document.getElementById(anchorId)?.focus({ preventScroll: true }); }
 };
 
-// Drag a meal: hold a filled cell of the week grid ([data-cell][data-drag]) until it lifts, then drag it onto any other
-// cell ([data-cell], "yyyy-MM-dd/Slot"). Before it lifts, moving the finger scrolls as usual; once
+// Drag a meal: hold a planned meal of the week ([data-cell][data-drag]) until it lifts, then drag it onto any other
+// place ([data-cell], "yyyy-MM-dd/Slot"). Before it lifts, moving the finger scrolls as usual; once
 // lifted the page does not scroll (it creeps near the top and bottom edges instead). Release over a target calls
 // dotnetRef[method](fromCell, toCell); anywhere else puts it back. The click that follows is swallowed.
 window.nxtweek.dragMeal = (() => {
@@ -849,7 +860,7 @@ window.nxtweek.nav = (() => {
     }, true);
 
     return {
-        ready() { ready = true; lastPath = pathOf(location.href); },
+        ready() { ready = true; lastPath = pathOf(location.href); window.nxtweek.statusBar?.(); },
         // After each new page's first render (from the layout).
         arrived() {
             ready = true;
@@ -861,6 +872,7 @@ window.nxtweek.nav = (() => {
             if (k === 'back' || k === 'tab') restore(location.href);
             else { if (k === 'forward') window.scrollTo(0, 0); moving = false; }
             finish?.(); finish = null;
+            window.nxtweek.statusBar?.();
         },
         // For navigations made in code: the same slide as a link.
         go(href) { go(new URL(href, location.href).href, kindOf(pathOf(location.href), pathOf(href))); },
@@ -1007,7 +1019,7 @@ window.nxtweek.pullRefresh = (() => {
 
 // Opening the app on Home shows it as it was left, at once, while .NET starts (index.html paints the saved copy into
 // #mk-shell). Home saves a copy when it has loaded today; nothing derived from body data is kept: the arcs of the calorie
-// circles are left out, and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
+// circles and what is left of the day (.mk-health) are left out, and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
 window.nxtweek.shell = (() => {
     let timer = 0;
     const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -1021,6 +1033,7 @@ window.nxtweek.shell = (() => {
                     const copy = shell.cloneNode(true);
                     copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-cal-arc, .mk-drag-ghost')
                         .forEach(n => n.remove());
+                    copy.querySelectorAll('.mk-health').forEach(n => { n.textContent = '\u00a0'; });
                     copy.querySelectorAll('img[src^="data:"]').forEach(n => n.removeAttribute('src'));
                     copy.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
                     const html = copy.outerHTML;
@@ -1046,7 +1059,7 @@ window.nxtweek.shell = (() => {
 // iPhone feedback for the main taps happens inside the tap (iOS ignores it later); Android vibrates from the app code.
 document.addEventListener('click', e => {
     if (!window.nxtweek.haptic.ios) return;
-    if (e.target.closest?.('.mk-check, .mk-tick, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row'))
+    if (e.target.closest?.('.mk-check, .mk-eat, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row'))
         window.nxtweek.buzz(10);
 }, true);
 
@@ -1082,10 +1095,12 @@ window.nxtweek.topbar = (() => {
     return { bind };
 })();
 
-// The status bar takes the header's colour (a card, light or dark), so the top of the screen reads as one surface.
+// The status bar takes the colour at the top of the screen (the header's card, or the board on Home and Week), so both read
+// as one surface.
 (() => {
-    const sync = () => {
-        const card = getComputedStyle(document.documentElement).getPropertyValue('--nxt-card').trim();
+    const sync = window.nxtweek.statusBar = () => {
+        const surface = document.querySelector('#app .mk-cards, #mk-shell .mk-cards') ? '--mk-board' : '--nxt-card';
+        const card = getComputedStyle(document.documentElement).getPropertyValue(surface).trim();
         if (card) document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (m.getAttribute('content') !== card) m.setAttribute('content', card); });
     };
     new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

@@ -106,24 +106,34 @@ one or the other from the address (`Nav.LocationChanged`, since the plain `Route
 and slot) says which meal an open sheet is about. Both load one range, 8 weeks back to next week, with one `GetDaysAsync`
 (older weeks are in Month view), and `ViewState.PlanUrl` says where a meal just planned is shown.
 
-Home shows three days. Today is a row per slot with picture, name, slot and time, and one round tick: ticked is eaten, not
-ticked is not. The tick is the only answer (there is no "Did you eat this?" and no "Mark as eaten" card; the slot sheet has
-the same switch, not for future days; old `Skipped` entries still show struck through and the tick makes them eaten).
-Tomorrow and the day after are plain lines. Each day has a small circle for its calories (`CalorieCircle`, arcs from
-`DayStatus.RingArcs`: eaten solid, planned faint); tapping it opens `DayPanel` in a `Popover` with calories, protein (carbs and
-fat when `mealPrefs.trackMacros` is on) and water with a glass less or more (`DayStatus.WaterGoal` 8, up to `WaterMax`; not
-for future days). Without body data (offline) the circle is empty and the panel only has water. The Sunday review and the
-Ramadan iftar countdown are one text line each under the date, only when they apply.
+Home shows three days, each a white card on a grey page. Today's card starts with what is left of the day ("1,500 kcal left",
+"1 of 3 eaten") and then has a meal per slot, by time: the next one to eat (`DayStatus.NextMeal`) is large (photo, time until
+it, calories, protein, minutes, a full-width "Mark as eaten"), the others are small rows with a check that always shows and a
+word under it ("Eaten?", then green "Eaten"). The whole card opens the meal (`.mk-cover`); only the button (`.mk-eat`) does
+something else. A meal just ticked stays large and green for a second (`held`) before the next one grows. That button is the
+only answer (there is no "Did you eat this?"; the slot sheet has the same one, not for future days; old `Skipped` entries
+still show struck through and ticking makes them eaten). Tomorrow and the day after are a card of photos each
+(`EntryPicture`: photo or drawing, a bolt for a quick add, a dashed box with a plus for an empty place). The small circle
+(`CalorieCircle`, arcs from `DayStatus.RingArcs`: eaten solid, planned faint), the line of what is left and a day's heading
+all open `DayPanel` in a `Popover` under what was tapped, with calories, protein (carbs and fat when `mealPrefs.trackMacros`
+is on) and water with a glass less or more (`DayStatus.WaterGoal` 8, up to `WaterMax`; not for future days). What is left
+comes from body data: without it (offline) the circle is empty, the line says what was eaten, and the panel only has water.
+The Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
 
-Week is a grid of seven days by meal (`DayStatus.WeekColumns`: a column per main meal, and one column the snacks share, split
-when both are on), with the date inside the day's circle and today as one band. Arrows or a sideways swipe
-(`nxtweek.swipeWeeks`) change the week; "This week" appears two or more weeks away. An empty week that is not over offers "Copy last week"
-and "Surprise my week"; otherwise "Surprise my week" is one link while a coming Meal 1 is empty.
+Week is a card per day with a photo per meal (`DayStatus.WeekColumns`: a column per main meal, and one column the snacks
+share, split when both are on) and the date inside the day's circle; eaten meals of past days carry a small check. Today is
+a larger card with a red outline, what is left of the day and a tick per meal. Arrows or a sideways swipe
+(`nxtweek.swipeWeeks`) change the week; "This week" appears two or more weeks away. Above the days of a week that is not over:
+"17 of 21 meals planned" and "Fill the gaps", which after a confirmation puts a random meal that suits it into every empty
+place from now on (`SurprisePicks.Gaps` and `Fill`, `IWeekFillService`, saved once per day by `PlaceMealsAsync`), with Undo
+(`TakeBackAsync`). An empty week also offers "Copy last week".
 
 An empty place opens `AddMealSheet` (search, suggestions with a reason, Rediscover, "Plan my day" when the day still has open
-protein and more than one empty slot, Browse all meals, Quick add). The slot sheet puts Mark as eaten / Change meal first, nutrition as one
-line that opens, and has no leftover switch any more (the `Leftover` field is still read). Every bottom sheet closes with a
-swipe down (`nxtweek.js`).
+protein and more than one empty slot, Browse all meals, Quick add). The slot sheet is the meal's photo, name, three numbers
+(calories, protein, minutes), one main button (Mark as eaten, which closes the sheet; Recipe for a coming day), Recipe and
+Change meal; servings, meal prep, nutrition, move, copy, edit and remove are under More options, which unfolds in place
+(`nxtweek.sheetReveal`). It has no leftover switch any more (the `Leftover` field is still read). Every bottom sheet closes
+with a swipe down (`nxtweek.js`).
 A meal is moved or copied to another slot or day through `IDayPlanService.MoveEntryAsync` / `CopyEntryAsync`
 (rules in `PlanMoves`: a move onto a taken slot swaps, a copy replaces). A meal in the week grid can also be held until it
 lifts and dragged onto any other cell (`nxtweek.dragMeal`, `data-cell="yyyy-MM-dd/Slot"`, `data-drag`), which moves it the same
@@ -136,8 +146,8 @@ one order (`MealFiltering.Recommended`: favourites with a small heart, then most
 nutrition filter, and nutrition is on the meal's own page. Meals in other languages show from one link after the list.
 The details call also fills a missing cooking time. A meal's page has an Edit button (name and type); in its sheet a meal the
 user added (`CreatedBy`) can be deleted and a shared built-in meal hidden, both after a confirmation and with Undo. Both
-only set `IsArchived`, so days that already use the meal keep showing it. The Week slot sheet links to the meal's page
-("Edit meal"). After a rename the sheet offers to recalculate: `MealDetailsMapper.ForgetForNewName`
+only set `IsArchived`, so days that already use the meal keep showing it. "Edit meal" in the slot sheet opens the meal's
+page with its editor (`meal/{id}?edit=1`). After a rename the sheet offers to recalculate: `MealDetailsMapper.ForgetForNewName`
 clears the ingredient lists, cooking time and an estimated nutrition on a fresh copy (typed nutrition stays), then
 `IMealDetailsService.FillMissingAsync` fills them for the new name; a failure changes nothing.
 
@@ -194,7 +204,7 @@ again): Home and Week watch this week's days, Shopping watches the shared list a
 
 The built-in meals (`CatalogSeeder`, `NutritionSeedMeals` in three languages, `ArabicSeedMeals`: 40 Arab home dishes, `m50`–`m89`,
 whose nutrition is worked out from their amounts per serving) are seeded by `ICatalogSeeder`, once per version of the seed data on each device (a fingerprint in
-`nxtweek.catalogSeed`) and in the background on Home; "Surprise my week" picks with `SurprisePicks` (pure, tested). The
+`nxtweek.catalogSeed`) and in the background on Home; "Fill the gaps" picks with `SurprisePicks` (pure, tested). The
 meal library is kept in memory while the app is open (`CatalogMemory` in `FirebaseMealCatalogService`, tested): one
 download per session, writes through the service update it, after five minutes it is still served and read again in the
 background, and `RefreshAllMealsAsync` (pull to refresh) reads it now. Callers always get their own copies.
@@ -293,15 +303,16 @@ chrome cannot be selected or long-pressed for a callout, text fields are 16px (n
 buzzes lightly on a tab change, and while typing `nxtweek.js` sets `.kb-open` and `--kb` on `<html>` so the tab bar steps
 aside and Undo, toasts and sheets sit on the keyboard. The manifest has Today, Shopping and Meals shortcuts.
 
-Since 4.0 it is minimal: the four tabs are plain surfaces (`mk-flat`, `--nxt-card`) with thin lines instead of cards, one action per
-row and no hint lines; deeper screens keep their cards. The tab bar (`.mk-nav`) floats a little above the bottom edge as a rounded glass
+Since 4.0 it is minimal: Meals and Shopping are plain surfaces (`mk-flat`, `--nxt-card`) with thin lines instead of cards, one
+action per row and no hint lines; deeper screens keep their cards. Home and Week (`mk-cards`, since 4.1) are white cards of
+meal photos on a grey page (`--mk-board`); a ticked meal is `--mk-eaten`. The tab bar (`.mk-nav`) floats a little above the bottom edge as a rounded glass
 rectangle: blurred, light on its edges, solid when the phone asks for reduced transparency, with a highlight that slides to
 the open tab and a fade (`.mk-nav-fade`) under it. Its height and gap are `--mk-bar-h` and `--mk-bar-gap`; place things above it with
 `--mk-nav-h` plus the safe area. A small panel under the button it belongs to is a `Popover` (`nxtweek.popover`).
 
 It should also behave like one (3.22, `nxtweek.js`):
-- **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs left out, since they come from body
-  data, no copy while a panel is open, and photos dropped), and `index.html` paints it
+- **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs and what is left of the day
+  (`.mk-health`) left out, since they come from body data, no copy while a panel is open, and photos dropped), and `index.html` paints it
   into `#mk-shell` on the next start (same day and user only) until the live Home has loaded. The page reads its data in
   parallel, and App makes sure a profile exists in the background.
 - **Transitions.** Started in the browser, before Blazor sees a navigation (`nxtweek.nav`): internal link clicks are
@@ -321,9 +332,9 @@ It should also behave like one (3.22, `nxtweek.js`):
   `.mk-topbar`) shows the title, with a back arrow on screens that have a `BackButton` (`.mk-back`).
 - **Sheets.** A tall sheet opens at about 60% height with its content scrolling inside (so every button stays
   reachable); dragging its top up opens it fully; dragging down follows the finger, and a flick or the nearest stop
-  decides full, half or closed. While one is open the page behind scales back (`html.mk-sheet-open`).
+  decides full, half or closed (the slot sheet never rests at half: its main button must show). While one is open the page behind scales back (`html.mk-sheet-open`).
 - **System font and status bar.** English and German use the system font (San Francisco, Roboto); Arabic keeps Cairo.
-  The status bar takes the header's card colour (`theme-color`, kept in step with the theme).
+  The status bar takes the header's card colour, or the grey page on Home and Week (`theme-color`, `nxtweek.statusBar`).
 - **No web tells.** No focus ring after a tap (keyboard focus still shows), no sticky hover on touch, a failed read is
   tried once more before any "Couldn't load" (`FirebaseRest.GetAsync`), switches are real checkboxes with Safari's
   `switch` (the native iOS switch on iPhone), and meal times use the phone's own time picker.

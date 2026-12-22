@@ -21,6 +21,10 @@ public interface IDayPlanService
     Task<PlanDay?> CopyEntryAsync(string uid, DateOnly fromDate, MealSlot fromSlot, DateOnly toDate, MealSlot toSlot);
     /// <summary>Copies a week's meals and servings into the empty slots of another week (<see cref="PlanMoves.CopyWeek"/>). Returns the days written.</summary>
     Task<List<PlanDay>> CopyWeekAsync(string uid, DateOnly fromMonday, DateOnly toMonday, DateOnly? notBefore = null);
+    /// <summary>Puts meals into places that are still empty, one save per day. Returns what was placed and the days written.</summary>
+    Task<(List<PlacedMeal> Placed, List<PlanDay> Days)> PlaceMealsAsync(string uid, IReadOnlyList<PlacedMeal> meals);
+    /// <summary>Takes back meals just placed, unless they were eaten or changed meanwhile. Returns the days written.</summary>
+    Task<List<PlanDay>> TakeBackAsync(string uid, IReadOnlyList<PlacedMeal> meals);
 }
 
 /// <remarks>
@@ -79,6 +83,39 @@ public sealed class DayPlanService(INutritionStore store, Func<DateOnly>? today 
         foreach (var (date, day) in to) all[date] = day;
         var changed = PlanMoves.CopyWeek(all, fromMonday, toMonday, notBefore);
         foreach (var day in changed) await SaveAsync(uid, to.GetValueOrDefault(day.Date), day);
+        return changed;
+    }
+
+    public async Task<(List<PlacedMeal> Placed, List<PlanDay> Days)> PlaceMealsAsync(string uid, IReadOnlyList<PlacedMeal> meals)
+    {
+        var placed = new List<PlacedMeal>();
+        var days = await ChangeEachAsync(uid, meals, (day, meal) =>
+        {
+            if (!day.Slots.TryAdd(meal.Slot, new SlotEntry { MealId = meal.MealId })) return false;
+            placed.Add(meal);
+            return true;
+        });
+        return (placed, days);
+    }
+
+    public Task<List<PlanDay>> TakeBackAsync(string uid, IReadOnlyList<PlacedMeal> meals) =>
+        ChangeEachAsync(uid, meals, (day, meal) => day.Slots.GetValueOrDefault(meal.Slot) is { Eaten: false } entry && entry.MealId == meal.MealId && day.Slots.Remove(meal.Slot));
+
+    // Reads the days once and saves each day that changed once.
+    private async Task<List<PlanDay>> ChangeEachAsync(string uid, IReadOnlyList<PlacedMeal> meals, Func<PlanDay, PlacedMeal, bool> change)
+    {
+        if (meals.Count == 0) return [];
+        var stored = await store.GetDaysAsync(uid, meals.Min(m => m.Date), meals.Max(m => m.Date));
+        var changed = new List<PlanDay>();
+        foreach (var group in meals.GroupBy(m => m.Date).OrderBy(g => g.Key))
+        {
+            var day = stored.GetValueOrDefault(group.Key) ?? new PlanDay();
+            day.Date = group.Key;
+            var before = day.Clone();
+            if (group.Count(meal => change(day, meal)) == 0) continue;
+            await SaveAsync(uid, before, day);
+            changed.Add(day);
+        }
         return changed;
     }
 

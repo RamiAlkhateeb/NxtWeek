@@ -1,25 +1,34 @@
 @* The day's calories as one small circle: solid for eaten, faint for what is still planned. Tapping it opens the day's
    panel (DayPanel). The arcs come from body data, so the copy of the screen kept for the next start leaves them out
    (.mk-cal-arc, nxtweek.shell). *@
-@{
-    var (eaten, planned, _) = ShowTarget ? DayStatus.RingArcs(Totals.Eaten.Kcal, Totals.Planned.Kcal, Totals.Targets.Kcal) : (0, 0, false);
+@if (DialOnly) { @Dial }
+else
+{
+    <button type="button" id="@Id" class="mk-cal @Class" aria-haspopup="dialog" aria-label="@Label" @onclick="OnTap">
+        @if (!string.IsNullOrEmpty(Caption)) { <span class="mk-cal-caption" aria-hidden="true">@Caption</span> }
+        @Dial
+    </button>
 }
-<button type="button" id="@Id" class="mk-cal @Class" aria-haspopup="dialog" aria-label="@Label" @onclick="OnTap">
-    @if (!string.IsNullOrEmpty(Caption)) { <span class="mk-cal-caption" aria-hidden="true">@Caption</span> }
-    <span class="mk-cal-dial" style="width:@(Size)px;height:@(Size)px" aria-hidden="true">
-        <svg viewBox="0 0 @Size @Size" width="@Size" height="@Size">
-            <circle class="mk-cal-track" cx="@C" cy="@C" r="@R" stroke-width="@Stroke" />
-            @if (planned > 0) { <circle class="mk-cal-arc is-planned" cx="@C" cy="@C" r="@R" stroke-width="@Stroke" pathLength="100" stroke-dasharray="@N(planned * 100) 100" stroke-dashoffset="@N(-eaten * 100)" /> }
-            @if (eaten > 0) { <circle class="mk-cal-arc" cx="@C" cy="@C" r="@R" stroke-width="@Stroke" pathLength="100" stroke-dasharray="@N(eaten * 100) 100" /> }
-        </svg>
-        @if (!string.IsNullOrEmpty(Text)) { <b>@Text</b> }
-    </span>
-</button>
 
 @code {
-    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    private RenderFragment Dial => __builder =>
+    {
+        var (eaten, planned, _) = ShowTarget ? DayStatus.RingArcs(Totals.Eaten.Kcal, Totals.Planned.Kcal, Totals.Targets.Kcal) : (0, 0, false);
+        <span class="mk-cal-dial" style="width:@(Size)px;height:@(Size)px" aria-hidden="true">
+            <svg viewBox="0 0 @Size @Size" width="@Size" height="@Size">
+                <circle class="mk-cal-track" cx="@C" cy="@C" r="@R" stroke-width="@Stroke" />
+                @if (planned > 0) { <circle class="mk-cal-arc is-planned" cx="@C" cy="@C" r="@R" stroke-width="@Stroke" pathLength="100" stroke-dasharray="@N(planned * 100) 100" stroke-dashoffset="@N(-eaten * 100)" /> }
+                @if (eaten > 0) { <circle class="mk-cal-arc" cx="@C" cy="@C" r="@R" stroke-width="@Stroke" pathLength="100" stroke-dasharray="@N(eaten * 100) 100" /> }
+            </svg>
+            @if (!string.IsNullOrEmpty(Text)) { <b>@Text</b> }
+        </span>
+    };
+
+    [Parameter] public string Id { get; set; } = "";
     [Parameter, EditorRequired] public DayTotals Totals { get; set; } = default!;
-    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    /// <summary>Only the circle, inside something that is a button itself.</summary>
+    [Parameter] public bool DialOnly { get; set; }
     /// <summary>False while the body data is not there (offline): only the empty circle shows.</summary>
     [Parameter] public bool ShowTarget { get; set; } = true;
     [Parameter] public int Size { get; set; } = 34;

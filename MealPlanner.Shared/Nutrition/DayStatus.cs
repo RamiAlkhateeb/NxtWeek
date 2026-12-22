@@ -36,6 +36,24 @@ public static class DayStatus
     public static int Stamps(DateOnly monday, IReadOnlyDictionary<DateOnly, PlanDay> days, DateOnly today, MealPrefs? prefs = null) =>
         Enumerable.Range(0, 7).Select(i => monday.AddDays(i)).Count(d => DayLogged(days.GetValueOrDefault(d), prefs, d < today));
 
+    /// <summary>The meal Home shows large: the first of the day, by time, that is planned and not eaten yet. Null when there is none.</summary>
+    public static MealSlot? NextMeal(PlanDay? day, MealPrefs? prefs = null) =>
+        DayMath.SlotsFor(prefs).Where(s => day?.Slots.GetValueOrDefault(s) is { Eaten: false, Skipped: false }).Cast<MealSlot?>().FirstOrDefault();
+
+    /// <summary>How many of the day's planned meals are eaten ("1 of 3 eaten"). Skipped answers of older days count as neither.</summary>
+    public static (int Eaten, int Planned) EatenCount(PlanDay? day, MealPrefs? prefs = null)
+    {
+        var entries = DayMath.SlotsFor(prefs).Select(s => day?.Slots.GetValueOrDefault(s)).OfType<SlotEntry>().Where(e => !e.Skipped).ToList();
+        return (entries.Count(e => e.Eaten), entries.Count);
+    }
+
+    /// <summary>How many places of these days hold a meal, and how many there are ("17 of 21 meals planned").</summary>
+    public static (int Planned, int Places) PlannedCount(IReadOnlyList<DateOnly> dates, IReadOnlyDictionary<DateOnly, PlanDay> days, MealPrefs? prefs = null)
+    {
+        var slots = DayMath.SlotsFor(prefs);
+        return (dates.Sum(d => days.GetValueOrDefault(d) is { } day ? slots.Count(day.Slots.ContainsKey) : 0), dates.Count * slots.Count);
+    }
+
     /// <summary>
     /// The columns of the week grid, by time: one for each main meal, then one that the snacks share, so the week never
     /// needs more than three.

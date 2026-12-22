@@ -342,6 +342,7 @@
             }
             else selectedDay = days.FirstOrDefault(x => EmptySlotsOf(x).Count > 0, today);
         }
+        if (meal is not null && QueryValue("edit=") is not null) OpenEdit();   // "Edit meal" in the plan
         isLoading = false;
     }
 

@@ -21,9 +21,10 @@
 @implements IAsyncDisposable
 
 @* The plan, as two tabs that share their data and sheets (one component, so switching between them is instant):
-   Home ("/") shows today with a tick per meal, then the next two days as plain lines; Week ("/week") shows seven days by
-   meal on one screen. Each day has a small circle for its calories; tapping it opens the day's panel. *@
-<div class="mk-page mk-flat @(onWeek ? "mk-weekgrid-page" : "mk-home")" dir="@Loc.Direction" @ref="pageRoot">
+   Home ("/") shows today as one large card (the next meal large, a button to tick each meal), then the next two days as
+   cards of photos; Week ("/week") shows seven days by meal as photos, with today larger. Tapping a day's calories opens its
+   panel. *@
+<div class="mk-page mk-flat mk-cards @(onWeek ? "mk-weekgrid-page" : "mk-home")" dir="@Loc.Direction" @ref="pageRoot">
     @if (onWeek) { @WeekHeader } else { @HomeHeader }
 
     @if (isLoading)
@@ -41,7 +42,7 @@
     else { @HomeView }
 </div>
 
-<Popover IsOpen="panelDay is not null" AnchorId="@(panelDay is { } pa ? CircleId(pa) : "")" Label="@(panelDay is { } pl ? PanelLabel(pl) : "")" OnDismiss="() => panelDay = null">
+<Popover IsOpen="panelDay is not null" AnchorId="@panelAnchor" Label="@(panelDay is { } pl ? PanelLabel(pl) : "")" OnDismiss="() => panelDay = null">
     @if (panelDay is { } pd)
     {
         <DayPanel Title="@PanelTitle(pd)" Totals="TotalsOf(pd)" ShowTargets="!profileMissing" TrackMacros="prefs.TrackMacros"
@@ -100,10 +101,10 @@
 
 <CelebrationOverlay Kind="celebration" Title="@celeTitle" Body="@celeBody" OnClose="() => celebration = Celebration.None" />
 
-<NxtBottomSheet IsOpen="showSurpriseConfirm" Title="@Loc["week_surprise_week"]" Eyebrow="@Loc["week_surprise_week_eyebrow"]" OnDismiss="() => showSurpriseConfirm = false">
+<NxtBottomSheet IsOpen="showFill" Title="@Loc["nut_fill_gaps"]" Eyebrow="@WeekTitle" OnDismiss="() => showFill = false">
     <div class="mk-sheet-body" dir="@Loc.Direction">
-        <p class="mk-subtitle">@Loc["nut_surprise_meal1"] @Loc["week_surprise_week_note"]</p>
-        <button class="mk-btn is-lg is-block" disabled="@isFilling" @onclick="SurpriseWeekAsync">@Loc["week_surprise_week"]</button>
+        <p class="mk-subtitle">@Loc.T("nut_fill_body", Loc.Num(Gaps.Count))</p>
+        <button class="mk-btn is-lg is-block" disabled="@isFilling" @onclick="FillGapsAsync">@Loc["nut_fill_gaps"]</button>
     </div>
 </NxtBottomSheet>
 
@@ -137,70 +138,112 @@
         }
     </header>;
 
-    private RenderFragment HomeView => @<main class="mk-home-days">
-        <section aria-label="@Loc["nut_today"]">
-            @foreach (var slot in Slots)
-            {
-                @TodayRow(new Cell(Today, slot))
-            }
-        </section>
-        @foreach (var date in new[] { Today.AddDays(1), Today.AddDays(2) })
-        {
-            var d = date;
-            <section class="mk-home-day" aria-labelledby="@($"day-{d:yyyy-MM-dd}")">
-                <div class="mk-home-day-head">
-                    <h2 id="@($"day-{d:yyyy-MM-dd}")">@(d == Today.AddDays(1) ? Loc["nut_tomorrow"] : Loc.GetDayName(d))</h2>
-                    <span>@(d == Today.AddDays(1) ? Loc.GetDayName(d) : Loc.T("nut_day_month", d.Day, Loc.GetMonthName(d.Month)))</span>
-                    @Circle(d, 22, 4)
-                </div>
+    private RenderFragment HomeView => __builder =>
+    {
+        var next = held is { } h && h.Date == Today ? h.Slot : DayStatus.NextMeal(days.GetValueOrDefault(Today), prefs);
+        <main class="mk-days">
+            <section class="mk-daycard" aria-label="@Loc["nut_today"]">
+                @DaySummary("sum-today", true)
                 @foreach (var slot in Slots)
                 {
-                    var cell = new Cell(d, slot);
-                    var entry = EntryAt(cell);
-                    <button type="button" class="mk-line @(entry is null ? "is-empty" : "") @StateClass(entry)" @onclick="() => OpenCell(cell)">
-                        <span class="mk-line-slot">@SlotName(slot)</span>
-                        <span class="mk-line-name">@(entry is null ? Loc["nut_add_meal"] : NameOf(entry))@Extra(entry)</span>
-                    </button>
+                    @TodayMeal(new Cell(Today, slot), slot == next)
                 }
             </section>
-        }
-    </main>;
+            @foreach (var date in new[] { Today.AddDays(1), Today.AddDays(2) })
+            {
+                var d = date;
+                var planned = TotalsOf(d).Planned.Kcal;
+                <section class="mk-daycard" aria-label="@DayDate(d)">
+                    <h2 class="mk-dayhead">
+                        <button type="button" id="@CircleId(d)" aria-haspopup="dialog" @onclick="() => OpenPanel(d)">
+                            <b>@(d == Today.AddDays(1) ? Loc["nut_tomorrow"] : Loc.GetDayName(d))</b>
+                            <span>@(d == Today.AddDays(1) ? Loc.GetDayName(d) : Loc.T("nut_day_month", d.Day, Loc.GetMonthName(d.Month)))</span>
+                            @if (planned > 0) { <em>@Loc.T("nut_kcal_n", Loc.Num(planned))</em> }
+                        </button>
+                    </h2>
+                    <div class="mk-tiles" style="--n:@TilesPerRow">
+                        @foreach (var slot in Slots)
+                        {
+                            @Tile(new Cell(d, slot), true)
+                        }
+                    </div>
+                </section>
+            }
+        </main>
+    };
 
-    private RenderFragment TodayRow(Cell cell) => __builder =>
+    // What is left of the day and how many of its meals are eaten; a tap opens the day's panel. What is left comes from body
+    // data: the copy of the screen kept for the next start leaves it out (.mk-health, nxtweek.shell), and offline without
+    // it what was eaten shows instead.
+    private RenderFragment DaySummary(string id, bool withProtein) => __builder =>
     {
-        var entry = EntryAt(cell);
-        var meal = MealFor(entry);
-        var name = entry is null ? "" : NameOf(entry);
-        <div class="mk-today @StateClass(entry)">
-            <button type="button" class="mk-today-open" @onclick="() => OpenCell(cell)">
-                @if (entry is null)
+        var totals = TotalsOf(Today);
+        var (eaten, planned) = DayStatus.EatenCount(days.GetValueOrDefault(Today), prefs);
+        <button type="button" id="@id" class="mk-daysum" aria-haspopup="dialog" @onclick="() => OpenPanel(Today, id)">
+            <span>
+                @if (profileMissing)
                 {
-                    <span class="mk-today-pic is-empty" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
-                }
-                else if (entry.IsQuick || meal is null)
-                {
-                    <span class="mk-today-pic is-empty" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>
+                    <b>@Loc.T("nut_kcal_eaten", Loc.Num(totals.Eaten.Kcal))</b>
                 }
                 else
                 {
-                    <span class="mk-today-pic mk-tile @MealTypeStyle.T(meal.MealType)" aria-hidden="true"><MealPhoto Meal="meal" /></span>
+                    <b class="mk-health">@(totals.LeftKcal >= 0 ? Loc.T("nut_kcal_left", Loc.Num(totals.LeftKcal)) : Loc.T("nut_kcal_over", Loc.Num(-totals.LeftKcal)))</b>
+                    @if (withProtein)
+                    {
+                        <small class="mk-health">@(totals.LeftProtein > 0 ? Loc.T("nut_protein_left", Loc.Num(totals.LeftProtein)) : Loc["nut_cele_protein"])</small>
+                    }
                 }
-                <span class="mk-today-copy">
-                    <span class="mk-today-name">@(entry is null ? Loc["nut_add_meal"] : name)@Extra(entry)</span>
-                    <span class="mk-subtitle">@LabelOf(cell.Slot)</span>
-                </span>
-            </button>
-            @if (entry is not null)
-            {
-                @* The one answer to "eaten?": ticked is eaten, not ticked is not. *@
-                <button type="button" class="mk-tick" role="checkbox" aria-checked="@(entry.Eaten ? "true" : "false")" aria-label="@Loc.T("nut_slot_entry", Loc["nut_mark_eaten"], name)" @onclick="() => ToggleEatenAsync(cell)">
-                    <i aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></i>
-                </button>
-            }
+            </span>
+            @if (planned > 0) { <em>@Loc.T("nut_meals_eaten", Loc.Num(eaten), Loc.Num(planned))</em> }
+        </button>
+    };
+
+    // One meal of today. The whole card opens the meal (.mk-cover); only the button to tick it lies on top. The next meal
+    // to eat is the large one.
+    private RenderFragment TodayMeal(Cell cell, bool isNext) => __builder =>
+    {
+        var entry = EntryAt(cell);
+        var meal = MealFor(entry);
+        var name = entry is null ? Loc["nut_add_meal"] : NameOf(entry);
+        <div @key="cell.Slot" class="mk-meal @(entry is null ? "is-open" : "") @(isNext ? "is-next" : "") @StateClass(entry)">
+            <button type="button" class="mk-cover" aria-label="@Loc.T("nut_slot_entry", SlotName(cell.Slot), name)" @onclick="() => OpenCell(cell)"></button>
+            <EntryPicture Entry="entry" Meal="meal" />
+            <span class="mk-meal-copy">
+                <span class="mk-meal-slot">@LabelOf(cell.Slot)@if (isNext && entry is { Eaten: false } && UntilText(cell.Slot) is { } until) { <text> · @until</text> }</span>
+                <span class="mk-meal-name">@name@Extra(entry)</span>
+                @if (entry is not null && FactsOf(entry, meal, isNext) is { Length: > 0 } facts) { <span class="mk-meal-facts">@facts</span> }
+            </span>
+            @if (entry is not null) { @EatButton(cell, entry, name, isNext, () => TickTodayAsync(cell)) }
         </div>
     };
 
-    // ----- Week: seven days by meal -----
+    // The one answer to "eaten?": ticked is eaten, not ticked is not. The check always shows, with words next to it.
+    private RenderFragment EatButton(Cell cell, SlotEntry entry, string name, bool isLarge, Func<Task> onTick) => __builder =>
+    {
+        var text = isLarge ? Loc[entry.Eaten ? "nut_eaten_tag" : "nut_mark_eaten"] : Loc[entry.Eaten ? "nut_eaten_short" : "nut_eaten_q"];
+        <button type="button" class="mk-eat" role="checkbox" aria-checked="@(entry.Eaten ? "true" : "false")" aria-label="@Loc.T("nut_slot_entry", text, name)" @onclick="onTick">
+            <i aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></i><span>@text</span>
+        </button>
+    };
+
+    // A meal as a photo with its name. Meals of past days that were eaten carry a small check.
+    private RenderFragment Tile(Cell cell, bool withSlot, bool draggable = false, string? facts = null) => __builder =>
+    {
+        var entry = EntryAt(cell);
+        var name = entry is null ? Loc["nut_add_meal"] : NameOf(entry);
+        var label = Loc.T("nut_slot_entry", Loc.T("nut_slot_on_day", SlotName(cell.Slot), Loc.GetDayName(cell.Date)), entry?.Eaten == true ? $"{name}, {Loc["nut_eaten_tag"]}" : name);
+        <button type="button" class="mk-ptile @(entry is null ? "is-open" : "") @StateClass(entry)" aria-label="@label" @onclick="() => OpenCell(cell)"
+                data-cell="@(draggable ? CellKey(cell) : null)" data-drag="@(draggable && entry is not null ? "1" : null)">
+            <EntryPicture Entry="entry" Meal="MealFor(entry)" />
+            @if (entry is { Eaten: true } && cell.Date < Today) { <span class="mk-done" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span> }
+            @if (withSlot) { <span class="mk-ptile-slot">@ShortSlotName(cell.Slot)</span> }
+            @if (entry is not null) { <span class="mk-ptile-name">@name@Extra(entry)</span> }
+            else if (withSlot) { <span class="mk-ptile-name">@Loc["nut_add_short"]</span> }
+            @if (facts is { Length: > 0 }) { <span class="mk-ptile-facts">@facts</span> }
+        </button>
+    };
+
+    // ----- Week: seven days by meal, as photos -----
 
     private RenderFragment WeekHeader => @<header class="mk-header">
         <div class="mk-header-row">
@@ -226,67 +269,85 @@
     private RenderFragment WeekView => __builder =>
     {
         var columns = DayStatus.WeekColumns(prefs);
+        var (planned, places) = DayStatus.PlannedCount(WeekDates, days, prefs);
         @if (Tips.FirstToShow(WeekIsEmpty ? null : GestureTips.DragMeal) is not null)
         {
             <GestureTip Id="@GestureTips.DragMeal" Kind="drag" Text="@Loc["nut_tip_drag_meal"]" OnDismissed="StateHasChanged" />
         }
-        @* Hold a meal to lift it, then drop it on another cell (nxtweek.dragMeal); swipe the grid for another week (nxtweek.swipeWeeks). *@
-        <main @key="weekOffset" class="mk-wk @(weekStep > 0 ? "is-later" : weekStep < 0 ? "is-earlier" : "")" style="--cols:@columns.Count">
-            <div class="mk-wk-row is-head" aria-hidden="true">
-                <span></span>
+        @if (WeekStart.AddDays(6) >= Today)
+        {
+            <div class="mk-wk-sum">
+                <span>@Loc.T("nut_meals_planned", Loc.Num(planned), Loc.Num(places))</span>
+                @if (Gaps.Count > 0) { <button type="button" class="mk-link-btn" @onclick="() => showFill = true">@Loc["nut_fill_gaps"]</button> }
+            </div>
+            @if (WeekIsEmpty && PreviousWeekHasMeals)
+            {
+                <div class="mk-wk-copy">
+                    <button type="button" class="mk-btn is-lg is-block" disabled="@isCopying" @onclick="() => CopyWeekFromAsync(WeekStart.AddDays(-7))">@Loc[weekOffset == 1 ? "nut_copy_week" : "nut_copy_last_week"]</button>
+                </div>
+            }
+        }
+        @* Hold a meal to lift it, then drop it on another place (nxtweek.dragMeal); swipe for another week (nxtweek.swipeWeeks). *@
+        <main @key="weekOffset" class="mk-wk @(weekStep > 0 ? "is-later" : weekStep < 0 ? "is-earlier" : "")" style="--n:@columns.Count">
+            <div class="mk-wk-head" aria-hidden="true">
                 @foreach (var column in columns)
                 {
-                    <span>@(column.Count > 1 ? Loc["nut_col_snacks"] : IsSnack(column[0]) ? Loc["nut_col_snack"] : SlotName(column[0]))</span>
+                    <span>@(column.Count > 1 ? Loc["nut_col_snacks"] : ShortSlotName(column[0]))</span>
                 }
             </div>
             @foreach (var date in WeekDates)
             {
                 var d = date;
-                <div class="mk-wk-row @(d == Today ? "is-today" : d < Today ? "is-past" : "")" role="group" aria-label="@DayDate(d)">
-                    @Circle(d, 36, 3, Loc.GetDayAbbr(d.DayOfWeek), Loc.Num(d.Day))
-                    @foreach (var column in columns)
-                    {
-                        if (column.Count == 1) { @WeekCell(new Cell(d, column[0])) }
-                        else
+                if (d == Today) { @WeekToday; continue; }
+                <section class="mk-daycard mk-wk-day @(d < Today ? "is-past" : "")" aria-label="@DayDate(d)">
+                    @Circle(d, 40, 4, Loc.GetDayAbbr(d.DayOfWeek), Loc.Num(d.Day))
+                    <div class="mk-tiles">
+                        @foreach (var column in columns)
                         {
-                            <span class="mk-wk-pair">@foreach (var slot in column) { @WeekCell(new Cell(d, slot)) }</span>
+                            if (column.Count == 1) { @Tile(new Cell(d, column[0]), false, true) }
+                            else
+                            {
+                                <span class="mk-wk-pair">@foreach (var slot in column) { @Tile(new Cell(d, slot), false, true) }</span>
+                            }
                         }
-                    }
-                </div>
+                    </div>
+                </section>
             }
         </main>
-        <div class="mk-stack mk-wk-foot">
-            @if (WeekIsEmpty && WeekStart.AddDays(6) >= Today)
-            {
-                @if (PreviousWeekHasMeals)
-                {
-                    <button type="button" class="mk-btn is-lg is-block" disabled="@isCopying" @onclick="() => CopyWeekFromAsync(WeekStart.AddDays(-7))">@Loc[weekOffset == 1 ? "nut_copy_week" : "nut_copy_last_week"]</button>
-                }
-                <button type="button" class="mk-btn is-soft is-lg is-block" @onclick="() => showSurpriseConfirm = true">@Loc["week_surprise_week"]</button>
-            }
-            else if (EmptyUpcomingMeal1.Count > 0)
-            {
-                <button type="button" class="mk-link-btn mk-wk-surprise" @onclick="() => showSurpriseConfirm = true">@Loc["week_surprise_week"]</button>
-            }
-        </div>
     };
 
-    private RenderFragment WeekCell(Cell cell) => __builder =>
+    // Today in the week: larger, with what is left of the day and a button per meal to tick it.
+    private RenderFragment WeekToday => __builder =>
     {
-        var entry = EntryAt(cell);
-        var name = entry is null ? Loc["nut_add_meal"] : NameOf(entry);
-        var label = Loc.T("nut_slot_entry", Loc.T("nut_slot_on_day", SlotName(cell.Slot), Loc.GetDayName(cell.Date)), entry?.Eaten == true ? $"{name}, {Loc["nut_eaten_tag"]}" : name);
-        <button type="button" class="mk-wk-cell @(entry is null ? "is-empty" : "") @StateClass(entry)" data-cell="@($"{cell.Date:yyyy-MM-dd}/{cell.Slot}")" data-drag="@(entry is null ? null : "1")"
-                aria-label="@label" @onclick="() => OpenCell(cell)">
-            <span>@(entry is null ? "+" : name)@Extra(entry)</span>
-        </button>
+        var slots = DayStatus.WeekColumns(prefs).SelectMany(c => c).ToList();
+        <section class="mk-daycard mk-wk-today" aria-label="@DayDate(Today)">
+            <h2 class="mk-dayhead">
+                <button type="button" id="@CircleId(Today)" aria-haspopup="dialog" aria-label="@PanelLabel(Today)" @onclick="() => OpenPanel(Today)">
+                    <b>@Loc["nut_today"]</b>
+                    <span>@Loc.T("nut_day_num", Loc.GetDayName(Today), Today.Day)</span>
+                    <CalorieCircle Totals="TotalsOf(Today)" ShowTarget="!profileMissing" Size="34" Stroke="5" DialOnly="true" />
+                </button>
+            </h2>
+            @DaySummary("sum-week", false)
+            <div class="mk-tiles" style="--n:@TilesPerRow">
+                @foreach (var slot in slots)
+                {
+                    var cell = new Cell(Today, slot);
+                    var entry = EntryAt(cell);
+                    <div class="mk-now" data-cell="@CellKey(cell)" data-drag="@(entry is null ? null : "1")">
+                        @Tile(cell, slots.Count > 3, false, entry is null ? null : FactsOf(entry, MealFor(entry), null))
+                        @if (entry is not null) { @EatButton(cell, entry, NameOf(entry), false, () => ToggleEatenAsync(cell)) }
+                    </div>
+                }
+            </div>
+        </section>
     };
 
     // ----- shared bits -----
 
     private RenderFragment Circle(DateOnly date, int size, int stroke, string? caption = null, string? text = null) =>
         @<CalorieCircle Id="@CircleId(date)" Totals="TotalsOf(date)" ShowTarget="!profileMissing" Size="size" Stroke="stroke" Caption="@caption" Text="@text"
-                        Label="@PanelLabel(date)" OnTap="() => panelDay = date" />;
+                        Label="@PanelLabel(date)" OnTap="() => OpenPanel(date)" />;
 
     // Servings and meal prep, when they are not the usual one.
     private RenderFragment Extra(SlotEntry? entry) => __builder =>
@@ -295,9 +356,34 @@
         if (entry is { PrepBatches: > 1 }) { <small class="mk-x">@Loc["nut_prep"] @NutFormat.Times(entry.PrepBatches.ToString())</small> }
     };
 
-    private static string StateClass(SlotEntry? entry) => entry is null ? "" : entry.Eaten ? "is-eaten" : entry.Skipped ? "is-eaten is-skipped" : "";
+    // "520 kcal · 40 g protein · 35 min" on the large card, "450 kcal · 16 g" on a small one, calories only in the week.
+    // What is not known is left out.
+    private string FactsOf(SlotEntry entry, MealCatalogItem? meal, bool? isLarge)
+    {
+        var n = DayMath.Of(entry, NutritionFor);
+        var (kcal, protein) = (Loc.Num(n.Totals.Kcal), Loc.Num(n.Totals.Protein));
+        if (isLarge is null) return n.Missing ? "" : Loc.T("nut_kcal_n", kcal);
+        if (isLarge is false) return n.Missing ? "" : Loc.T("nut_kcal_g", kcal, protein);
+        var facts = n.Missing ? new List<string>() : [Loc.T("nut_kcal_n", kcal), Loc.T("nut_protein_n", protein)];
+        if (meal?.PreparationMinutes is > 0 and var minutes) facts.Add(Loc.T("nut_minutes", minutes));
+        return string.Join(" · ", facts);
+    }
+
+    // "in 2 h 10 min", or null once the meal's time has passed.
+    private string? UntilText(MealSlot slot) =>
+        ComeBack.MinutesUntil(TimeOf(slot), TimeOnly.FromDateTime(DateTime.Now)) is { } minutes ? Loc.T("nut_in", Duration(minutes)) : null;
+
+    private static string StateClass(SlotEntry? entry) => entry is null ? "" : entry.Eaten ? "is-eaten" : entry.Skipped ? "is-skipped" : "";
     private static bool IsSnack(MealSlot slot) => slot is MealSlot.PostWorkout or MealSlot.Snack;
+    // Where space is short: "Snack", unless both snacks are on.
+    private string ShortSlotName(MealSlot slot) => IsSnack(slot) && Slots.Count(IsSnack) == 1 ? Loc["nut_col_snack"] : SlotName(slot);
+    // Four meals make two rows of two: four next to each other would be too narrow for their names.
+    private int TilesPerRow => Slots.Count > 3 ? 2 : Slots.Count;
     private static string CircleId(DateOnly date) => $"cal-{date:yyyy-MM-dd}";
+    private static string CellKey(Cell cell) => $"{cell.Date:yyyy-MM-dd}/{cell.Slot}";
+
+    // The day's panel, under what was tapped.
+    private void OpenPanel(DateOnly date, string? anchor = null) => (panelDay, panelAnchor) = (date, anchor ?? CircleId(date));
 
     /// <summary>One meal of one day: what a tap on a row or a cell is about.</summary>
     private readonly record struct Cell(DateOnly Date, MealSlot Slot);
@@ -316,12 +402,16 @@
     // What is open: a planned meal, the add (or change) sheet, quick add, move or copy, and a day's panel.
     private Cell? open, add, quick, move;
     private DateOnly? panelDay;
+    private string panelAnchor = "";
+    // The meal just ticked as eaten on Home stays large for a moment, so its tick is seen before the next one grows.
+    private Cell? held;
+    private int heldToken;
     private bool addReplacing;
     private Dictionary<DateOnly, PlanDay>? history;
     private bool moveCopying, moveLoading, moveFailed, moveBusy;
     private string moveName = "";
     private Dictionary<DateOnly, PlanDay> moveDays = new();
-    private bool showSurpriseConfirm;
+    private bool showFill;
     private bool isFilling;
     private bool onboardingDone;
     private IAsyncDisposable? watch;
@@ -352,9 +442,8 @@
     private SlotEntry? EntryAt(Cell cell) => days.GetValueOrDefault(cell.Date)?.Slots.GetValueOrDefault(cell.Slot);
     private DayTotals TotalsOf(DateOnly date) => DayMath.Totals(days.GetValueOrDefault(date), TargetCalculator.For(profile), NutritionFor, prefs);
 
-    private List<DateOnly> EmptyUpcomingMeal1 => WeekDates
-        .Where(d => d >= Today && !(days.GetValueOrDefault(d)?.Slots.ContainsKey(MealSlot.Meal1) ?? false))
-        .ToList();
+    // The empty places of the week on screen that can still be filled.
+    private List<MealPlace> Gaps => SurprisePicks.Gaps(WeekDates, days, prefs, DateTime.Now);
 
     private NutritionInfo? NutritionFor(string mealId) => catalog.GetValueOrDefault(mealId)?.Nutrition;
     private MealCatalogItem? MealFor(SlotEntry? entry) => entry?.MealId is { } id ? catalog.GetValueOrDefault(id) : null;
@@ -647,6 +736,20 @@
         return SaveAsync(() => DayPlan.UpdateEntryAsync(uid, cell.Date, cell.Slot, Apply));
     }
 
+    // The tick on Home: the large meal shows its tick for a moment before the next one takes its place.
+    private async Task TickTodayAsync(Cell cell)
+    {
+        var token = ++heldToken;
+        held = DayStatus.NextMeal(days.GetValueOrDefault(cell.Date), prefs) == cell.Slot ? cell : null;
+        var saving = ToggleEatenAsync(cell);
+        if (held is not null)
+        {
+            await Task.Delay(1100);
+            if (token == heldToken) held = null;
+        }
+        await saving;
+    }
+
     // Day complete or protein reached, for today or a past day; shown over the page for a moment.
     private void Celebrate(DateOnly date, PlanDay? before)
     {
@@ -697,11 +800,17 @@
         return SaveAsync(() => DayPlan.UpdateEntryAsync(uid, cell.Date, cell.Slot, change));
     }
 
+    // "Mark as eaten" in the sheet turns green, then the sheet closes; taking the tick away leaves it open.
     private async Task ToggleOpenEatenAsync()
     {
         if (open is not { } cell) return;
-        open = null;
-        await ToggleEatenAsync(cell);
+        var saving = ToggleEatenAsync(cell);
+        if (EntryAt(cell) is { Eaten: true })
+        {
+            await Task.Delay(600);
+            if (open == cell && EntryAt(cell) is { Eaten: true }) open = null;
+        }
+        await saving;
     }
 
     private async Task RemoveOpenAsync()
@@ -934,16 +1043,24 @@
         });
     }
 
-    private async Task SurpriseWeekAsync()
+    // A meal for every empty place of the week on screen, with Undo.
+    private async Task FillGapsAsync()
     {
         isFilling = true;
         try
         {
-            await WeekFill.FillEmptyMeal1Async(uid, EmptyUpcomingMeal1, days);
-            showSurpriseConfirm = false;
+            var (placed, changed) = await WeekFill.FillAsync(uid, Gaps, days);
+            foreach (var day in changed) days[day.Date] = day;
+            showFill = false;
+            if (placed.Count == 0) Toasts.Show(Loc["nut_fill_none"]);
+            else OfferUndo(Loc.T("nut_filled_toast", Loc.Num(placed.Count)), async () => await DayPlan.TakeBackAsync(uid, placed));
+        }
+        catch
+        {
+            showFill = false;
+            Toasts.Show(Loc["nut_save_error"], isError: true);
             await LoadAsync();
         }
-        catch (Exception ex) { Toasts.Show(ex.Message, isError: true); }
         finally { isFilling = false; }
     }
 
