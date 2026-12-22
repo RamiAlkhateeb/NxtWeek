@@ -216,4 +216,24 @@ public class DayPlanServiceTests
 
         Assert.Equal(MealSlot.Meal1, SlotPicker.FirstEmptyFor(day, AllFour(), null));
     }
+
+    [Fact]
+    public async Task Meals_are_placed_only_where_nothing_is_and_can_be_taken_back()
+    {
+        var store = new MemoryStore();
+        store.Days[Monday] = new PlanDay { Date = Monday, Slots = { [MealSlot.Dinner] = new SlotEntry { MealId = "soup" } } };
+        var plan = new DayPlanService(store, () => Monday);
+        PlacedMeal[] meals = [new(Monday, MealSlot.Meal1, "a"), new(Monday, MealSlot.Dinner, "b"), new(Monday, MealSlot.Snack, "c"), new(Monday.AddDays(1), MealSlot.Dinner, "d")];
+
+        var (placed, days) = await plan.PlaceMealsAsync("me", meals);
+        Assert.Equal(["a", "c", "d"], placed.Select(p => p.MealId));
+        Assert.Equal([Monday, Monday.AddDays(1)], days.Select(d => d.Date));
+        Assert.Equal(2, store.Saves);   // one save per day
+        Assert.Equal("soup", store.Days[Monday].Slots[MealSlot.Dinner].MealId);
+
+        await plan.UpdateEntryAsync("me", Monday, MealSlot.Meal1, e => e.Eaten = true);
+        await plan.TakeBackAsync("me", placed);
+        Assert.Equal([MealSlot.Dinner, MealSlot.Meal1], store.Days[Monday].Slots.Keys.Order(Comparer<MealSlot>.Create((x, y) => string.CompareOrdinal(x.ToString(), y.ToString()))));
+        Assert.Empty(store.Days[Monday.AddDays(1)].Slots);
+    }
 }

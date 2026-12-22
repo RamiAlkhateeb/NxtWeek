@@ -100,9 +100,9 @@
                 var m = meal;
                 <div class="mk-meal-line" @key="m.Id">
                     <button type="button" class="mk-meal-row" aria-label="@(isContextMode ? Loc.T("nut_slot_entry", PickLabel, m.Name) : m.Name)" @onclick="() => TapMealAsync(m)">
-                        <span class="mk-today-pic mk-tile @MealTypeStyle.T(m.MealType)" aria-hidden="true"><MealPhoto Meal="m" /></span>
-                        <span class="mk-today-copy">
-                            <span class="mk-today-name">@m.Name@if (IsFavorite(m)) { <svg class="mk-fav" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="@Loc["meal_favorite"]"><path d="M12 21s-8-5-9.5-10A5 5 0 0 1 12 7a5 5 0 0 1 9.5 4C20 16 12 21 12 21z"/></svg> }</span>
+                        <span class="mk-list-pic mk-tile @MealTypeStyle.T(m.MealType)" aria-hidden="true"><MealPhoto Meal="m" /></span>
+                        <span class="mk-list-copy">
+                            <span class="mk-list-name">@m.Name@if (IsFavorite(m)) { <svg class="mk-fav" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="@Loc["meal_favorite"]"><path d="M12 21s-8-5-9.5-10A5 5 0 0 1 12 7a5 5 0 0 1 9.5 4C20 16 12 21 12 21z"/></svg> }</span>
                             <span class="mk-subtitle">@Loc.GetMealTypeName(m.MealType)@if (m.PreparationMinutes is > 0) { <text> · @Loc.T("nut_minutes", Loc.Num(m.PreparationMinutes.Value))</text> }@if (pickBudget is { } pb && MealFiltering.FitsToday(m, pb.OpenKcal)) { <text> · </text><span class="mk-fits">@Loc["nut_fits_today"]</span> }</span>
                         </span>
                     </button>

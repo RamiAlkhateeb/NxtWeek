@@ -1,89 +1,104 @@
 @inject ILocalizationService Loc
-@inject IMealImageService MealImages
+@inject IJSRuntime JS
 
-@* One slot, short enough to fit without scrolling: the two main actions first (mark as eaten or not eaten,
-   change meal), then servings and meal prep, the nutrition as one line that opens into the full grid, and
-   move, copy and remove at the bottom. Swipe down (or tap outside) to close. *@
-<NxtBottomSheet IsOpen="IsOpen && Entry is not null" Eyebrow="@SlotLabel" Title="@Name" OnDismiss="OnDismiss">
+@* One planned meal, short: its photo, name and three numbers, one main button (mark as eaten; for a coming day, the recipe),
+   then Recipe and Change meal. Everything else (servings, meal prep, nutrition, move, copy, edit, remove) is under More
+   options, which unfolds in place. Swipe down, tap outside or X to close. *@
+<NxtBottomSheet IsOpen="IsOpen && Entry is not null" Title="@Name" CssClass="mk-meal-sheet" OnDismiss="OnDismiss">
     @if (Entry is not null)
     {
-        var baseNutrition = Entry.Quick is { } q
+        var nutrition = Entry.Quick is { } q
             ? new NutritionInfo { Kcal = q.Kcal, Protein = q.Protein, Carbs = q.Carbs, Fat = q.Fat, Source = NutritionSource.Manual }
             : Meal?.Nutrition;
-        var answered = Entry.Eaten;
-        <div class="mk-sheet-body mk-slot-sheet" dir="@Loc.Direction">
-            <div class="mk-btn-row">
-                @if (CanEat || answered)
-                {
-                <button type="button" class="mk-btn @(answered ? "is-soft" : "")" style="flex:2 1 auto" @onclick="OnToggleEaten">
-                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>@(answered ? Loc["nut_not_eaten"] : Loc["nut_mark_eaten"])
+        var canTick = CanEat || Entry.Eaten;
+        <div class="mk-ms" dir="@Loc.Direction">
+            <div class="mk-ms-top @(HasMeal ? "" : "is-plain")">
+                @if (HasMeal) { <EntryPicture Entry="Entry" Meal="Meal" /> }
+                <button type="button" class="mk-ms-close" aria-label="@Loc["meal_close"]" @onclick="OnDismiss">
+                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
                 </button>
-                }
-                <button type="button" class="mk-btn is-soft" @onclick="OnChangeMeal">@Loc["nut_replace"]</button>
             </div>
+            <h2>@Name</h2>
+            <p class="mk-ms-when">@When</p>
 
-            <div class="mk-sheet-row">
-                <span class="mk-sheet-row-title">@Loc["nut_servings_label"]</span>
-                <ServingsStepper Value="Entry.Servings" ValueChanged="OnServings" />
-            </div>
-
-            @if (!Entry.IsQuick && ShowPrep)
+            @if (nutrition is not null || Minutes > 0)
             {
-                <div class="mk-sheet-row mk-prep-row">
-                    <span class="mk-sheet-row-title">@Loc["nut_prep"]</span>
-                    <div class="mk-seg is-inset" role="group" aria-label="@Loc["nut_prep"]">
-                        @foreach (var k in new[] { 1, 2, 3 })
-                        {
-                            var batches = k;
-                            <button type="button" class="@(Entry.PrepBatches == batches ? "is-active" : "")" aria-pressed="@(Entry.PrepBatches == batches ? "true" : "false")" @onclick="() => OnPrep.InvokeAsync(batches)">@(batches == 1 ? Loc["nut_off"] : NutFormat.Times(batches.ToString()))</button>
-                        }
-                    </div>
+                <div class="mk-ms-numbers">
+                    @if (nutrition is not null)
+                    {
+                        <span><b>@Loc.Num(nutrition.Kcal * Entry.Servings)</b>@Loc["nut_kcal"]</span>
+                        <span><b>@Loc.T("nut_grams", Loc.Num(nutrition.Protein * Entry.Servings))</b>@Loc["nut_protein"]</span>
+                    }
+                    @if (Minutes > 0) { <span><b>@Loc.T("nut_minutes", Minutes)</b>@Loc["nut_to_cook"]</span> }
                 </div>
             }
 
-            @if (baseNutrition is not null)
+            @if (nutrition is null && HasMeal)
             {
-                <button type="button" class="mk-nut-line" aria-expanded="@(showNutrition ? "true" : "false")" @onclick="() => showNutrition = !showNutrition">
-                    <span class="mk-nut-line-values">
-                        <b>@Loc.Num(baseNutrition.Kcal * Entry.Servings) @Loc["nut_kcal"]</b>
-                        <span class="mk-nut-line-p">@Loc.Num(baseNutrition.Protein * Entry.Servings) @Loc["nut_g"] @Loc["nut_protein"]</span>
-                        <SourceBadge Source="@baseNutrition.Source" />
-                    </span>
-                    <span class="mk-nut-line-more">@(showNutrition ? Loc["nut_less"] : Loc["nut_details"])
-                        <svg class="i mk-past-chev @(showNutrition ? "is-open" : "")" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-                    </span>
-                </button>
-                @if (showNutrition)
-                {
-                    <section class="mk-nut">
-                        <span class="mk-nut-head-title">@Loc["nut_per_serving"] × @Loc.Servings(Entry.Servings)</span>
-                        <NutritionGrid Nutrition="baseNutrition" Servings="Entry.Servings" />
-                        <div class="mk-gauge-row"><ProteinGauge Protein="baseNutrition.Protein" /><span>@Loc["nut_aim"]</span></div>
-                    </section>
-                }
-            }
-            else if (Meal is not null)
-            {
-                <MealNutritionPanel Meal="Meal" OnSaved="_ => OnMealSaved.InvokeAsync()" />
+                <button type="button" class="mk-ms-missing" @onclick="() => { if (!showMore) ToggleMore(); }">@Loc["nut_none"]</button>
             }
 
-            <div class="mk-sheet-actions">
-                <button type="button" class="mk-btn is-sm is-soft" @onclick="OnMove">
-                    <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>@Loc["nut_move"]
-                </button>
-                <button type="button" class="mk-btn is-sm is-soft" @onclick="OnCopy">
-                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>@Loc["nut_copy_to_day"]
-                </button>
-                @if (Meal is not null && Entry?.IsQuick != true)
+            <div class="mk-ms-actions">
+                @if (canTick)
                 {
-                    <a class="mk-btn is-sm is-soft" href="@($"meal/{Uri.EscapeDataString(Meal.Id)}")">
-                        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>@Loc["nut_edit_meal"]
-                    </a>
+                    <button type="button" class="mk-eat is-wide" role="checkbox" aria-checked="@(Entry.Eaten ? "true" : "false")" @onclick="OnToggleEaten">
+                        <i aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></i><span>@Loc[Entry.Eaten ? "nut_eaten_tag" : "nut_mark_eaten"]</span>
+                    </button>
                 }
-                <button type="button" class="mk-btn is-sm is-soft is-danger-text" @onclick="OnRemove">
-                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>@Loc["nut_remove"]
-                </button>
+                @if (HasMeal) { <a class="mk-btn is-lg @(canTick ? "is-soft" : "")" href="@MealUrl">@Loc["nut_recipe"]</a> }
+                <button type="button" class="mk-btn is-lg @(canTick || HasMeal ? "is-soft" : "")" @onclick="OnChangeMeal">@Loc["nut_replace"]</button>
             </div>
+
+            <button type="button" class="mk-ms-more" aria-expanded="@(showMore ? "true" : "false")" @onclick="ToggleMore">
+                @Loc[showMore ? "nut_fewer_options" : "nut_more_options"]
+                <svg class="i mk-past-chev @(showMore ? "is-open" : "")" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            @if (showMore)
+            {
+                <div class="mk-ms-options" @ref="options">
+                    <div class="mk-ms-row">
+                        <span>@Loc["nut_servings_label"]</span>
+                        <ServingsStepper Value="Entry.Servings" ValueChanged="OnServings" />
+                    </div>
+                    @if (HasMeal && ShowPrep)
+                    {
+                        <div class="mk-ms-row">
+                            <span>@Loc["nut_prep"]</span>
+                            <div class="mk-seg is-inset" role="group" aria-label="@Loc["nut_prep"]">
+                                @foreach (var k in new[] { 1, 2, 3 })
+                                {
+                                    var batches = k;
+                                    <button type="button" class="@(Entry.PrepBatches == batches ? "is-active" : "")" aria-pressed="@(Entry.PrepBatches == batches ? "true" : "false")" @onclick="() => OnPrep.InvokeAsync(batches)">@(batches == 1 ? Loc["nut_off"] : NutFormat.Times(batches.ToString()))</button>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if (nutrition is not null)
+                    {
+                        <button type="button" class="mk-ms-row" aria-expanded="@(showNutrition ? "true" : "false")" @onclick="() => showNutrition = !showNutrition">
+                            <span>@Loc["nut_nutrition"]</span>
+                            <SourceBadge Source="@nutrition.Source" />
+                            <svg class="i mk-past-chev @(showNutrition ? "is-open" : "")" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                        </button>
+                        @if (showNutrition)
+                        {
+                            <section class="mk-nut">
+                                <span class="mk-nut-head-title">@Loc["nut_per_serving"] × @Loc.Servings(Entry.Servings)</span>
+                                <NutritionGrid Nutrition="nutrition" Servings="Entry.Servings" />
+                                <div class="mk-gauge-row"><ProteinGauge Protein="nutrition.Protein" /><span>@Loc["nut_aim"]</span></div>
+                            </section>
+                        }
+                    }
+                    else if (Meal is not null)
+                    {
+                        <MealNutritionPanel Meal="Meal" OnSaved="_ => OnMealSaved.InvokeAsync()" />
+                    }
+                    <button type="button" class="mk-ms-row" @onclick="OnMove"><span>@Loc["nut_move"]</span>@Chevron</button>
+                    <button type="button" class="mk-ms-row" @onclick="OnCopy"><span>@Loc["nut_copy_to_day"]</span>@Chevron</button>
+                    @if (HasMeal) { <a class="mk-ms-row" href="@($"{MealUrl}?edit=1")"><span>@Loc["nut_edit_meal"]</span>@Chevron</a> }
+                    <button type="button" class="mk-ms-row is-danger" @onclick="OnRemove"><span>@Loc["nut_remove"]</span></button>
+                </div>
+            }
         </div>
     }
 </NxtBottomSheet>
@@ -112,23 +127,36 @@
     [Parameter] public EventCallback OnMealSaved { get; set; }
     [Parameter] public EventCallback OnDismiss { get; set; }
 
-    private bool showNutrition;
-    private MealSlot? shownSlot;
+    private static RenderFragment Chevron => @<svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>;
 
-    // The nutrition details start closed for each slot opened.
+    private bool showMore, showNutrition, reveal;
+    private ElementReference options;
+    private string? shownFor;
+
+    // More options starts closed for each meal opened.
     protected override void OnParametersSet()
     {
-        if (!IsOpen) { shownSlot = null; return; }
-        if (shownSlot != Slot) { shownSlot = Slot; showNutrition = false; }
+        var key = IsOpen ? $"{DayLabel}/{Slot}" : null;
+        if (key == shownFor) return;
+        shownFor = key;
+        (showMore, showNutrition) = (false, false);
     }
 
-    private string Name => Entry?.Quick?.Name ?? Meal?.Name ?? "";
-    private string SlotLabel
+    private void ToggleMore() => reveal = showMore = !showMore;
+
+    // The sheet grows to show the options that just unfolded.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        get
-        {
-            var slot = string.IsNullOrEmpty(Time) ? (SlotName ?? Loc["nut_slot_" + Slot]) : Loc.T("nut_slot_time", SlotName ?? Loc["nut_slot_" + Slot], Time);
-            return string.IsNullOrEmpty(DayLabel) ? slot : Loc.T("nut_slot_time", DayLabel, slot);
-        }
+        if (!reveal) return;
+        reveal = false;
+        try { await JS.InvokeVoidAsync("nxtweek.sheetReveal", options); } catch { /* it still scrolls by hand */ }
     }
+
+    private bool HasMeal => Meal is not null && Entry?.IsQuick != true;
+    private string MealUrl => Meal is null ? "" : $"meal/{Uri.EscapeDataString(Meal.Id)}";
+    private int Minutes => HasMeal ? Meal!.PreparationMinutes ?? 0 : 0;
+    private string Name => Entry?.Quick?.Name ?? Meal?.Name ?? Loc["nut_unknown_meal"];
+
+    // "Today, Dinner 19:30"
+    private string When => Loc.T("nut_day_slot_at", DayLabel ?? "", SlotName ?? Loc["nut_slot_" + Slot], Time);
 }

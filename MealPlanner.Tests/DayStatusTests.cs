@@ -64,6 +64,34 @@ public class DayStatusTests
     }
 
     [Fact]
+    public void Next_meal_is_the_first_by_time_that_is_planned_and_not_eaten()
+    {
+        Assert.Null(DayStatus.NextMeal(null));
+        Assert.Equal(MealSlot.Meal1, DayStatus.NextMeal(Day((MealSlot.Snack, false), (MealSlot.Meal1, false))));
+        Assert.Equal(MealSlot.Snack, DayStatus.NextMeal(Day((MealSlot.Meal1, true), (MealSlot.Snack, false))));   // no dinner planned
+        Assert.Null(DayStatus.NextMeal(Day((MealSlot.Meal1, true), (MealSlot.Dinner, true))));
+
+        var skipped = Day((MealSlot.Meal1, false), (MealSlot.Dinner, false));
+        skipped.Slots[MealSlot.Meal1].Skipped = true;
+        Assert.Equal(MealSlot.Dinner, DayStatus.NextMeal(skipped));
+        Assert.Equal((0, 1), DayStatus.EatenCount(skipped));
+    }
+
+    [Fact]
+    public void Counts_the_meals_eaten_today_and_planned_this_week()
+    {
+        Assert.Equal((0, 0), DayStatus.EatenCount(null));
+        Assert.Equal((1, 2), DayStatus.EatenCount(Day((MealSlot.Meal1, true), (MealSlot.Dinner, false))));
+
+        var days = new Dictionary<DateOnly, PlanDay>
+        {
+            [Monday] = Day((MealSlot.Meal1, true), (MealSlot.Dinner, true), (MealSlot.Snack, false)),
+            [Monday.AddDays(1)] = Day((MealSlot.Meal1, false), (MealSlot.PostWorkout, false))   // the afternoon snack is off
+        };
+        Assert.Equal((4, 21), DayStatus.PlannedCount([.. Enumerable.Range(0, 7).Select(i => Monday.AddDays(i))], days));
+    }
+
+    [Fact]
     public void Week_grid_has_a_column_per_main_meal_and_one_for_the_snacks()
     {
         Assert.Equal([[MealSlot.Meal1], [MealSlot.Dinner], [MealSlot.Snack]], DayStatus.WeekColumns());

@@ -1,0 +1,19 @@
+@* The picture of one place in the plan: the meal's photo (or its drawing), a bolt for a quick add, a dashed box with a plus
+   while nothing is planned. Its height comes from --pic, set by the card it is in. *@
+@if (Entry is null)
+{
+    <span class="mk-pic is-empty" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+}
+else if (Entry.IsQuick || Meal is null)
+{
+    <span class="mk-pic is-quick" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>
+}
+else
+{
+    <span class="mk-pic mk-tile @MealTypeStyle.T(Meal.MealType)" aria-hidden="true"><MealPhoto Meal="Meal" /></span>
+}
+
+@code {
+    [Parameter] public SlotEntry? Entry { get; set; }
+    [Parameter] public MealCatalogItem? Meal { get; set; }
+}
