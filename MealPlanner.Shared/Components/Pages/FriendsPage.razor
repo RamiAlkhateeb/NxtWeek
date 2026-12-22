@@ -11,6 +11,7 @@
 @inject IAvatarService AvatarStore
 @inject IInviteService Invites
 @inject IHeartService HeartStore
+@inject IChatService ChatStore
 @inject UndoService Undo
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -19,7 +20,8 @@
 
 @* Friends: invite by link (InviteLink) or add by username, requests, sharing calories and protein (off by default), the protein challenge
    when both share, and each friend's week (their meals always; calories and protein only when they share), where a meal
-   can get a heart (IHeartService; its cook sees it on Home) or go into my own plan ("I want this too").
+   can get a heart (IHeartService; its cook sees it on Home), a comment, which opens our chat (ChatPage), or go into my
+   own plan ("I want this too").
    Sync: one friend at a time keeps meals and one shopping list in step, live (ISyncService, SyncMerge). *@
 <div class="mk-page mk-friends" dir="@Loc.Direction">
     <header class="mk-header">
@@ -160,6 +162,7 @@
                 var open = openFriend == friend.Uid;
                 var week = friendWeeks.GetValueOrDefault(friend.Uid);
                 <section class="mk-friend @(open ? "is-open" : "")">
+                    <div class="mk-friend-top">
                     <button class="mk-friend-head" @onclick="() => openFriend = open ? null : friend.Uid" aria-expanded="@(open ? "true" : "false")">
                         <UserAvatar User="@friend.Uid" Name="@friend.DisplayName" Value="@friend.Avatar" Class="is-ink" />
                         <span class="mk-person-copy">
@@ -171,6 +174,12 @@
                         </span>
                         <svg class="i mk-past-chev @(open ? "is-open" : "")" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                     </button>
+                    @{ var news = Chats.IsUnread(inbox.GetValueOrDefault(friend.Uid)); }
+                    <a class="mk-icon-btn mk-has-dot mk-friend-chat" href="@($"chat/{Uri.EscapeDataString(friend.Uid)}")" aria-label="@Loc.T(news ? "nut_chat_new_from" : "nut_chat_with", NutFormat.Isolate(friend.DisplayName))">
+                        @ChatIcon
+                        @if (news) { <span class="mk-dot" aria-hidden="true"></span> }
+                    </a>
+                    </div>
 
                     @if (open)
                     {
@@ -294,6 +303,7 @@
     private Dictionary<string, Dictionary<DateOnly, PlanDay>?> friendWeeks = new();
     private Dictionary<string, MealCatalogItem> catalog = new();
     private string? inviteCode;
+    private Dictionary<string, ChatThread> inbox = new();
     // Hearts I gave this week (friend, day, meal), and my own plan from today to the end of next week.
     private readonly HashSet<(string Friend, DateOnly Date, string MealId)> myHearts = new();
     private Dictionary<DateOnly, PlanDay> myDays = new();
@@ -377,7 +387,7 @@
         }));
         friendWeeks = weeks.ToDictionary(w => w.Uid, w => w.Days);
 
-        await Task.WhenAll(LoadChallengeAsync(), LoadMyPlanAsync(), LoadMyHeartsAsync(), LoadInviteAsync());
+        await Task.WhenAll(LoadChallengeAsync(), LoadMyPlanAsync(), LoadMyHeartsAsync(), LoadInviteAsync(), LoadInboxAsync());
     }
 
     private async Task LoadMyHeartsAsync()
@@ -391,6 +401,14 @@
         }
         catch { /* the hearts show empty; giving one still works */ }
     }
+
+    private async Task LoadInboxAsync()
+    {
+        try { inbox = await ChatStore.GetInboxAsync(uid); }
+        catch { /* no dots; the chats still open */ }
+    }
+
+    private static RenderFragment ChatIcon => @<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5z"/></svg>;
 
     private async Task LoadInviteAsync()
     {
@@ -512,15 +530,16 @@
         catch (Exception ex) { isError = true; feedback = ex.Message; }
     }
 
-    // One meal of a friend's day: its photo and name open it, one tap gives it a heart, another puts it in my own plan.
+    // One meal of a friend's day: its photo and name open it; under the name are "I want this too", a comment (our chat,
+    // quoting the meal) and a heart.
     private RenderFragment FriendMeal(UserProfile friend, DateOnly date, MealCatalogItem meal) => __builder =>
     {
         var href = $"meal/{Uri.EscapeDataString(meal.Id)}";
         var given = myHearts.Contains((friend.Uid, date, meal.Id));
         <div class="mk-fmeal">
             <a class="mk-pic mk-tile @MealTypeStyle.T(meal.MealType)" href="@href" tabindex="-1" aria-hidden="true"><MealPhoto Meal="meal" /></a>
-            <span class="mk-fmeal-copy">
-                <a href="@href">@meal.Name</a>
+            <a class="mk-fmeal-name" href="@href">@meal.Name</a>
+            <div class="mk-fmeal-acts">
                 @if (Hearts.InMyPlan(meal.Id, myDays, Today))
                 {
                     <span class="mk-fmeal-in"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>@Loc["nut_want_in"]</span>
@@ -531,10 +550,11 @@
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>@Loc["nut_want"]
                     </button>
                 }
-            </span>
-            <button type="button" class="mk-heart" aria-pressed="@(given ? "true" : "false")" aria-label="@Loc.T("nut_heart_give", meal.Name)" @onclick="() => ToggleHeartAsync(friend, date, meal)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.8-4.7-9.3-9.7A5 5 0 0 1 12 7.4a5 5 0 0 1 9.3 3.4c-1.5 5-9.3 9.7-9.3 9.7z"/></svg>
-            </button>
+                <a class="mk-heart is-comment" href="@($"chat/{Uri.EscapeDataString(friend.Uid)}?meal={Uri.EscapeDataString(meal.Id)}&day={date:yyyy-MM-dd}")" aria-label="@Loc.T("nut_comment_on", meal.Name)">@ChatIcon</a>
+                <button type="button" class="mk-heart" aria-pressed="@(given ? "true" : "false")" aria-label="@Loc.T("nut_heart_give", meal.Name)" @onclick="() => ToggleHeartAsync(friend, date, meal)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.8-4.7-9.3-9.7A5 5 0 0 1 12 7.4a5 5 0 0 1 9.3 3.4c-1.5 5-9.3 9.7-9.3 9.7z"/></svg>
+                </button>
+            </div>
         </div>
     };
 

@@ -2,6 +2,7 @@
 @inject ILocalizationService Loc
 @inject IAuthService Auth
 @inject IUserService UserService
+@inject IChatService ChatStore
 @implements IDisposable
 
 @* A floating glass bar with the four tabs: Home, Week, Meals and Shopping. The page scrolls underneath and shows through;
@@ -19,7 +20,7 @@
             <a href="@tab.Path" class="mk-nav-item @(on ? "is-active" : "")" aria-current="@(on ? "page" : null)">
                 <span class="mk-nav-icon" aria-hidden="true">
                     <svg class="i" viewBox="0 0 24 24">@((MarkupString)tab.Icon)</svg>
-                    @if (i == 0 && pendingRequests > 0) { <span class="mk-nav-badge" aria-label="@Loc.T("nav_friends_requests", pendingRequests)">@pendingRequests</span> }
+                    @if (i == 0 && friendNews > 0) { <span class="mk-nav-badge" aria-label="@Loc.T("nut_friends_news", friendNews)">@Loc.Num(friendNews)</span> }
                 </span>
                 <span class="mk-nav-label">@Loc[tab.Name]</span>
             </a>
@@ -36,41 +37,43 @@
         ("shopping", "nut_shopping", """<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>""")
     ];
 
-    private int pendingRequests;
-    private bool loadingRequests;
+    private int friendNews;
+    private bool loadingNews;
 
     protected override async Task OnInitializedAsync()
     {
         Nav.LocationChanged += OnLocationChanged;
         Loc.OnLanguageChanged += HandleLanguageChanged;
-        await RefreshRequestsAsync();
+        await RefreshNewsAsync();
     }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
         InvokeAsync(async () =>
         {
-            await RefreshRequestsAsync();
+            await RefreshNewsAsync();
             StateHasChanged();
         });
     }
 
     private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
 
-    // Friends opens from the menu on Home, so the Home tab carries the count of requests waiting for an answer. Failing to load it is cosmetic.
-    private async Task RefreshRequestsAsync()
+    // Friends opens from the menu on Home, so the Home tab carries the count of requests waiting for an answer and of chats
+    // with a new message. Failing to load it is cosmetic.
+    private async Task RefreshNewsAsync()
     {
-        if (loadingRequests) return;
-        loadingRequests = true;
+        if (loadingNews) return;
+        loadingNews = true;
         try
         {
             var user = await Auth.GetCurrentUserAsync();
-            if (user is null || string.IsNullOrWhiteSpace(user.Uid)) { pendingRequests = 0; return; }
+            if (user is null || string.IsNullOrWhiteSpace(user.Uid)) { friendNews = 0; return; }
             var profile = await UserService.GetProfileAsync(user.Uid);
-            pendingRequests = profile?.IncomingFriendRequests?.Count ?? 0;
+            var chats = profile?.FriendIds is { Count: > 0 } friends ? Chats.Unread(await ChatStore.GetInboxAsync(user.Uid), friends).Count : 0;
+            friendNews = (profile?.IncomingFriendRequests?.Count ?? 0) + chats;
         }
         catch { /* offline or not signed in yet */ }
-        finally { loadingRequests = false; }
+        finally { loadingNews = false; }
     }
 
     private string RelativePath()
@@ -88,14 +91,15 @@
             || path.Equals("welcome", StringComparison.OrdinalIgnoreCase)
             || path.Equals("setup", StringComparison.OrdinalIgnoreCase)
             || path.Equals("signin", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("invite", StringComparison.OrdinalIgnoreCase);
+            || path.StartsWith("invite", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("chat/", StringComparison.OrdinalIgnoreCase);
     }
 
-    // Friends, an invite, Progress, Settings, the Sunday review and the assistant open from Home; Month view belongs to Week.
+    // Friends, an invite, a chat, Progress, Settings, the Sunday review and the assistant open from Home; Month view belongs to Week.
     // The same map is in nxtweek.nav.
     private static readonly Dictionary<string, string[]> TabChildren = new()
     {
-        [""] = ["friends", "invite", "progress", "settings", "review", "ai-plan"],
+        [""] = ["friends", "invite", "chat", "progress", "settings", "review", "ai-plan"],
         ["week"] = ["month"],
         ["meals"] = ["meal"]
     };

@@ -596,7 +596,9 @@ html, body { background: var(--nxt-page); }
 .mk-request { display: flex; align-items: center; gap: 12px; background: var(--mk-accent-wash); border: 1px solid var(--mk-accent-wash-line); border-radius: 20px; padding: 8px 12px; min-height: 60px; }
 .mk-request.is-plain { background: var(--nxt-card); border-color: var(--nxt-border); }
 .mk-friend { background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: 24px; overflow: hidden; }
-.mk-friend-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 60px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.mk-friend-top { display: flex; align-items: center; }
+.mk-friend-chat { flex: none; margin-inline-end: 12px; text-decoration: none; }
+.mk-friend-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 60px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .mk-friend-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .mk-friend-days { display: flex; flex-direction: column; gap: 6px; transition: opacity .15s; }
 .mk-friend-days.is-loading { opacity: .5; }
@@ -1116,18 +1118,19 @@ html, body { background: var(--nxt-page); }
 .mk-fday-p { color: var(--mk-pro-ink); font-weight: 700; }
 .mk-fday-meals { display: grid; gap: 10px; }
 /* a meal of a friend's day: photo and name open it, "I want this too" plans it, the heart is theirs to see */
-.mk-fmeal { --pic: 54px; display: grid; grid-template-columns: 54px minmax(0, 1fr) 44px; align-items: center; gap: 10px; }
-.mk-fmeal > .mk-pic { align-self: start; }
-.mk-fmeal-copy { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
-.mk-fmeal-copy > a { font-size: 15px; font-weight: 600; line-height: 1.3; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.mk-fmeal { --pic: 54px; display: grid; grid-template-columns: 54px minmax(0, 1fr); column-gap: 10px; }
+.mk-fmeal > .mk-pic { grid-row: span 2; align-self: start; }
+.mk-fmeal-name { font-size: 15px; font-weight: 600; line-height: 1.3; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.mk-fmeal-acts { display: flex; align-items: center; min-height: 40px; margin-inline-end: -8px; }
+.mk-fmeal-acts > :first-child { margin-inline-end: auto; }
 .mk-fmeal-want, .mk-fmeal-in { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 13.5px; font-weight: 600; text-align: start; }
 .mk-fmeal-want { margin-inline-start: -2px; padding: 0 8px 0 0; border: 0; background: none; color: var(--mk-accent-ink); }
 [dir="rtl"] .mk-fmeal-want { padding: 0 0 0 8px; }
-.mk-page .mk-fmeal-want { min-height: 32px; }
+.mk-page .mk-fmeal-want { min-height: 40px; }
 .mk-fmeal-in { min-height: 32px; color: var(--mk-ok-ink); }
 .mk-fmeal-want svg, .mk-fmeal-in svg { flex: none; width: 16px; height: 16px; }
-.mk-heart { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--mk-muted); }
-.mk-heart svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
+.mk-heart { flex: none; width: 42px; height: 40px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--mk-muted); }
+.mk-heart svg, .mk-page .mk-heart svg.i { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
 .mk-heart[aria-pressed="true"] { color: var(--mk-accent); }
 .mk-heart[aria-pressed="true"] svg { fill: currentColor; animation: mk-heart-pop .32s cubic-bezier(.2, .9, .3, 1.4); }
 .mk-heart:active { transform: scale(.88); }
@@ -1879,3 +1882,50 @@ html[lang="ar"] .mk-invite h1 { line-height: 1.45; }
 .mk-ms-hearts { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 14.5px; color: var(--mk-muted); }
 .mk-faces { flex: none; display: flex; }
 .mk-faces .mk-avatar + .mk-avatar { margin-inline-start: -7px; box-shadow: 0 0 0 2px var(--nxt-card); }
+
+/* ----- 4.4: the chat with a friend, from a comment on a meal ----- */
+.mk-heart-icon.is-chat { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.mk-home-line.is-friend { max-width: 100%; }
+.mk-home-line.is-friend > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mk-home-line.is-friend > svg { flex: none; }
+
+/* --chat-top and --chat-h: what the keyboard and the offline banner leave free (nxtweek.chat) */
+.mk-page.mk-chat { position: fixed; z-index: 40; inset-inline: 0; top: var(--chat-top, 0px); height: var(--chat-h, 100dvh); min-height: 0; padding: 0; display: flex; flex-direction: column; background: var(--mk-board); }
+.mk-chat-head { flex: none; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 16px 10px; background: var(--nxt-card); box-shadow: 0 1px 0 var(--nxt-border); }
+.mk-chat-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.mk-chat-who h1 { margin: 0; min-width: 0; font-size: 18px; font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column-reverse; outline: none; }
+.mk-chat-list { margin-bottom: auto; padding: 14px 16px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.mk-chat-scroll:has(.mk-msg) .mk-chat-list { margin-bottom: 0; }
+.mk-chat-list > .mk-btn, .mk-chat-list > .mk-link-btn, .mk-chat-list > .mk-notice { align-self: center; }
+.mk-page.mk-chat .mk-link-btn { min-height: 44px; font-size: 14px; }
+/* earlier messages load above without moving the ones being read: only a message holds the place */
+.mk-chat .mk-link-btn, .mk-chat-day { overflow-anchor: none; }
+.mk-chat-empty { align-self: center; max-width: 300px; margin: 28px 0 8px; font-size: 15px; line-height: 1.55; text-align: center; color: var(--mk-muted); }
+.mk-chat-day { align-self: center; margin: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--mk-muted); }
+.mk-msg { max-width: min(82%, 440px); box-sizing: border-box; padding: 9px 13px 7px; border-radius: 20px; border-end-start-radius: 6px; background: var(--nxt-card); display: flex; flex-direction: column; }
+.mk-msg.is-mine { align-self: flex-end; border-end-start-radius: 20px; border-end-end-radius: 6px; background: var(--nxt-ink); color: var(--nxt-on-ink); }
+.mk-msg p { margin: 0; font-size: 16px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mk-msg time { align-self: flex-end; font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--mk-muted); }
+.mk-msg.is-mine time { color: inherit; opacity: .72; }
+.mk-quote { --pic: 40px; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.mk-quote .mk-pic { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.mk-quote-copy { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.mk-quote-copy b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.mk-quote-copy > span { font-size: 13px; color: var(--mk-muted); }
+.mk-msg .mk-quote { margin: -2px -6px 7px; padding: 6px 10px 6px 6px; border-radius: 14px; background: var(--nxt-inset); }
+[dir="rtl"] .mk-msg .mk-quote { padding: 6px 6px 6px 10px; }
+.mk-msg.is-mine .mk-quote { background: rgb(255 255 255 / .14); }
+.mk-msg.is-mine .mk-quote-copy > span { color: inherit; opacity: .8; }
+.mk-chat-bar { flex: none; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--nxt-card); box-shadow: 0 -1px 0 var(--nxt-border); }
+.kb-open .mk-chat-bar { padding-bottom: 8px; }
+.mk-chat-quote { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; }
+.mk-chat-quote .mk-quote { flex: 1; }
+.mk-chat-row { display: flex; align-items: flex-end; gap: 8px; }
+.mk-chat-row textarea { flex: 1; min-width: 0; box-sizing: border-box; height: 44px; min-height: 44px; max-height: 140px; padding: 10px 16px; border: 1px solid transparent; border-radius: 22px; resize: none; background: var(--nxt-inset); color: var(--nxt-text); font: inherit; font-size: 16px; line-height: 1.4; outline: none; }
+.mk-chat-row textarea:focus { border-color: var(--nxt-border); }
+.mk-chat-row textarea::placeholder { color: var(--mk-muted); text-align: start; }
+.mk-page .mk-chat-send { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--mk-accent); color: #fff; }
+.mk-page .mk-chat-send svg { width: 21px; height: 21px; stroke-width: 2.6; }
+.mk-page .mk-chat-send:disabled { background: var(--nxt-inset); color: var(--mk-muted); }
+.mk-chat-send:active:not(:disabled) { transform: scale(.92); }

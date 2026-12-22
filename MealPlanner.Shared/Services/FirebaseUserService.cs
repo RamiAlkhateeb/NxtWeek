@@ -136,6 +136,8 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
         var username = NormalizeUsername(requestedUsername);
         var current = await GetProfileAsync(currentUid) ?? new UserProfile { Uid = currentUid, DisplayName = "ضيف" };
         if (string.Equals(currentUid, username, StringComparison.OrdinalIgnoreCase)) return username;
+        // Read first: without them nothing may change, or friends would lose their side of our chats.
+        var chatMoves = await ReadChatMovesAsync(current.FriendIds ?? new(), currentUid, username);
 
         // Reserve the requested name (optimistic concurrency via ETag).
         var reservationPath = $"usernames/{Key(username)}";
@@ -169,7 +171,7 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
         var linkedProfiles = await Task.WhenAll(linked.Select(async key => (key, profile: await ReadProfileAsync(key))));
         var allProfiles = linkedProfiles.Where(x => x.profile is not null).ToDictionary(x => x.key, x => x.profile!);
 
-        var friendPatches = new Dictionary<string, object?>();
+        var friendPatches = chatMoves;
         foreach (var pair in allProfiles.Where(p => !string.Equals(p.Key, currentUid, StringComparison.OrdinalIgnoreCase)))
         {
             var profile = pair.Value;
@@ -233,6 +235,20 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
             throw new InvalidOperationException("تم حفظ اسم المستخدم، لكن تعذر إزالة النسخة القديمة. بياناتك سليمة.");
 
         return username;
+    }
+
+    // My chats are kept by every friend under my name (IChatService): what moves them to the new one.
+    private async Task<Dictionary<string, object?>> ReadChatMovesAsync(IEnumerable<string> friends, string from, string to)
+    {
+        var moves = new Dictionary<string, object?>();
+        var branches = friends.Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(f => new[] { $"users/{f}/chats", $"users/{f}/chatInbox" });
+        foreach (var (branch, chat) in await Task.WhenAll(branches.Select(async b => (b, await db.GetAsync<JsonNode>($"{b}/{Key(from)}")))))
+        {
+            if (chat is null) continue;
+            moves[$"{branch}/{to}"] = chat;
+            moves[$"{branch}/{from}"] = null;
+        }
+        return moves;
     }
 
     public async Task<string?> GetDataKeyForAuthUidAsync(string authUid) =>

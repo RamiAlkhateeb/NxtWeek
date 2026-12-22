@@ -78,6 +78,8 @@ nxtweek.theme
 | Items bought in the last two days, kept whole with who bought them, for "Bought today" | `users/{key}/shoppingBought/{itemId}` |
 | Code of my invite link and when it was made | `users/{key}/invite` |
 | Hearts friends gave to my meals: who and when | `users/{key}/hearts/{yyyy-MM-dd}/{mealId}/{from}` |
+| My copy of every message with a friend (text, time, `mine`, the meal it is about) | `users/{key}/chats/{friend}/{Chats.NewId}` |
+| Last message of each chat and the last one I saw (`readId`) | `users/{key}/chatInbox/{friend}` |
 | Day slots (Meal 1, afternoon snack, dinner, evening snack) and glasses of water (`water`, personal, never mirrored) | `users/{key}/days/{yyyy-MM-dd}` (old `weeklyPlan` entries read as Meal 1) |
 | Meal times, which meals are on, track carbs and fat, Ramadan mode (not health data, guests too) | `users/{key}/mealPrefs` |
 | Body data, goal and target overrides (health data, signed-in only) | `users/{key}/nutritionProfile` |
@@ -99,7 +101,7 @@ stored under its first name, `PostWorkout`. Fields from before 3.1 (`days/*/type
 builds `mealPrefs` from them once. A slot entry is planned, eaten or skipped; skipped counts nowhere.
 
 Four bottom tabs: Home, Week, Meals, Shopping. Settings, Friends, Progress and Month view open from the ⋯ menu on Home (with
-a dot, and a count on the Home tab, for a friend request). Which tab a deeper screen belongs to is written twice, in
+a dot, and a count on the Home tab, for a friend request or a chat with a new message). Which tab a deeper screen belongs to is written twice, in
 `BottomNav.TabChildren` and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
 save for everyone; goal and body data are saved only for a signed-in user, so a guest who declines to sign in
@@ -122,7 +124,7 @@ still show struck through and ticking makes them eaten). Tomorrow and the day af
 all open `DayPanel` in a `Popover` under what was tapped, with calories, protein (carbs and fat when `mealPrefs.trackMacros`
 is on) and water with a glass less or more (`DayStatus.WaterGoal` 8, up to `WaterMax`; not for future days). What is left
 comes from body data: without it (offline) the circle is empty, the line says what was eaten, and the panel only has water.
-New hearts from friends, the Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
+New messages and new hearts from friends, the Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
 
 Week is a card per day with a photo per meal (`DayStatus.WeekColumns`: a column per main meal, and one column the snacks
 share, split when both are on) and the date inside the day's circle; eaten meals of past days carry a small check. Today is
@@ -213,6 +215,14 @@ it, a heart is sent or taken back with one tap (`IHeartService`, rules in `Heart
 puts it in your own plan: the same day as theirs when that is free, else the first free place it suits until the end of
 next week, with Undo. The cook sees hearts, only from people in their `friendIds`: a line on Home until opened (last look
 in `nxtweek.heartsSeen` on the device), a small heart on the meal's photo, and who sent it in the slot sheet.
+The comment button on a meal opens the chat with that friend (`/chat/{friend}?meal=&day=`, `ChatPage`) with the meal quoted;
+the button on their card opens it without one. Messages are written to both people's accounts in one patch
+(`IChatService.SendAsync`; rules in `Chats`, pure and tested) and say only `mine`, never a name, so `RenameUserAsync` just
+moves the friends' side to the new key. Only people in `friendIds` can be written to or are announced: a line on Home, the
+count on the Home tab and a dot on their card, until the chat was on a visible screen. The page is live (`LiveWatch` on the
+chat's `last`), shows the last 50 with "Show earlier messages", and is exactly as tall as what the keyboard and the offline
+banner leave free (`nxtweek.chat`: `--chat-top`, `--chat-h`; the list is `column-reverse`, so it stays at its end). `/chat`
+has no tab bar. Messages are not encrypted, so an empty chat says not to send secrets.
 "Invite a friend by link" shares `/invite/{username}?c={code}&l={language}` (`InviteLink`, pure and tested; `IInviteService`;
 `InvitePage`). With the code of the inviter's account, valid for 30 days, accepting makes both friends at once
 (`IUserService.BecomeFriendsAsync`); without it, it sends a normal friend request. Somebody new picks a username on that page
@@ -290,7 +300,8 @@ Every database request goes through `OfflineHandler` (registered in `Program.cs`
 are remembered in `localStorage` (`nxtweek.offline.get:{path}{query}`) and answered from there when the network fails,
 also from a remembered parent or wider key range; writes that fail for lack of network wait in
 `nxtweek.offline.outbox` and are sent in order before the next write, when the browser is back online, every 20 s and
-on the next start. Pending writes are laid over cached reads (`OfflineMerge`, pure and tested), so the app shows its own
+on the next start. A write across accounts (a patch on the root) is never queued,
+except a chat message (`OfflineMerge.MayQueueAcross`). Pending writes are laid over cached reads (`OfflineMerge`, pure and tested), so the app shows its own
 offline edits. `OfflineBanner` says when the app is offline and how much is waiting. Health data and photos
 (`body`, `nutritionProfile`, `progressPhotos`, `mealPhotos`, `avatarPhoto`, `MealPhotos`, `PhotoQuota`) are never kept or queued
 (`OfflineMerge.MayKeep`); Home and Week leave the calorie circles empty when the body data cannot be read. The cache is a
@@ -336,8 +347,8 @@ the open tab and a fade (`.mk-nav-fade`) under it. Its height and gap are `--mk-
 `--mk-nav-h` plus the safe area. A small panel under the button it belongs to is a `Popover` (`nxtweek.popover`).
 
 It should also behave like one (3.22, `nxtweek.js`):
-- **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs, what is left of the day
-  (`.mk-health`) and new hearts left out, since they come from body data, no copy while a panel is open, and photos dropped), and `index.html` paints it
+- **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs and what is left of the day
+  (`.mk-health`) left out, since they come from body data, new messages and hearts too, since they may be read by then, no copy while a panel is open, and photos dropped), and `index.html` paints it
   into `#mk-shell` on the next start (same day and user only) until the live Home has loaded. The page reads its data in
   parallel, and App makes sure a profile exists in the background.
 - **Transitions.** Started in the browser, before Blazor sees a navigation (`nxtweek.nav`): internal link clicks are

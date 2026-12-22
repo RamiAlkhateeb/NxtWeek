@@ -23,6 +23,25 @@ public class OfflineMergeTests
     [InlineData("users", false)]
     public void Keeps_only_non_private_paths(string path, bool expected) => Assert.Equal(expected, OfflineMerge.MayKeep(path));
 
+    [Theory]
+    [InlineData("PATCH", "", """{"users/a/chats/b/1":{"text":"Hi"},"users/b/chatInbox/a/last":{"text":"Hi"}}""", true)]
+    [InlineData("PATCH", "", """{"users/a/chats/b/1":{"text":"Hi"},"users/a/friendIds":["b"]}""", false)]
+    [InlineData("PATCH", "", """{"users/a":null}""", false)]
+    [InlineData("PATCH", "", """{"users/b/chats/a":null}""", false)]
+    [InlineData("PATCH", "", "{}", false)]
+    [InlineData("PATCH", "", null, false)]
+    [InlineData("PUT", "", """{"users/a/chats/b/1":{"text":"Hi"}}""", false)]
+    public void Of_changes_across_accounts_only_chat_messages_wait(string method, string path, string? body, bool expected) =>
+        Assert.Equal(expected, OfflineMerge.MayQueueAcross(method, path, body));
+
+    [Fact]
+    public void A_waiting_chat_message_shows_in_the_chat()
+    {
+        var write = new PendingWrite { Method = "PATCH", Path = "", Body = """{"users/a/chats/b/2":{"text":"Two","mine":true},"users/b/chats/a/2":{"text":"Two"}}""" };
+        var read = OfflineMerge.Apply(System.Text.Json.Nodes.JsonNode.Parse("""{"1":{"text":"One"}}"""), "users/a/chats/b", "?orderBy=%22$key%22&limitToLast=50", [write]);
+        Assert.Equal(["One", "Two"], read!.AsObject().Select(m => m.Value!["text"]!.GetValue<string>()));
+    }
+
     [Fact]
     public void Path_is_unescaped_and_only_for_the_database()
     {

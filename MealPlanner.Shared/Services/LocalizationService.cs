@@ -200,7 +200,6 @@ public class LocalizationService : ILocalizationService
         ["nav_week"] = new() { ["ar"] = "الأسبوع", ["en"] = "Week", ["de"] = "Woche" },
         ["nav_meals"] = new() { ["ar"] = "الوجبات", ["en"] = "Meals", ["de"] = "Gerichte" },
         // {0} = number of pending friend requests
-        ["nav_friends_requests"] = new() { ["ar"] = "{0} طلبات صداقة", ["en"] = "{0} friend requests", ["de"] = "{0} Freundschaftsanfragen" },
 
         // Settings
         ["settings_title"] = new() { ["ar"] = "الإعدادات", ["en"] = "Settings", ["de"] = "Einstellungen" },
@@ -535,7 +534,6 @@ public class LocalizationService : ILocalizationService
         ["nut_meal_times"] = new() { ["ar"] = "أوقات الوجبات", ["en"] = "Meal times", ["de"] = "Mahlzeiten-Zeiten" },
         ["nut_meal_times_hint"] = new() { ["ar"] = "فعّل الوجبات التي تأكلها وحدّد أوقاتها المعتادة. تُرتَّب الوجبات حسب الوقت. يبقى ما خطّطته في وجبة تطفئها محفوظًا.", ["en"] = "Turn on the meals you eat and set your usual times. Meals are sorted by time. Food planned in a meal you turn off is kept.", ["de"] = "Schalte die Mahlzeiten ein, die du isst, und stelle deine üblichen Zeiten ein. Die Mahlzeiten werden nach Zeit sortiert. Geplantes Essen in einer ausgeschalteten Mahlzeit bleibt erhalten." },
         ["nut_save_error"] = new() { ["ar"] = "تعذّر الحفظ. تحقّق من الاتصال وحاول مرة أخرى.", ["en"] = "Couldn't save. Check your connection and try again.", ["de"] = "Speichern fehlgeschlagen. Prüfe deine Verbindung und versuch es erneut." },
-        ["nut_friends_requests"] = new() { ["ar"] = "الأصدقاء، طلبات جديدة: {0}", ["en"] = "Friends, new requests: {0}", ["de"] = "Freunde, neue Anfragen: {0}" },
         ["settings_you"] = new() { ["ar"] = "أنت", ["en"] = "You", ["de"] = "Du" },
         ["settings_app"] = new() { ["ar"] = "التطبيق", ["en"] = "App", ["de"] = "App" },
         ["settings_targets_meta"] = new() { ["ar"] = "{0} سعرة · {1} غ بروتين", ["en"] = "{0} kcal · {1} g protein", ["de"] = "{0} kcal · {1} g Eiweiß" },
@@ -925,6 +923,21 @@ public class LocalizationService : ILocalizationService
         ["invite_copy_link"] = new() { ["ar"] = "نسخ الرابط", ["en"] = "Copy link", ["de"] = "Link kopieren" },
         ["invite_link_copied"] = new() { ["ar"] = "تم نسخ الرابط.", ["en"] = "Link copied.", ["de"] = "Link kopiert." },
         ["invite_sign_in"] = new() { ["ar"] = "أو سجّل الدخول ببريدك", ["en"] = "Or sign in with your email", ["de"] = "Oder mit deiner E-Mail anmelden" },
+        ["nut_comment_on"] = new() { ["ar"] = "تعليق على {0}", ["en"] = "Comment on {0}", ["de"] = "{0} kommentieren" },
+        ["nut_chat_with"] = new() { ["ar"] = "محادثة مع {0}", ["en"] = "Chat with {0}", ["de"] = "Chat mit {0}" },
+        ["nut_chat_new_from"] = new() { ["ar"] = "رسالة جديدة من {0}", ["en"] = "New message from {0}", ["de"] = "Neue Nachricht von {0}" },
+        ["nut_chat_one"] = new() { ["ar"] = "{0}: {1}", ["en"] = "{0}: {1}", ["de"] = "{0}: {1}" },
+        ["nut_chat_many"] = new() { ["ar"] = "محادثات فيها رسائل جديدة: {0}", ["en"] = "{0} chats with new messages", ["de"] = "{0} Chats mit neuen Nachrichten" },
+        ["nut_chat_empty"] = new() { ["ar"] = "اكتب إلى {0} عن وجباتكما. لا ترسل هنا كلمات مرور أو أي معلومات سرية.", ["en"] = "Write to {0} about your meals. Don’t send passwords or anything secret here.", ["de"] = "Schreib {0} über eure Gerichte. Sende hier keine Passwörter oder Geheimnisse." },
+        ["nut_chat_ph"] = new() { ["ar"] = "رسالة", ["en"] = "Message", ["de"] = "Nachricht" },
+        ["nut_chat_send"] = new() { ["ar"] = "إرسال", ["en"] = "Send", ["de"] = "Senden" },
+        ["nut_chat_you"] = new() { ["ar"] = "أنت", ["en"] = "You", ["de"] = "Du" },
+        ["nut_chat_unquote"] = new() { ["ar"] = "إزالة الوجبة من الرسالة", ["en"] = "Remove the meal from the message", ["de"] = "Gericht aus der Nachricht entfernen" },
+        ["nut_chat_earlier"] = new() { ["ar"] = "عرض الرسائل الأقدم", ["en"] = "Show earlier messages", ["de"] = "Frühere Nachrichten anzeigen" },
+        ["nut_chat_not_sent"] = new() { ["ar"] = "لم تُرسل الرسالة. حاول مرة أخرى.", ["en"] = "Message not sent. Please try again.", ["de"] = "Nachricht nicht gesendet. Bitte versuch es noch einmal." },
+        ["nut_chat_not_friends"] = new() { ["ar"] = "يمكنك الكتابة إلى أصدقائك فقط.", ["en"] = "You can only write to your friends.", ["de"] = "Du kannst nur deinen Freunden schreiben." },
+        ["nut_yesterday"] = new() { ["ar"] = "أمس", ["en"] = "Yesterday", ["de"] = "Gestern" },
+        ["nut_friends_news"] = new() { ["ar"] = "جديد من الأصدقاء: {0}", ["en"] = "New from friends: {0}", ["de"] = "Neu von Freunden: {0}" },
         ["nut_always_on"] = new() { ["ar"] = "مفعّلة دائمًا", ["en"] = "Always on", ["de"] = "Immer an" },
         ["nut_daily_targets"] = new() { ["ar"] = "الأهداف اليومية", ["en"] = "Daily targets", ["de"] = "Tagesziele" },
         // {0} = age, {1} = height in cm, {2} = weight in kg

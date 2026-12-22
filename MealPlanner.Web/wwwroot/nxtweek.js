@@ -751,6 +751,48 @@ window.nxtweek.dragMeal = (() => {
 })();
 
 
+// The chat (ChatPage) fills exactly what the keyboard and the offline banner leave free, so its header stays in view and
+// its text box sits on the keyboard, whether the browser shrinks the page or slides it. Enter sends on a computer; on a
+// phone it starts a new line. The keyboard stays open while sending.
+window.nxtweek.chat = (() => {
+    let root = null, stop = null;
+    const field = () => root?.querySelector('textarea');
+    const fit = () => { const f = field(); if (f) { f.style.height = 'auto'; f.style.height = Math.min(f.scrollHeight + 2, 140) + 'px'; } };
+    const close = () => { stop?.(); stop = root = null; };
+    return {
+        open(el) {
+            close();
+            if (!el) return;
+            root = el;
+            const vv = window.visualViewport;
+            const place = () => {
+                const banner = document.querySelector('.mk-offline')?.offsetHeight ?? 0;
+                el.style.setProperty('--chat-top', (vv?.offsetTop ?? 0) + banner + 'px');
+                el.style.setProperty('--chat-h', (vv?.height ?? window.innerHeight) - banner + 'px');
+            };
+            const later = () => { place(); setTimeout(place, 400); };
+            const abort = new AbortController(), on = { signal: abort.signal };
+            vv?.addEventListener('resize', place, on);
+            vv?.addEventListener('scroll', place, on);
+            for (const name of ['online', 'offline', 'orientationchange']) window.addEventListener(name, later, on);
+            el.addEventListener('input', fit, on);
+            el.addEventListener('mousedown', e => { if (e.target.closest('.mk-chat-send')) e.preventDefault(); }, on);
+            el.addEventListener('keydown', e => {
+                if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.target !== field() || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+                e.preventDefault();
+                field().form.requestSubmit();
+            }, on);
+            later();
+            stop = () => abort.abort();
+        },
+        close,
+        fit,
+        focus: () => field()?.focus({ preventScroll: true }),
+        toEnd: () => requestAnimationFrame(() => { const list = root?.querySelector('.mk-chat-scroll'); if (list) list.scrollTop = 0; }),
+        seen: () => document.visibilityState === 'visible'
+    };
+})();
+
 // ---------------------------------------------------------------------------------------------------------------
 // Navigation that feels native, without slowing Blazor down:
 // - going deeper slides the new screen in from the reading end, going back slides it out (View Transitions; the tab
@@ -764,7 +806,7 @@ window.nxtweek.dragMeal = (() => {
 window.nxtweek.nav = (() => {
     const tabRoots = ['/', '/week', '/meals', '/shopping'];
     // The same map is in BottomNav.razor.
-    const children = { '/': ['/friends', '/invite', '/progress', '/settings', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
+    const children = { '/': ['/friends', '/invite', '/chat', '/progress', '/settings', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
     const pathOf = href => new URL(href, location.href).pathname.replace(/\/+$/, '') || '/';
     const tabOf = path => tabRoots.includes(path) ? path
         : Object.keys(children).find(root => children[root].some(c => path === c || path.startsWith(c + '/'))) ?? null;
@@ -1021,7 +1063,7 @@ window.nxtweek.pullRefresh = (() => {
 
 // Opening the app on Home shows it as it was left, at once, while .NET starts (index.html paints the saved copy into
 // #mk-shell). Home saves a copy when it has loaded today; nothing derived from body data is kept: the arcs of the calorie
-// circles and what is left of the day (.mk-health) are left out, so are new hearts (they may be read by then), and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
+// circles and what is left of the day (.mk-health) are left out, so are new messages and hearts (they may be read by then), and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
 window.nxtweek.shell = (() => {
     let timer = 0;
     const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -1033,7 +1075,7 @@ window.nxtweek.shell = (() => {
                     const shell = document.querySelector('#app .app-shell');
                     if (!shell || document.querySelector('.nxt-sheet-backdrop, .mk-pop') || !document.querySelector('#app .mk-home')) return;
                     const copy = shell.cloneNode(true);
-                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-heart, .mk-cal-arc, .mk-drag-ghost')
+                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-friend, .mk-cal-arc, .mk-drag-ghost')
                         .forEach(n => n.remove());
                     copy.querySelectorAll('.mk-health').forEach(n => { n.textContent = '\u00a0'; });
                     copy.querySelectorAll('img[src^="data:"]').forEach(n => n.removeAttribute('src'));
@@ -1061,7 +1103,7 @@ window.nxtweek.shell = (() => {
 // iPhone feedback for the main taps happens inside the tap (iOS ignores it later); Android vibrates from the app code.
 document.addEventListener('click', e => {
     if (!window.nxtweek.haptic.ios) return;
-    if (e.target.closest?.('.mk-check, .mk-eat, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row, .mk-heart'))
+    if (e.target.closest?.('.mk-check, .mk-eat, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row, button.mk-heart, .mk-chat-send'))
         window.nxtweek.buzz(10);
 }, true);
 
