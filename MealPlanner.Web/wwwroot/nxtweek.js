@@ -156,7 +156,7 @@ async function updateServiceWorker() {
 (function sheetKeyboardSupport() {
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    const backdrops = document.querySelectorAll('.nxt-sheet-backdrop');
+    const backdrops = document.querySelectorAll('.nxt-sheet-backdrop, .mk-pop-veil');
     const top = backdrops[backdrops.length - 1];
     if (top) { e.preventDefault(); top.click(); }
   });
@@ -333,41 +333,6 @@ window.nxtweek.squareJpeg = (dataUrl, size) => new Promise(resolve => {
   img.src = dataUrl;
 });
 
-// The Week day strip: one page per week in a horizontal scroller that snaps. Reports which week is showing
-// once a swipe settles; scrolls to a week when the page changes it. RTL scrollers count leftwards (negative).
-window.nxtweek.weekPager = (() => {
-  const watched = new Map();
-  let next = 1;
-  const index = el => Math.round(Math.abs(el.scrollLeft) / Math.max(1, el.clientWidth));
-  return {
-    watch(el, dotnetRef) {
-      const id = next++;
-      let timer = 0, last = -1;
-      const settle = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          const i = index(el);
-          if (i !== last && el.dataset.programmatic !== '1') dotnetRef.invokeMethodAsync('WeekSettled', i).catch(() => {});
-          last = i;
-          el.dataset.programmatic = '';
-        }, 120);
-      };
-      el.addEventListener('scroll', settle, { passive: true });
-      watched.set(id, () => { el.removeEventListener('scroll', settle); clearTimeout(timer); });
-      return id;
-    },
-    show(el, i, smooth) {
-      const rtl = getComputedStyle(el).direction === 'rtl';
-      const left = (rtl ? -1 : 1) * i * el.clientWidth;
-      if (Math.abs(el.scrollLeft - left) < 2) return;
-      el.dataset.programmatic = '1';
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollTo({ left, behavior: smooth && !reduce ? 'smooth' : 'auto' });
-    },
-    unwatch(id) { watched.get(id)?.(); watched.delete(id); }
-  };
-})();
-
 // Shares text through the phone's share sheet (WhatsApp, Messages…); where there is none, copies it.
 // Returns "shared", "copied", "cancelled" or "failed".
 window.nxtweek.shareText = async (title, text) => {
@@ -537,42 +502,54 @@ window.nxtweek.swipeRows = (() => {
     };
 })();
 
-// Long press: holding an element for `ms` calls back once (with a buzz) and the click that follows is swallowed,
-// so a long press never also counts as a tap. Moving the finger, lifting it early or leaving cancels it.
-window.nxtweek.longPress = (() => {
+// Swipe the week grid (.mk-wk) sideways for another week: towards the reading start for a later one. The grid follows the
+// finger a little; vertical scrolling, taps and a lifted meal (dragMeal) are left alone.
+window.nxtweek.swipeWeeks = (() => {
     const watched = new Map();
     let next = 1;
     return {
-        watch(el, dotnetRef, method, ms = 500) {
+        watch(root, dotnetRef, method) {
             const id = next++;
-            let timer = 0, x = 0, y = 0, fired = false;
-            const cancel = () => { clearTimeout(timer); timer = 0; el.classList.remove('is-pressing'); };
-            const down = e => {
-                if (e.button !== undefined && e.button > 0) return;
-                fired = false; x = e.clientX; y = e.clientY;
-                el.classList.add('is-pressing');
-                timer = setTimeout(() => {
-                    timer = 0; fired = true;
-                    el.classList.remove('is-pressing');
-                    window.nxtweek.buzz(20);
-                    dotnetRef.invokeMethodAsync(method).catch(() => { });
-                }, ms);
+            let s = null;
+            const dragging = () => document.documentElement.classList.contains('mk-is-dragging');
+            const start = e => {
+                const grid = e.target.closest?.('.mk-wk');
+                s = grid && e.touches.length === 1 ? { grid, x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now(), dx: 0, active: false } : null;
             };
-            const move = e => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 10) cancel(); };
-            const click = e => { if (fired) { fired = false; e.stopImmediatePropagation(); e.preventDefault(); } };
-            const menu = e => e.preventDefault();
-            el.addEventListener('pointerdown', down);
-            el.addEventListener('pointermove', move);
-            ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.addEventListener(t, cancel));
-            el.addEventListener('click', click, true);
-            el.addEventListener('contextmenu', menu);
+            const move = e => {
+                if (!s) return;
+                if (dragging()) { s.grid.style.transform = ''; s = null; return; }
+                const dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
+                if (!s.active) {
+                    if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { s = null; return; }
+                    if (Math.abs(dx) < 12) return;
+                    s.active = true;
+                    s.grid.style.transition = 'none';
+                }
+                s.dx = dx;
+                s.grid.style.transform = `translateX(${dx * 0.35}px)`;
+                if (e.cancelable) e.preventDefault();
+            };
+            const end = () => {
+                if (!s) return;
+                const st = s; s = null;
+                if (!st.active) return;
+                st.grid.style.transition = 'transform .18s ease-out';
+                st.grid.style.transform = '';
+                const fast = Math.abs(st.dx) > 30 && Math.abs(st.dx) / Math.max(1, performance.now() - st.t) > 0.4;
+                if (Math.abs(st.dx) < 70 && !fast) return;
+                const later = (getComputedStyle(root).direction === 'rtl') ? st.dx > 0 : st.dx < 0;
+                dotnetRef.invokeMethodAsync(method, later ? 1 : -1).catch(() => { });
+            };
+            root.addEventListener('touchstart', start, { passive: true });
+            root.addEventListener('touchmove', move, { passive: false });
+            root.addEventListener('touchend', end);
+            root.addEventListener('touchcancel', end);
             watched.set(id, () => {
-                cancel();
-                el.removeEventListener('pointerdown', down);
-                el.removeEventListener('pointermove', move);
-                ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.removeEventListener(t, cancel));
-                el.removeEventListener('click', click, true);
-                el.removeEventListener('contextmenu', menu);
+                root.removeEventListener('touchstart', start);
+                root.removeEventListener('touchmove', move);
+                root.removeEventListener('touchend', end);
+                root.removeEventListener('touchcancel', end);
             });
             return id;
         },
@@ -580,10 +557,31 @@ window.nxtweek.longPress = (() => {
     };
 })();
 
-// Drag a meal: hold a filled slot card ([data-drag-slot]) until it lifts, then drag it onto another slot of the day
-// ([data-drop-slot]) or a day in the strip ([data-drop-day]). Before it lifts, moving the finger scrolls as usual; once
+// A panel that opens under the button it belongs to (Popover.razor): centred on the button as far as the screen allows, and
+// above it when there is no room between the button and the tab bar. Closing gives the focus back to the button.
+window.nxtweek.popover = {
+    open(panel, anchorId) {
+        const anchor = document.getElementById(anchorId);
+        if (!panel) return;
+        if (anchor) {
+            const r = anchor.getBoundingClientRect(), gap = 8, edge = 14;
+            const w = panel.offsetWidth, h = panel.offsetHeight;
+            const floor = (document.querySelector('.mk-nav')?.getBoundingClientRect().top ?? window.innerHeight) - gap;
+            const left = Math.max(edge, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - edge));
+            const above = r.bottom + gap + h > floor && r.top - gap - h > edge;
+            const top = above ? r.top - gap - h : Math.max(edge, Math.min(r.bottom + gap, floor - h));
+            Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, insetInlineEnd: 'auto', transformOrigin: `${r.left + r.width / 2 - left}px ${above ? '100%' : '0'}` });
+        }
+        panel.classList.add('is-placed');
+        panel.focus({ preventScroll: true });
+    },
+    closed(anchorId) { document.getElementById(anchorId)?.focus({ preventScroll: true }); }
+};
+
+// Drag a meal: hold a filled cell of the week grid ([data-cell][data-drag]) until it lifts, then drag it onto any other
+// cell ([data-cell], "yyyy-MM-dd/Slot"). Before it lifts, moving the finger scrolls as usual; once
 // lifted the page does not scroll (it creeps near the top and bottom edges instead). Release over a target calls
-// dotnetRef[method](fromSlot, toDay | null, toSlot | null); anywhere else puts it back. The click that follows is swallowed.
+// dotnetRef[method](fromCell, toCell); anywhere else puts it back. The click that follows is swallowed.
 window.nxtweek.dragMeal = (() => {
     const watched = new Map();
     let next = 1;
@@ -591,19 +589,19 @@ window.nxtweek.dragMeal = (() => {
     return {
         watch(root, dotnetRef, method, holdMs = 380) {
             const id = next++;
-            let s = null; // { el, slot, x, y, timer, lifted, ghost, dx, dy, target, raf, lastX, lastY }
+            let s = null; // { el, cell, x, y, timer, lifted, ghost, dx, dy, target, raf, lastX, lastY }
             const targetAt = (x, y) => {
                 const hit = document.elementFromPoint(x, y);
-                const t = hit?.closest?.('[data-drop-slot], [data-drop-day]');
+                const t = hit?.closest?.('[data-cell]');
                 return t && t !== s.el && !t.closest('[inert]') ? t : null;
             };
             const lift = () => {
                 s.timer = 0; s.lifted = true;
                 const r = s.el.getBoundingClientRect();
                 const g = s.el.cloneNode(true);
-                g.removeAttribute('data-drop-slot'); g.removeAttribute('data-drag-slot');
+                g.removeAttribute('data-cell'); g.removeAttribute('data-drag');
                 g.classList.add('mk-drag-ghost');
-                Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', margin: 0, pointerEvents: 'none', zIndex: 2000 });
+                Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, pointerEvents: 'none', zIndex: 2000 });
                 document.body.appendChild(g);
                 s.ghost = g; s.dx = s.x - r.left; s.dy = s.y - r.top;
                 s.el.classList.add('is-lifted');
@@ -647,7 +645,7 @@ window.nxtweek.dragMeal = (() => {
                 const t = drop ? st.target : null;
                 if (t) {
                     st.ghost.remove();
-                    dotnetRef.invokeMethodAsync(method, st.slot, t.dataset.dropDay ?? null, t.dataset.dropSlot ?? null).catch(() => { });
+                    dotnetRef.invokeMethodAsync(method, st.cell, t.dataset.cell).catch(() => { });
                 } else if (reduce()) {
                     st.ghost.remove();
                 } else {
@@ -658,15 +656,15 @@ window.nxtweek.dragMeal = (() => {
                 }
             };
             const begin = (el, x, y) => {
-                s = { el, slot: el.dataset.dragSlot, x, y, lastX: x, lastY: y, lifted: false, target: null };
+                s = { el, cell: el.dataset.cell, x, y, lastX: x, lastY: y, lifted: false, target: null };
                 s.timer = setTimeout(lift, holdMs);
             };
             const pending = (x, y) => s && !s.lifted && Math.hypot(x - s.x, y - s.y) > 8;
             // touch
             const tStart = e => {
                 if (e.touches.length !== 1) return finish(false);
-                const el = e.target.closest?.('[data-drag-slot]');
-                if (!el || !root.contains(el) || e.target.closest('.mk-checkin button')) return;
+                const el = e.target.closest?.('[data-cell][data-drag]');
+                if (!el || !root.contains(el)) return;
                 begin(el, e.touches[0].clientX, e.touches[0].clientY);
             };
             const tMove = e => {
@@ -679,8 +677,8 @@ window.nxtweek.dragMeal = (() => {
             // mouse (desktop)
             const mDown = e => {
                 if (e.button !== 0) return;
-                const el = e.target.closest?.('[data-drag-slot]');
-                if (!el || !root.contains(el) || e.target.closest('.mk-checkin button')) return;
+                const el = e.target.closest?.('[data-cell][data-drag]');
+                if (!el || !root.contains(el)) return;
                 begin(el, e.clientX, e.clientY);
             };
             const mMove = e => {
@@ -751,8 +749,9 @@ window.nxtweek.dragMeal = (() => {
 // No LocationChanging handler is registered in .NET: with one, Blazor undoes every back navigation and redoes it after
 // the handler, which made the app jump back and forth. The layout calls ready() once and arrived() after each new page.
 window.nxtweek.nav = (() => {
-    const tabRoots = ['/', '/meals', '/settings'];
-    const children = { '/': ['/month', '/shopping', '/ai-plan', '/progress', '/review', '/friends'], '/meals': ['/meal'], '/settings': [] };
+    const tabRoots = ['/', '/week', '/meals', '/shopping'];
+    // The same map is in BottomNav.razor.
+    const children = { '/': ['/friends', '/progress', '/settings', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
     const pathOf = href => new URL(href, location.href).pathname.replace(/\/+$/, '') || '/';
     const tabOf = path => tabRoots.includes(path) ? path
         : Object.keys(children).find(root => children[root].some(c => path === c || path.startsWith(c + '/'))) ?? null;
@@ -969,7 +968,7 @@ window.nxtweek.pullRefresh = (() => {
     window.addEventListener('touchstart', e => {
         s = null;
         if (!current || busy || e.touches.length !== 1 || window.scrollY > 0) return;
-        if (e.target.closest?.('.nxt-sheet-backdrop, .mk-addbar, input, textarea')) return;
+        if (e.target.closest?.('.nxt-sheet-backdrop, .mk-pop-veil, .mk-pop, .mk-addtop, input, textarea')) return;
         s = { x: e.touches[0].clientX, y: e.touches[0].clientY, active: false, armed: false };
     }, { passive: true });
     window.addEventListener('touchmove', e => {
@@ -1006,9 +1005,9 @@ window.nxtweek.pullRefresh = (() => {
     };
 })();
 
-// Opening the app on Week shows the week as it was left, at once, while .NET starts (index.html paints the saved copy
-// into #mk-shell). Week saves a copy when it has loaded today; nothing derived from body data is kept: the rings' numbers
-// and arcs and the day strip's progress arcs are blanked. Photos (data URLs) are dropped to keep it small.
+// Opening the app on Home shows it as it was left, at once, while .NET starts (index.html paints the saved copy into
+// #mk-shell). Home saves a copy when it has loaded today; nothing derived from body data is kept: the arcs of the calorie
+// circles are left out, and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
 window.nxtweek.shell = (() => {
     let timer = 0;
     const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -1018,13 +1017,10 @@ window.nxtweek.shell = (() => {
             timer = setTimeout(() => {
                 try {
                     const shell = document.querySelector('#app .app-shell');
-                    if (!shell || document.querySelector('.nxt-sheet-backdrop')) return;
+                    if (!shell || document.querySelector('.nxt-sheet-backdrop, .mk-pop') || !document.querySelector('#app .mk-home')) return;
                     const copy = shell.cloneNode(true);
-                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-ring-arc, .mk-mini-arc, .mk-tp-more, .mk-drag-ghost')
+                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-cal-arc, .mk-drag-ghost')
                         .forEach(n => n.remove());
-                    copy.querySelectorAll('.mk-ring-centre, .mk-ring-left').forEach(n => { n.textContent = ''; });
-                    // a copy loses the strip's sideways scroll: keep only the week on screen
-                    copy.querySelectorAll('.mk-dstrip-week[aria-hidden="true"]').forEach(n => n.remove());
                     copy.querySelectorAll('img[src^="data:"]').forEach(n => n.removeAttribute('src'));
                     copy.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
                     const html = copy.outerHTML;
@@ -1050,7 +1046,7 @@ window.nxtweek.shell = (() => {
 // iPhone feedback for the main taps happens inside the tap (iOS ignores it later); Android vibrates from the app code.
 document.addEventListener('click', e => {
     if (!window.nxtweek.haptic.ios) return;
-    if (e.target.closest?.('.mk-check, .mk-next .mk-btn, .mk-ring-figure.is-tap, .mk-buy-chip, .mk-trip-start, .mk-checkin .mk-btn, .mk-quickadd-add, .mk-pick-row'))
+    if (e.target.closest?.('.mk-check, .mk-tick, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row'))
         window.nxtweek.buzz(10);
 }, true);
 

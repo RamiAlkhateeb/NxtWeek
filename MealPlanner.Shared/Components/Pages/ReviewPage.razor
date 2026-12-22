@@ -37,7 +37,7 @@
     else
     {
         var summary = WeeklySummary.For(monday, monday.AddDays(7), days, profile, NutritionFor, prefs);
-        var logged = DayStatus.Stamps(monday, days, prefs);
+        var logged = DayStatus.Stamps(monday, days, Today, prefs);
         <main class="mk-stack">
             <section class="mk-card mk-review-hero">
                 <span class="mk-subtitle">@Loc.T("nut_review_of", $"{DayMonth(monday)} – {DayMonth(monday.AddDays(6))}")</span>
@@ -49,7 +49,7 @@
                     @for (var i = 0; i < 7; i++)
                     {
                         var date = monday.AddDays(i);
-                        var yes = DayStatus.DayLogged(days.GetValueOrDefault(date), prefs);
+                        var yes = DayStatus.DayLogged(days.GetValueOrDefault(date), prefs, date < Today);
                         <div role="listitem" aria-label="@($"{Loc.GetDayName(date.DayOfWeek)}: {(yes ? Loc["nut_days_logged"] : Loc["nut_no_data"])}")">
                             <i class="@(yes ? "is-yes" : "")" aria-hidden="true">
                                 @if (yes) { <svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg> }
@@ -222,7 +222,7 @@
             await NutritionStore.ShareReviewAsync(uid, new SharedReview
             {
                 Monday = monday,
-                DaysLogged = DayStatus.Stamps(monday, days, prefs),
+                DaysLogged = DayStatus.Stamps(monday, days, Today, prefs),
                 TopMealId = topMeal?.Meal.Id,
                 TopMealName = topMeal?.Meal.Name
             });
@@ -242,7 +242,7 @@
             var changed = await DayPlan.CopyWeekAsync(uid, monday, target, Today);
             var open = changed.Count > 0 ? changed.Min(d => d.Date) : (target < Today ? Today : target);
             var toast = Uri.EscapeDataString(Loc[changed.Count > 0 ? "nut_week_copied" : "nut_nothing_copied"]);
-            Nav.NavigateTo($"/?day={open:yyyy-MM-dd}&toast={toast}");
+            Nav.NavigateTo($"/week?day={open:yyyy-MM-dd}&toast={toast}");
         }
         catch { Toasts.Show(Loc["nut_save_error"], isError: true); }
         finally { isBusy = false; }

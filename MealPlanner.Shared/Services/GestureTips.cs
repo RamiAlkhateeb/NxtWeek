@@ -4,7 +4,7 @@ using Microsoft.JSInterop;
 namespace MealPlanner.Shared.Services;
 
 /// <summary>
-/// One-time tips that teach a gesture (swipe to buy, hold the water ring, drag a meal, fold a store). Each shows until the
+/// One-time tips that teach a gesture (swipe to buy, drag a meal, fold a store). Each shows until the
 /// user taps "Got it" or uses the gesture, then never again on this device (<c>nxtweek.tipsSeen</c>, a convenience only:
 /// a cleared browser shows the tips once more).
 /// </summary>
@@ -12,7 +12,6 @@ public sealed class GestureTips(IJSRuntime js)
 {
     public const string SwipeBuy = "swipe-buy";
     public const string FoldStore = "fold-store";
-    public const string HoldWater = "hold-water";
     public const string DragMeal = "drag-meal";
     private const string StorageKey = "nxtweek.tipsSeen";
 

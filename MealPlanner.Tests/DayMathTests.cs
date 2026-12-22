@@ -74,7 +74,7 @@ public class DayMathTests
 
         Assert.Equal(520, totals.Planned.Kcal);
         Assert.Equal([MealSlot.Snack], DayMath.EmptySlots(day, prefs));
-        Assert.Equal(DayDot.Planned, DayStatus.DotFor(day, prefs));
+        Assert.False(DayStatus.DayComplete(day, prefs));
     }
 
     [Fact]

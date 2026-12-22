@@ -12,10 +12,11 @@
 @implements IDisposable
 
 @* Three groups: You (profile, meal times, tracking), App (language, look, install, Advanced with the
-   Gemini key) and Account. Friends opens from the Week header. *@
+   Gemini key) and Account. Settings and Friends open from the menu on Home. *@
 <div class="mk-page mk-settings" dir="@Loc.Direction">
     <header class="mk-header">
-        <div class="mk-header-row">
+        <div class="mk-header-row is-start">
+            <BackButton Fallback="/" />
             <div class="mk-title-block"><h1 class="mk-title">@Loc["settings_title"]</h1></div>
         </div>
     </header>

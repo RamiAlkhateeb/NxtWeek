@@ -3,7 +3,7 @@
 
 @* The one sheet for filling (or changing) a slot: search the whole catalog in place, or pick from
    up to three suggestions with a reason, a "Rediscover" meal, Browse all meals, or Quick add. *@
-<NxtBottomSheet IsOpen="IsOpen" Title="@(Replacing ? Loc.T("nut_change_for", SlotName) : Loc.T("nut_add_to", SlotName))" OnDismiss="Close">
+<NxtBottomSheet IsOpen="IsOpen" Title="@(Replacing ? Loc.T("nut_change_for", SlotName) : Loc.T("nut_add_to", SlotName))" Eyebrow="@DayLabel" OnDismiss="Close">
     <div class="mk-sheet-body mk-add-sheet" dir="@Loc.Direction">
         @if (!string.IsNullOrEmpty(Tip))
         {
@@ -78,6 +78,14 @@
             }
         }
 
+        @if (PlanDayHref is { Length: > 0 } planHref && string.IsNullOrWhiteSpace(query))
+        {
+            @* The assistant proposes meals for everything the day still has open. *@
+            <a class="mk-btn is-soft is-block mk-plan-day" href="@planHref">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>@Loc["nut_plan_day"]
+            </a>
+        }
+
         <div class="mk-btn-row">
             <button type="button" class="mk-btn is-soft" @onclick="OnBrowse">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10"/><path d="M17 21V3c-2.5 1.5-3.5 4-3.5 8H17"/></svg>@Loc["nut_browse"]
@@ -94,6 +102,10 @@
     [Parameter] public MealSlot Slot { get; set; }
     /// <summary>The slot's name as shown (Ramadan mode renames slots).</summary>
     [Parameter] public string? Name { get; set; }
+    /// <summary>Which day the meal is for ("Tomorrow"), above the title.</summary>
+    [Parameter] public string? DayLabel { get; set; }
+    /// <summary>The assistant's page for the whole day ("Plan my day"), when it has something to plan.</summary>
+    [Parameter] public string? PlanDayHref { get; set; }
     /// <summary>A short hint above the search, such as the iftar tip in Ramadan mode.</summary>
     [Parameter] public string? Tip { get; set; }
     /// <summary>The slot already holds a meal that the pick will replace.</summary>

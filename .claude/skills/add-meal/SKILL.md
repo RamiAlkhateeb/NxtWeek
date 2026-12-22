@@ -35,6 +35,10 @@ aisle key from `AisleService`) and `SuitableSlots`. Every dish exists once per l
 measured; the UI always shows the badge. When a seed row already exists (same id, or an older
 seed with the same name), seeding only fills nutrition, ingredient lines and slots it is missing.
 
+`ArabicSeedMeals.All()` (`MealPlanner.Shared/Services/ArabicSeedMeals.cs`) holds Arab home dishes that exist in Arabic only,
+one short entry each: ingredient ids with the amount per serving (names, units and aisles come from the table on top) and the
+nutrition worked out from exactly those amounts. Give each new one an English name and look in `photo-worker/src/dishes.js`.
+
 Built-in meals from before 3.0 get their estimated nutrition from `SeedMealNutrition.ById`
 (`MealPlanner.Shared/Services/SeedMealNutrition.cs`); a test fails if a built-in meal has no entry,
 so add one (per serving, macros adding up to the calories) whenever you add a meal to the list.

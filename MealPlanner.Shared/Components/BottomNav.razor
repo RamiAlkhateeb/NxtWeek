@@ -4,32 +4,38 @@
 @inject IUserService UserService
 @implements IDisposable
 
+@* A floating glass bar with the four tabs: Home, Week, Meals and Shopping. The page scrolls underneath and shows through;
+   the highlight slides to the open tab. Settings, Friends and Progress open from the menu on Home. *@
 @if (!IsHidden())
 {
+    var active = Array.FindIndex(Tabs, t => IsActive(t.Path));
+    <div class="mk-nav-fade" aria-hidden="true"></div>
     <nav class="mk-nav" dir="@Loc.Direction" aria-label="@Loc["app_title"]">
-        <a href="" class="mk-nav-item @(IsActive("") ? "is-active" : "")" aria-current="@(IsActive("") ? "page" : null)">
-            <span class="mk-nav-icon" aria-hidden="true">
-                <svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
-                @if (pendingRequests > 0) { <span class="mk-nav-badge" aria-label="@Loc.T("nav_friends_requests", pendingRequests)">@pendingRequests</span> }
-            </span>
-            <span class="mk-nav-label">@Loc["nav_week"]</span>
-        </a>
-        <a href="meals" class="mk-nav-item @(IsActive("meals") ? "is-active" : "")" aria-current="@(IsActive("meals") ? "page" : null)">
-            <span class="mk-nav-icon" aria-hidden="true">
-                <svg class="i" viewBox="0 0 24 24"><path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10"/><path d="M17 21V3c-2.5 1.5-3.5 4-3.5 8H17"/></svg>
-            </span>
-            <span class="mk-nav-label">@Loc["nav_meals"]</span>
-        </a>
-        <a href="settings" class="mk-nav-item @(IsActive("settings") ? "is-active" : "")" aria-current="@(IsActive("settings") ? "page" : null)">
-            <span class="mk-nav-icon" aria-hidden="true">
-                <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-            </span>
-            <span class="mk-nav-label">@Loc["nav_settings"]</span>
-        </a>
+        @if (active >= 0) { <i class="mk-nav-hl" style="--i:@active" aria-hidden="true"></i> }
+        @for (var i = 0; i < Tabs.Length; i++)
+        {
+            var tab = Tabs[i];
+            var on = i == active;
+            <a href="@tab.Path" class="mk-nav-item @(on ? "is-active" : "")" aria-current="@(on ? "page" : null)">
+                <span class="mk-nav-icon" aria-hidden="true">
+                    <svg class="i" viewBox="0 0 24 24">@((MarkupString)tab.Icon)</svg>
+                    @if (i == 0 && pendingRequests > 0) { <span class="mk-nav-badge" aria-label="@Loc.T("nav_friends_requests", pendingRequests)">@pendingRequests</span> }
+                </span>
+                <span class="mk-nav-label">@Loc[tab.Name]</span>
+            </a>
+        }
     </nav>
 }
 
 @code {
+    private static readonly (string Path, string Name, string Icon)[] Tabs =
+    [
+        ("", "nav_home", """<path d="M4 11l8-7 8 7v9H4z"/>"""),
+        ("week", "nav_week", """<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M10 10v10M15 10v10"/>"""),
+        ("meals", "nav_meals", """<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3"/><path d="M17 21V3c-3 2-4 5-4 9h4"/>"""),
+        ("shopping", "nut_shopping", """<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>""")
+    ];
+
     private int pendingRequests;
     private bool loadingRequests;
 
@@ -51,7 +57,7 @@
 
     private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
 
-    // Friends opens from the Week header, so the Week tab carries the count of requests waiting for an answer. Failing to load it is cosmetic.
+    // Friends opens from the menu on Home, so the Home tab carries the count of requests waiting for an answer. Failing to load it is cosmetic.
     private async Task RefreshRequestsAsync()
     {
         if (loadingRequests) return;
@@ -84,10 +90,12 @@
             || path.Equals("signin", StringComparison.OrdinalIgnoreCase);
     }
 
-    // Month, Shopping, Progress, Friends and the Assistant open from Week; Profile and Meal times from Settings.
+    // Friends, Progress, Settings, the Sunday review and the assistant open from Home; Month view belongs to Week.
+    // The same map is in nxtweek.nav.
     private static readonly Dictionary<string, string[]> TabChildren = new()
     {
-        [""] = ["month", "shopping", "ai-plan", "progress", "review", "friends"],
+        [""] = ["friends", "progress", "settings", "review", "ai-plan"],
+        ["week"] = ["month"],
         ["meals"] = ["meal"]
     };
 

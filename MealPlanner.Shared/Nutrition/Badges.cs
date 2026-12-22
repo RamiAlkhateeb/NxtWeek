@@ -29,7 +29,7 @@ public static class Badges
         var past = days.Where(kv => kv.Key <= today).OrderBy(kv => kv.Key).ToList();
         return
         [
-            new Badge(BadgeKind.FirstFullWeek, FullWeeks(past, prefs) > 0 ? 1 : 0, 1),
+            new Badge(BadgeKind.FirstFullWeek, FullWeeks(past, today, prefs) > 0 ? 1 : 0, 1),
             new Badge(BadgeKind.Protein7, Math.Min(ProteinDays, BestProteinRun(past, prefs, proteinTarget, nutritionFor)), ProteinDays),
             new Badge(BadgeKind.TenMeals, Math.Min(DifferentMeals, past.SelectMany(kv => kv.Value.Slots.Values)
                 .Where(e => e.Eaten && !e.Skipped && !string.IsNullOrEmpty(e.MealId)).Select(e => e.MealId!).Distinct().Count()), DifferentMeals),
@@ -38,9 +38,9 @@ public static class Badges
         ];
     }
 
-    // A Monday-to-Sunday week in which every day is logged (every meal eaten or skipped).
-    private static int FullWeeks(List<KeyValuePair<DateOnly, PlanDay>> past, MealPrefs? prefs) =>
-        past.Where(kv => DayStatus.DayLogged(kv.Value, prefs))
+    // A Monday-to-Sunday week in which every day is logged (DayStatus.DayLogged).
+    private static int FullWeeks(List<KeyValuePair<DateOnly, PlanDay>> past, DateOnly today, MealPrefs? prefs) =>
+        past.Where(kv => DayStatus.DayLogged(kv.Value, prefs, kv.Key < today))
             .GroupBy(kv => kv.Key.AddDays(-(((int)kv.Key.DayOfWeek + 6) % 7)))
             .Count(g => g.Count() == 7);
 

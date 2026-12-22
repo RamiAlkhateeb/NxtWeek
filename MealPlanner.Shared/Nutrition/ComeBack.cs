@@ -32,12 +32,12 @@ public static class ComeBack
     }
 
     /// <summary>
-    /// What to celebrate after a change to today: the day just became complete (every meal answered), or the
+    /// What to celebrate after a change to today: the day just became complete (every meal eaten), or the
     /// eaten protein just reached the target. Completing the day wins when both happen at once.
     /// </summary>
     public static Celebration After(PlanDay? before, PlanDay? after, MealPrefs? prefs, double proteinTarget, Func<string, NutritionInfo?> nutritionFor)
     {
-        if (!DayStatus.DayLogged(before, prefs) && DayStatus.DayLogged(after, prefs)) return Celebration.DayComplete;
+        if (!DayStatus.DayComplete(before, prefs) && DayStatus.DayComplete(after, prefs)) return Celebration.DayComplete;
         if (proteinTarget <= 0) return Celebration.None;
         var zero = new DailyTargets(0, 0, 0, 0, 0);
         var was = DayMath.Totals(before, zero, nutritionFor, prefs).Eaten.Protein;

@@ -1,7 +1,7 @@
 @inject ILocalizationService Loc
 @inject IMealImageService MealImages
 
-@* One slot, short enough to fit without scrolling: the two main actions first (mark as eaten or undo,
+@* One slot, short enough to fit without scrolling: the two main actions first (mark as eaten or not eaten,
    change meal), then servings and meal prep, the nutrition as one line that opens into the full grid, and
    move, copy and remove at the bottom. Swipe down (or tap outside) to close. *@
 <NxtBottomSheet IsOpen="IsOpen && Entry is not null" Eyebrow="@SlotLabel" Title="@Name" OnDismiss="OnDismiss">
@@ -10,12 +10,15 @@
         var baseNutrition = Entry.Quick is { } q
             ? new NutritionInfo { Kcal = q.Kcal, Protein = q.Protein, Carbs = q.Carbs, Fat = q.Fat, Source = NutritionSource.Manual }
             : Meal?.Nutrition;
-        var answered = Entry.Eaten || Entry.Skipped;
+        var answered = Entry.Eaten;
         <div class="mk-sheet-body mk-slot-sheet" dir="@Loc.Direction">
             <div class="mk-btn-row">
+                @if (CanEat || answered)
+                {
                 <button type="button" class="mk-btn @(answered ? "is-soft" : "")" style="flex:2 1 auto" @onclick="OnToggleEaten">
-                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>@(answered ? Loc["nut_undo"] : Loc["nut_mark_eaten"])
+                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>@(answered ? Loc["nut_not_eaten"] : Loc["nut_mark_eaten"])
                 </button>
+                }
                 <button type="button" class="mk-btn is-soft" @onclick="OnChangeMeal">@Loc["nut_replace"]</button>
             </div>
 
@@ -89,6 +92,10 @@
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public MealSlot Slot { get; set; }
     [Parameter] public string Time { get; set; } = "";
+    /// <summary>Which day it is ("Tomorrow"), before the slot and its time.</summary>
+    [Parameter] public string? DayLabel { get; set; }
+    /// <summary>Today or a past day: the meal can be marked as eaten.</summary>
+    [Parameter] public bool CanEat { get; set; } = true;
     [Parameter] public SlotEntry? Entry { get; set; }
     [Parameter] public MealCatalogItem? Meal { get; set; }
     /// <summary>Meal prep only applies to this week's shopping.</summary>
@@ -116,5 +123,12 @@
     }
 
     private string Name => Entry?.Quick?.Name ?? Meal?.Name ?? "";
-    private string SlotLabel => string.IsNullOrEmpty(Time) ? (SlotName ?? Loc["nut_slot_" + Slot]) : Loc.T("nut_slot_time", SlotName ?? Loc["nut_slot_" + Slot], Time);
+    private string SlotLabel
+    {
+        get
+        {
+            var slot = string.IsNullOrEmpty(Time) ? (SlotName ?? Loc["nut_slot_" + Slot]) : Loc.T("nut_slot_time", SlotName ?? Loc["nut_slot_" + Slot], Time);
+            return string.IsNullOrEmpty(DayLabel) ? slot : Loc.T("nut_slot_time", DayLabel, slot);
+        }
+    }
 }
