@@ -9,6 +9,8 @@
 @inject IWeekFillService WeekFill
 @inject IAuthService Auth
 @inject IUserService UserService
+@inject IHeartService HeartStore
+@inject IAvatarService AvatarStore
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject ILocalizationService Loc
@@ -66,6 +68,7 @@
            Time="@(open is { } os ? TimeOf(os.Slot) : "")"
            Entry="@(open is { } o ? EntryAt(o) : null)"
            Meal="@(open is { } m ? MealFor(EntryAt(m)) : null)"
+           Hearts="@(open is { } oh ? HeartsOn(oh) : [])"
            ShowPrep="@(open is { } op && StartOfWeek(op.Date) == StartOfWeek(Today))"
            CanEat="@(open is { } oe && oe.Date <= Today)"
            OnServings="v => UpdateOpenAsync(e => e.Servings = v)"
@@ -101,6 +104,26 @@
 
 <CelebrationOverlay Kind="celebration" Title="@celeTitle" Body="@celeBody" OnClose="() => celebration = Celebration.None" />
 
+<NxtBottomSheet IsOpen="shownHearts is not null" Title="@Loc["nut_hearts"]" OnDismiss="() => shownHearts = null">
+    @if (shownHearts is { } given)
+    {
+        <div class="mk-sheet-body mk-hearts" dir="@Loc.Direction">
+            @foreach (var h in given)
+            {
+                var heart = h;
+                <button type="button" @onclick="() => OpenHeart(heart)">
+                    <UserAvatar User="@heart.From" Name="@heart.From" Value="@heartAvatars.GetValueOrDefault(heart.From)" />
+                    <span class="mk-person-copy">
+                        <strong>@(catalog.GetValueOrDefault(heart.MealId)?.Name ?? Loc["nut_unknown_meal"])</strong>
+                        <span class="mk-subtitle"><bdi>@heart.From</bdi> · @DayLabelOf(heart.Date)</span>
+                    </span>
+                    @HeartIcon
+                </button>
+            }
+        </div>
+    }
+</NxtBottomSheet>
+
 <NxtBottomSheet IsOpen="showFill" Title="@Loc["nut_fill_gaps"]" Eyebrow="@WeekTitle" OnDismiss="() => showFill = false">
     <div class="mk-sheet-body" dir="@Loc.Direction">
         <p class="mk-subtitle">@Loc.T("nut_fill_body", Loc.Num(Gaps.Count))</p>
@@ -126,7 +149,15 @@
                 </button>
             </div>
         </div>
-        @* One line each, only when they apply: the Sunday review, and the minutes to iftar in Ramadan mode. *@
+        @* One line each, only when they apply: new hearts from friends, the Sunday review, and the minutes to iftar in Ramadan mode. *@
+        @if (!isLoading && newHearts.Count > 0)
+        {
+            <button type="button" class="mk-home-line is-heart" aria-haspopup="dialog" @onclick="ShowHeartsAsync">@HeartIcon
+                <span>@(newHearts.Count == 1
+                    ? Loc.T("nut_heart_one", NutFormat.Isolate(newHearts[0].From), catalog.GetValueOrDefault(newHearts[0].MealId)?.Name ?? Loc["nut_unknown_meal"])
+                    : Loc.T("nut_heart_many", Loc.Num(newHearts.Count)))</span>
+                <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        }
         @if (!isLoading && reviewMonday is { } rm)
         {
             <a class="mk-home-line" href="@($"review?week={rm:yyyy-MM-dd}")">@Loc["nut_review_ready"]
@@ -207,7 +238,7 @@
         var name = entry is null ? Loc["nut_add_meal"] : NameOf(entry);
         <div @key="cell.Slot" class="mk-meal @(entry is null ? "is-open" : "") @(isNext ? "is-next" : "") @StateClass(entry)">
             <button type="button" class="mk-cover" aria-label="@Loc.T("nut_slot_entry", SlotName(cell.Slot), name)" @onclick="() => OpenCell(cell)"></button>
-            <EntryPicture Entry="entry" Meal="meal" />
+            <EntryPicture Entry="entry" Meal="meal" Hearted="HeartsOn(cell).Count > 0" />
             <span class="mk-meal-copy">
                 <span class="mk-meal-slot">@LabelOf(cell.Slot)@if (isNext && entry is { Eaten: false } && UntilText(cell.Slot) is { } until) { <text> · @until</text> }</span>
                 <span class="mk-meal-name">@name@Extra(entry)</span>
@@ -234,7 +265,7 @@
         var label = Loc.T("nut_slot_entry", Loc.T("nut_slot_on_day", SlotName(cell.Slot), Loc.GetDayName(cell.Date)), entry?.Eaten == true ? $"{name}, {Loc["nut_eaten_tag"]}" : name);
         <button type="button" class="mk-ptile @(entry is null ? "is-open" : "") @StateClass(entry)" aria-label="@label" @onclick="() => OpenCell(cell)"
                 data-cell="@(draggable ? CellKey(cell) : null)" data-drag="@(draggable && entry is not null ? "1" : null)">
-            <EntryPicture Entry="entry" Meal="MealFor(entry)" />
+            <EntryPicture Entry="entry" Meal="MealFor(entry)" Hearted="HeartsOn(cell).Count > 0" />
             @if (entry is { Eaten: true } && cell.Date < Today) { <span class="mk-done" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span> }
             @if (withSlot) { <span class="mk-ptile-slot">@ShortSlotName(cell.Slot)</span> }
             @if (entry is not null) { <span class="mk-ptile-name">@name@Extra(entry)</span> }
@@ -342,6 +373,65 @@
             </div>
         </section>
     };
+
+    // ----- hearts from friends -----
+
+    private static RenderFragment HeartIcon => @<svg class="mk-heart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.8-4.7-9.3-9.7A5 5 0 0 1 12 7.4a5 5 0 0 1 9.3 3.4c-1.5 5-9.3 9.7-9.3 9.7z"/></svg>;
+
+    // Hearts on the meals in range, the ones not seen yet on this phone (nxtweek.heartsSeen), and the list being looked at.
+    private const string HeartsSeenKey = "nxtweek.heartsSeen";
+    private List<MealHeart> hearts = new(), newHearts = new();
+    private List<MealHeart>? shownHearts;
+    private Dictionary<string, string?> heartAvatars = new();
+    private HashSet<string> friendKeys = new(StringComparer.OrdinalIgnoreCase);
+    private IAsyncDisposable? heartWatch;
+
+    private IReadOnlyList<(string Key, string? Avatar)> HeartsOn(Cell cell) =>
+        hearts.Count == 0 ? [] : Hearts.For(hearts, cell.Date, EntryAt(cell)?.MealId).Select(k => (k, heartAvatars.GetValueOrDefault(k))).ToList();
+
+    // Only hearts of people who are my friends count. They are a bonus: the plan never waits for them.
+    private async Task LoadHeartsAsync()
+    {
+        if (disposed || friendKeys.Count == 0) return;
+        try
+        {
+            var all = await HeartStore.GetAsync(uid, RangeStart, RangeEnd);
+            hearts = all.Where(h => friendKeys.Contains(h.From)).ToList();
+            var unknown = hearts.Select(h => h.From).Distinct().Where(k => !heartAvatars.ContainsKey(k)).ToList();
+            foreach (var (key, avatar) in await Task.WhenAll(unknown.Select(async k => (k, await AvatarStore.GetAsync(k))))) heartAvatars[key] = avatar;
+            DateTime? seen = DateTime.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", HeartsSeenKey), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at.ToUniversalTime() : null;
+            newHearts = Hearts.New(hearts, seen, DateTime.UtcNow);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch { /* shown next time */ }
+    }
+
+    private async Task WatchHeartsAsync()
+    {
+        if (disposed || friendKeys.Count == 0 || heartWatch is not null) return;
+        heartWatch = await Live.WatchAsync(HeartService.Path(uid), LoadHeartsAsync, RangeStart.ToString("yyyy-MM-dd"));
+    }
+
+    // The line on Home opens the new hearts; from then on they are only on the meals themselves.
+    private async Task ShowHeartsAsync()
+    {
+        if (newHearts.Count == 0) return;
+        shownHearts = newHearts;
+        newHearts = new();
+        try { await JS.InvokeVoidAsync("localStorage.setItem", HeartsSeenKey, shownHearts.Max(h => h.SentAtUtc).ToString("O", System.Globalization.CultureInfo.InvariantCulture)); }
+        catch { /* announced once more next time */ }
+    }
+
+    // A heart opens its meal in the plan; one that is no longer planned that day opens the meal's page.
+    private async Task OpenHeart(MealHeart heart)
+    {
+        var cell = Slots.Select(s => new Cell(heart.Date, s)).Where(c => EntryAt(c)?.MealId == heart.MealId).Select(c => (Cell?)c).FirstOrDefault();
+        if (cell is null && !catalog.ContainsKey(heart.MealId)) return;
+        shownHearts = null;
+        if (cell is not null) open = cell;
+        else await JS.InvokeVoidAsync("nxtweek.nav.go", $"/meal/{Uri.EscapeDataString(heart.MealId)}");
+    }
 
     // ----- shared bits -----
 
@@ -548,12 +638,14 @@
             return;
         }
 
+        _ = LoadHeartsAsync();
         await CheckReviewAsync();
         await PublishShareStatsAsync();
         // Keeps the iftar countdown, and which day is today, current while the page stays open.
         clock = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
 
         await WatchWeekAsync();
+        await WatchHeartsAsync();
     }
 
     // Home and Week are one component: going from one to the other only changes what is drawn.
@@ -570,7 +662,7 @@
         var path = Nav.ToBaseRelativePath(e.Location).Split('?', '#')[0].Trim('/');
         if (path.Length > 0 && !path.Equals("week", StringComparison.OrdinalIgnoreCase)) return;   // another page takes over
         SyncTab();
-        (open, add, quick, move, panelDay, showMore) = (null, null, null, null, null, false);
+        (open, add, quick, move, panelDay, showMore, shownHearts) = (null, null, null, null, null, false, null);
         InvokeAsync(StateHasChanged);
     }
 
@@ -581,6 +673,7 @@
             var userProfile = await UserService.GetProfileAsync(uid);
             onboardingDone = userProfile?.FirstWeekAutoFilled ?? false;
             friendRequests = userProfile?.IncomingFriendRequests?.Count ?? 0;
+            friendKeys = new(userProfile?.FriendIds ?? [], StringComparer.OrdinalIgnoreCase);
             shareNutrition = userProfile?.ShareNutrition ?? false;
         }
         catch { /* offline: the week still loads or shows its error */ }
@@ -998,6 +1091,7 @@
             prefs = await prefsTask;
             profile = await profileTask;
             catalog = (await catalogTask).ToDictionary(m => m.Id);
+            _ = LoadHeartsAsync();
             loadError = false;
         }
         catch { Toasts.Show(Loc["nut_load_error"], isError: true); }
@@ -1098,6 +1192,7 @@
         disposed = true;
         clock?.Dispose();
         if (watch is not null) await watch.DisposeAsync();
+        if (heartWatch is not null) await heartWatch.DisposeAsync();
         View.WeekMonday = (WeekStart, Today);
         try
         {

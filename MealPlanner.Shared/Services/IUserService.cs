@@ -20,6 +20,8 @@ public interface IUserService
     Task LinkAuthAccountAsync(string userKey, string authUid, string email);
     Task SendFriendRequestAsync(string senderUid, string recipientUid);
     Task AcceptFriendRequestAsync(string uid, string senderUid);
+    /// <summary>Makes two people friends at once (an accepted invite link), dropping any request waiting between them, in one write.</summary>
+    Task BecomeFriendsAsync(string uid, string friendUid);
     Task DeclineFriendRequestAsync(string uid, string senderUid);
     /// <summary>Opt in or out of showing friends daily calories and protein.</summary>
     Task SetShareNutritionAsync(string uid, bool share);

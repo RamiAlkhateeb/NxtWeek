@@ -18,6 +18,7 @@ public interface IShoppingListService
 {
     /// <summary>Every store with its items, as stored (the order is not meaningful; see <see cref="ShoppingStores.Ordered"/>).</summary>
     Task<List<ShoppingShop>> GetShopsAsync(string uid);
+    /// <summary>Adds an item and remembers who added it (<paramref name="uid"/>).</summary>
     Task<ShoppingItem> AddItemAsync(string uid, string shopId, string name, ShoppingItemOptions? options = null);
     Task UpdateItemAsync(string uid, string shopId, string itemId, string name, int quantity, string? unit);
     Task SetItemBoughtAsync(string uid, string shopId, string itemId, bool isBought);
@@ -34,10 +35,13 @@ public interface IShoppingListService
     /// <summary>
     /// Ticks items as bought: they leave the list, plan items are remembered like a removal (<paramref name="dismiss"/>),
     /// and each purchase is added to the history behind "Buy again" (<paramref name="history"/>, by
-    /// <see cref="ShoppingHistory.Key"/>), all in one write.
+    /// <see cref="ShoppingHistory.Key"/>), all in one write. <paramref name="bought"/> keeps the items for "Bought today"
+    /// (by item id; null forgets an old one).
     /// </summary>
     Task BuyItemsAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items, IReadOnlyDictionary<string, int> dismiss,
-        IReadOnlyDictionary<string, ShoppingHistoryEntry> history);
+        IReadOnlyDictionary<string, ShoppingHistoryEntry> history, IReadOnlyDictionary<string, BoughtItem?>? bought = null);
+    /// <summary>What was bought in the last days, by item id (see <see cref="BoughtToday"/>).</summary>
+    Task<Dictionary<string, BoughtItem>> GetBoughtAsync(string uid);
     /// <summary>What the household bought before, by <see cref="ShoppingHistory.Key"/>.</summary>
     Task<Dictionary<string, ShoppingHistoryEntry>> GetHistoryAsync(string uid);
     /// <summary>Takes a thing out of the "Buy again" suggestions (it comes back when it is bought again).</summary>
@@ -47,8 +51,8 @@ public interface IShoppingListService
     /// <summary>Plan items removed before 3.17 (by ingredient key, with the amount needed then); no longer read by the app.</summary>
     Task<Dictionary<string, int>> GetDismissedAsync(string uid);
     /// <summary>
-    /// Puts removed or bought items back where they were (Undo), forgetting their dismissals and putting the history back
-    /// as it was (a null entry is deleted), in one write.
+    /// Puts removed or bought items back where they were (Undo, "Put back"), forgetting their dismissals and purchases and
+    /// putting the history back as it was (a null entry is deleted), in one write.
     /// </summary>
     Task RestoreItemsAsync(string uid, IEnumerable<(string ShopId, ShoppingItem Item)> items, IEnumerable<string> undismiss,
         IReadOnlyDictionary<string, ShoppingHistoryEntry?>? history = null);

@@ -31,6 +31,23 @@ public static class ShoppingHistory
     };
 
     /// <summary>
+    /// The entry after taking back the purchase made at <paramref name="boughtAtUtc"/>, which found
+    /// <paramref name="before"/>: exactly as before when nothing was bought since, else one purchase less. Null when
+    /// nothing is left to remember.
+    /// </summary>
+    public static ShoppingHistoryEntry? TakeBack(ShoppingHistoryEntry? current, ShoppingHistoryEntry? before, DateTime boughtAtUtc)
+    {
+        if (current is not { Count: > 1 }) return before is { Count: 0 } ? before : null;   // a staple hidden before it was ever bought stays hidden
+        var latest = current.LastUtc == boughtAtUtc;
+        if (latest && before?.Count == current.Count - 1) return before;
+        return new()
+        {
+            Name = current.Name, Count = current.Count - 1, FirstUtc = current.FirstUtc, LastUtc = latest ? before?.LastUtc ?? current.LastUtc : current.LastUtc,
+            Quantity = current.Quantity, Unit = current.Unit, Aisle = current.Aisle, Hidden = current.Hidden
+        };
+    }
+
+    /// <summary>
     /// True when a thing bought at least twice is due again: as long since the last time as it usually is between two
     /// purchases (a little early counts).
     /// </summary>

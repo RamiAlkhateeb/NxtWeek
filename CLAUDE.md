@@ -75,6 +75,9 @@ nxtweek.theme
 | Which store an item goes to, by ingredient key or name | `users/{key}/shoppingRoutes/{key}` |
 | Plan items removed before 3.17 (no longer read or written) | `users/{key}/shoppingDismissed/{ingredientKey}` |
 | What the household bought (name, count, first and last time, amount, hidden), for "Buy again" | `users/{key}/shoppingHistory/{ShoppingHistory.Key}` |
+| Items bought in the last two days, kept whole with who bought them, for "Bought today" | `users/{key}/shoppingBought/{itemId}` |
+| Code of my invite link and when it was made | `users/{key}/invite` |
+| Hearts friends gave to my meals: who and when | `users/{key}/hearts/{yyyy-MM-dd}/{mealId}/{from}` |
 | Day slots (Meal 1, afternoon snack, dinner, evening snack) and glasses of water (`water`, personal, never mirrored) | `users/{key}/days/{yyyy-MM-dd}` (old `weeklyPlan` entries read as Meal 1) |
 | Meal times, which meals are on, track carbs and fat, Ramadan mode (not health data, guests too) | `users/{key}/mealPrefs` |
 | Body data, goal and target overrides (health data, signed-in only) | `users/{key}/nutritionProfile` |
@@ -119,7 +122,7 @@ still show struck through and ticking makes them eaten). Tomorrow and the day af
 all open `DayPanel` in a `Popover` under what was tapped, with calories, protein (carbs and fat when `mealPrefs.trackMacros`
 is on) and water with a glass less or more (`DayStatus.WaterGoal` 8, up to `WaterMax`; not for future days). What is left
 comes from body data: without it (offline) the circle is empty, the line says what was eaten, and the panel only has water.
-The Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
+New hearts from friends, the Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
 
 Week is a card per day with a photo per meal (`DayStatus.WeekColumns`: a column per main meal, and one column the snacks
 share, split when both are on) and the date inside the day's circle; eaten meals of past days carry a small check. Today is
@@ -188,6 +191,11 @@ read and written through `IShoppingListService`, stores through `IShoppingStoreS
 `IShoppingListOwner`. Each store shows a picture (`StoreThumb`): Gemini with the user's key (else the worker's `/store`) names the chain's web
 domain and an emoji (`IStoreLogoService`, cleaned by `StoreLogo.Clean`), the logo is the site's icon from Google's
 favicon service, else the emoji, else the first letter; asked once per store (`logoChecked`), again after a rename.
+"Bought today" is a folded line at the very end (`BoughtToday`, pure and tested): what was bought today by the phone's
+clock, each with "Move to list", which puts the item back in its store (the default store when that is gone) and takes the
+purchase out of the history (`ShoppingHistory.TakeBack`); the next purchase forgets entries older than two days. While a
+list is shared, each item shows the small picture of who added it (`ShoppingItem.AddedBy`; older items show none), and
+Bought today who bought it.
 Any item can be deleted, and "Clear list" empties every store in one write, both with Undo. Rows swipe (`nxtweek.swipeRows`): towards the reading end buys an item,
 towards the start removes it.
 The page runs one change at a time and applies a live update that arrives meanwhile right after it. Items ticked before 3.15 still show struck through and can be unticked; "Clear bought"
@@ -200,8 +208,17 @@ saved at once with Undo. A photo is moved and zoomed under a circle first (`nxtw
 time. Another person's photo is shown only when it is an embedded JPEG (`Avatars.IsSafePhoto`), never a web address. Friends,
 friend requests and sync show it; "People on Makdous" keeps letters, so nobody's picture is read before they are connected.
 
-Friends: each friend's week shows their meals (tap one to add it to your favourites) and, only when they share, calories
-and protein. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
+Friends: each friend's week shows their meals and, only when they share, calories and protein. A meal's photo or name opens
+it, a heart is sent or taken back with one tap (`IHeartService`, rules in `Hearts`, pure and tested), and "I want this too"
+puts it in your own plan: the same day as theirs when that is free, else the first free place it suits until the end of
+next week, with Undo. The cook sees hearts, only from people in their `friendIds`: a line on Home until opened (last look
+in `nxtweek.heartsSeen` on the device), a small heart on the meal's photo, and who sent it in the slot sheet.
+"Invite a friend by link" shares `/invite/{username}?c={code}&l={language}` (`InviteLink`, pure and tested; `IInviteService`;
+`InvitePage`). With the code of the inviter's account, valid for 30 days, accepting makes both friends at once
+(`IUserService.BecomeFriendsAsync`); without it, it sends a normal friend request. Somebody new picks a username on that page
+and goes on to the setup; the link's language counts only on a phone that never chose one. An iPhone opens links in Safari,
+which does not share data with the home-screen app, so the page also offers to copy the link, and the add box on Friends
+takes a pasted one. `/invite` has no tab bar, and the install guides wait for the next start. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
 (`FriendShare.ProteinDays`). Sync (`ISyncService`) links one friend at a time: the one asked accepts after a confirmation, and
 their meals from today on become the requester's (`SyncMerge.Adopt`). From then on `DayPlanService` mirrors every change to a
 catalog meal on a day from today on into the partner's day (`SyncMerge.Mirror`). Servings, eaten, skipped, meal prep,
@@ -319,8 +336,8 @@ the open tab and a fade (`.mk-nav-fade`) under it. Its height and gap are `--mk-
 `--mk-nav-h` plus the safe area. A small panel under the button it belongs to is a `Popover` (`nxtweek.popover`).
 
 It should also behave like one (3.22, `nxtweek.js`):
-- **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs and what is left of the day
-  (`.mk-health`) left out, since they come from body data, no copy while a panel is open, and photos dropped), and `index.html` paints it
+- **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs, what is left of the day
+  (`.mk-health`) and new hearts left out, since they come from body data, no copy while a panel is open, and photos dropped), and `index.html` paints it
   into `#mk-shell` on the next start (same day and user only) until the live Home has loaded. The page reads its data in
   parallel, and App makes sure a profile exists in the background.
 - **Transitions.** Started in the browser, before Blazor sees a navigation (`nxtweek.nav`): internal link clicks are

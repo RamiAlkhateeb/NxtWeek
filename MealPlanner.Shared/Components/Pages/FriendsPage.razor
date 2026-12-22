@@ -9,13 +9,17 @@
 @inject INutritionStore NutritionStore
 @inject ISyncService Sync
 @inject IAvatarService AvatarStore
+@inject IInviteService Invites
+@inject IHeartService HeartStore
+@inject UndoService Undo
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject ILocalizationService Loc
 @inject ToastService Toasts
 
-@* Friends: add by username, requests, sharing calories and protein (off by default), the protein challenge
-   when both share, and each friend's week (their meals always; calories and protein only when they share).
+@* Friends: invite by link (InviteLink) or add by username, requests, sharing calories and protein (off by default), the protein challenge
+   when both share, and each friend's week (their meals always; calories and protein only when they share), where a meal
+   can get a heart (IHeartService; its cook sees it on Home) or go into my own plan ("I want this too").
    Sync: one friend at a time keeps meals and one shopping list in step, live (ISyncService, SyncMerge). *@
 <div class="mk-page mk-friends" dir="@Loc.Direction">
     <header class="mk-header">
@@ -40,21 +44,14 @@
         }
         else if (!hasUsername)
         {
+            @AddForm
             <NxtEmptyState Icon="🔒" Title="@Loc["friends_need_username"]" Message="">
                 <a class="mk-btn" href="settings">@Loc["friends_go_settings"]</a>
             </NxtEmptyState>
         }
         else
         {
-            <form class="mk-add-friend" @onsubmit="SendRequest" @onsubmit:preventDefault>
-                <label class="mk-search">
-                    <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-                    <input dir="ltr" @bind="friendUsername" @bind:event="oninput" placeholder="@Loc["friends_add_placeholder"]" aria-label="@Loc["friends_add_placeholder"]" disabled="@isBusy" autocomplete="off" />
-                </label>
-                <button type="submit" class="mk-icon-btn is-ink is-lg" disabled="@(isBusy || string.IsNullOrWhiteSpace(friendUsername))" aria-label="@Loc["friends_send_request"]">
-                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                </button>
-            </form>
+            @AddForm
             @if (!string.IsNullOrWhiteSpace(feedback)) { <div class="mk-notice @(isError ? "is-error" : "")" role="status">@feedback</div> }
 
             <div class="mk-username-card">
@@ -71,6 +68,9 @@
                     @Loc["copy"]
                 </button>
             </div>
+            <button type="button" class="mk-btn is-block mk-invite-btn" @onclick="InviteAsync">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>@Loc["invite_button"]
+            </button>
 
             @foreach (var request in incomingRequests)
             {
@@ -189,7 +189,6 @@
                             }
                             else
                             {
-                                <span class="mk-subtitle">@Loc["nut_their_meals_hint"]</span>
                                 @foreach (var date in WeekDates)
                                 {
                                     var meals = FriendShare.MealIds(week.GetValueOrDefault(date)).Distinct().Select(MealFor).OfType<MealCatalogItem>().ToList();
@@ -210,16 +209,7 @@
                                         @if (meals.Count > 0)
                                         {
                                             <div class="mk-fday-meals">
-                                                @foreach (var meal in meals)
-                                                {
-                                                    var fav = favorites.Contains(meal.Id);
-                                                    <button type="button" class="mk-fmeal @(fav ? "is-fav" : "")" aria-pressed="@(fav ? "true" : "false")"
-                                                            aria-label="@Loc.T("nut_slot_entry", Loc["nut_their_meals_hint"], meal.Name)" @onclick="() => ToggleFavoriteAsync(meal)">
-                                                        @meal.Name
-                                                        @if (fav) { <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg> }
-                                                        else { <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> }
-                                                    </button>
-                                                }
+                                                @foreach (var meal in meals) { @FriendMeal(friend, date, meal) }
                                             </div>
                                         }
                                     </div>
@@ -303,7 +293,11 @@
     private List<UserProfile> discoverable = new();
     private Dictionary<string, Dictionary<DateOnly, PlanDay>?> friendWeeks = new();
     private Dictionary<string, MealCatalogItem> catalog = new();
-    private HashSet<string> favorites = new();
+    private string? inviteCode;
+    // Hearts I gave this week (friend, day, meal), and my own plan from today to the end of next week.
+    private readonly HashSet<(string Friend, DateOnly Date, string MealId)> myHearts = new();
+    private Dictionary<DateOnly, PlanDay> myDays = new();
+    private MealPrefs prefs = new();
     private SyncLink? link;
     private SyncRequest? syncRequest;
     private SyncPreview? preview;
@@ -312,6 +306,7 @@
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
     private static DateOnly Monday => Badges.MondayOf(Today);
+    private static DateOnly PlanEnd => Monday.AddDays(13);
     private static IReadOnlyList<DateOnly> WeekDates => Enumerable.Range(0, 7).Select(i => Monday.AddDays(i)).ToList();
 
     protected override async Task OnInitializedAsync()
@@ -324,6 +319,10 @@
             return;
         }
         uid = user.Uid;
+        // friends?open={username} (from an accepted invite) shows that friend's week.
+        const string openKey = "?open=";
+        var query = new Uri(Nav.Uri).Query;
+        if (query.StartsWith(openKey, StringComparison.OrdinalIgnoreCase)) openFriend = Uri.UnescapeDataString(query[openKey.Length..].Split('&')[0]);
         await ReloadAsync();
     }
 
@@ -348,7 +347,6 @@
         displayName = string.IsNullOrWhiteSpace(profile?.DisplayName) ? uid : profile.DisplayName;
         shareNutrition = profile?.ShareNutrition ?? false;
         myAvatar = profile?.Avatar;
-        favorites = (profile?.FavoriteMealIds ?? new()).ToHashSet();
         incomingRequests = profile?.IncomingFriendRequests?.Values.OrderByDescending(r => r.SentAtUtc).ToList() ?? new();
         var friendIds = profile?.FriendIds?.Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? new();
         var profiles = await Task.WhenAll(friendIds.Select(UserService.GetProfileAsync));
@@ -379,7 +377,25 @@
         }));
         friendWeeks = weeks.ToDictionary(w => w.Uid, w => w.Days);
 
-        await LoadChallengeAsync();
+        await Task.WhenAll(LoadChallengeAsync(), LoadMyPlanAsync(), LoadMyHeartsAsync(), LoadInviteAsync());
+    }
+
+    private async Task LoadMyHeartsAsync()
+    {
+        try
+        {
+            var given = await Task.WhenAll(friends.Select(async f => (f.Uid, Hearts: await HeartStore.GetAsync(f.Uid, Monday, Monday.AddDays(6)))));
+            myHearts.Clear();
+            foreach (var (friend, hearts) in given)
+                foreach (var h in hearts.Where(h => h.From == uid)) myHearts.Add((friend, h.Date, h.MealId));
+        }
+        catch { /* the hearts show empty; giving one still works */ }
+    }
+
+    private async Task LoadInviteAsync()
+    {
+        try { inviteCode = hasUsername ? await Invites.GetCodeAsync(uid) : null; }
+        catch { inviteCode = null; /* the next link gets a new code */ }
     }
 
     // The protein challenge needs both sides to share: me, and the sync partner or else the first friend who shares.
@@ -401,6 +417,17 @@
         }
         catch { /* the card shows zeros */ }
     }
+
+    // A username, or an invite link pasted from a chat.
+    private RenderFragment AddForm => @<form class="mk-add-friend" @onsubmit="SendRequest" @onsubmit:preventDefault>
+        <label class="mk-search">
+            <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+            <input dir="ltr" @bind="friendUsername" @bind:event="oninput" placeholder="@Loc["friends_add_placeholder"]" aria-label="@Loc["friends_add_placeholder"]" disabled="@isBusy" autocomplete="off" />
+        </label>
+        <button type="submit" class="mk-icon-btn is-ink is-lg" disabled="@(isBusy || string.IsNullOrWhiteSpace(friendUsername))" aria-label="@Loc["friends_send_request"]">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+    </form>;
 
     private RenderFragment ChallengeRow(string name, int days) => __builder =>
     {
@@ -427,6 +454,17 @@
     private async Task SendRequest()
     {
         if (string.IsNullOrWhiteSpace(friendUsername) || isBusy) return;
+        // A pasted invite link opens the invitation; so does a name while I have none, because it asks for one there.
+        if (InviteLink.Parse(friendUsername) is { } invited)
+        {
+            Nav.NavigateTo($"/invite/{invited.Username}{(invited.Code is null ? "" : $"?c={invited.Code}")}");
+            return;
+        }
+        if (!hasUsername)
+        {
+            Nav.NavigateTo($"/invite/{Uri.EscapeDataString(friendUsername.Trim())}");
+            return;
+        }
         isBusy = true;
         feedback = "";
         try
@@ -474,20 +512,102 @@
         catch (Exception ex) { isError = true; feedback = ex.Message; }
     }
 
-    private async Task ToggleFavoriteAsync(MealCatalogItem meal)
+    // One meal of a friend's day: its photo and name open it, one tap gives it a heart, another puts it in my own plan.
+    private RenderFragment FriendMeal(UserProfile friend, DateOnly date, MealCatalogItem meal) => __builder =>
     {
-        var adding = favorites.Add(meal.Id);
-        if (!adding) favorites.Remove(meal.Id);
+        var href = $"meal/{Uri.EscapeDataString(meal.Id)}";
+        var given = myHearts.Contains((friend.Uid, date, meal.Id));
+        <div class="mk-fmeal">
+            <a class="mk-pic mk-tile @MealTypeStyle.T(meal.MealType)" href="@href" tabindex="-1" aria-hidden="true"><MealPhoto Meal="meal" /></a>
+            <span class="mk-fmeal-copy">
+                <a href="@href">@meal.Name</a>
+                @if (Hearts.InMyPlan(meal.Id, myDays, Today))
+                {
+                    <span class="mk-fmeal-in"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>@Loc["nut_want_in"]</span>
+                }
+                else
+                {
+                    <button type="button" class="mk-fmeal-want" disabled="@isBusy" aria-label="@Loc.T("nut_slot_entry", Loc["nut_want"], meal.Name)" @onclick="() => WantTooAsync(date, meal)">
+                        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>@Loc["nut_want"]
+                    </button>
+                }
+            </span>
+            <button type="button" class="mk-heart" aria-pressed="@(given ? "true" : "false")" aria-label="@Loc.T("nut_heart_give", meal.Name)" @onclick="() => ToggleHeartAsync(friend, date, meal)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.8-4.7-9.3-9.7A5 5 0 0 1 12 7.4a5 5 0 0 1 9.3 3.4c-1.5 5-9.3 9.7-9.3 9.7z"/></svg>
+            </button>
+        </div>
+    };
+
+    private async Task ToggleHeartAsync(UserProfile friend, DateOnly date, MealCatalogItem meal)
+    {
+        var heart = (friend.Uid, date, meal.Id);
+        var on = myHearts.Add(heart);
+        if (!on) myHearts.Remove(heart);
         try
         {
-            await UserService.ToggleFavoriteMealAsync(uid, meal.Id);
-            Toasts.Show(Loc.T(adding ? "nut_fav_added" : "nut_fav_removed", meal.Name));
+            if (on) _ = JS.InvokeVoidAsync("nxtweek.buzz", 12).AsTask();
+            await HeartStore.SetAsync(friend.Uid, date, meal.Id, uid, on);
+            if (on) Toasts.Show(Loc.T("nut_heart_sent", NutFormat.Isolate(friend.DisplayName)));
         }
         catch
         {
-            if (adding) favorites.Remove(meal.Id); else favorites.Add(meal.Id);
+            if (on) myHearts.Remove(heart); else myHearts.Add(heart);
             Toasts.Show(Loc["nut_save_error"], isError: true);
         }
+    }
+
+    // "I want this too": the same day as theirs when that is still free, else my first free place it suits, with Undo.
+    private async Task WantTooAsync(DateOnly theirDay, MealCatalogItem meal)
+    {
+        if (isBusy) return;
+        isBusy = true;
+        try
+        {
+            var dates = Enumerable.Range(0, PlanEnd.DayNumber - Today.DayNumber + 1).Select(Today.AddDays);
+            if (Hearts.PlaceFor(meal, theirDay, dates, myDays, prefs, DateTime.Now) is not { } place) { Toasts.Show(Loc["nut_want_full"]); return; }
+            var (placed, days) = await DayPlan.PlaceMealsAsync(uid, [new PlacedMeal(place.Date, place.Slot, meal.Id)]);
+            foreach (var day in days) myDays[day.Date] = day;
+            if (placed.Count == 0) { await LoadMyPlanAsync(); Toasts.Show(Loc["nut_save_error"], isError: true); return; }
+            // A weekday alone could be another week's.
+            var when = place.Date < Today.AddDays(7) ? Loc.GetDayName(place.Date) : Loc.T("nut_day_num", Loc.GetDayName(place.Date), place.Date.Day);
+            Toasts.Hide();
+            Undo.Offer(Loc.T("meals_added_toast", meal.Name, Loc.T("nut_slot_on_day", Loc[prefs.NameKey(place.Slot)], when)), async () =>
+            {
+                foreach (var day in await DayPlan.TakeBackAsync(uid, placed)) myDays[day.Date] = day;
+                await InvokeAsync(StateHasChanged);
+            });
+        }
+        catch { Toasts.Show(Loc["nut_save_error"], isError: true); }
+        finally { isBusy = false; }
+    }
+
+    // My own plan from today to the end of next week, to know what is in it and where there is room.
+    private async Task LoadMyPlanAsync()
+    {
+        try
+        {
+            var daysTask = DayPlan.GetDaysAsync(uid, Today, PlanEnd);
+            var prefsTask = NutritionStore.GetMealPrefsAsync(uid);
+            await Task.WhenAll(daysTask, prefsTask);
+            (myDays, prefs) = (await daysTask, await prefsTask);
+        }
+        catch { /* keep what was known; the places are checked again when a meal is added */ }
+    }
+
+    // The link to send: the code sent before, or a new one, saved while the share sheet is open (a phone only opens the
+    // sheet right after the tap).
+    private async Task InviteAsync()
+    {
+        var (link, saving) = (inviteCode, Task.CompletedTask);
+        if (link is null) { link = InviteLink.NewCode(); saving = Invites.SaveCodeAsync(uid, link); }
+        var text = Loc.T("invite_text", uid, InviteLink.Build(Nav.BaseUri, uid, link, Loc.CurrentLanguage));
+        string result;
+        try { result = await JS.InvokeAsync<string>("nxtweek.shareText", Loc["invite_share_title"], text); }
+        catch { result = "failed"; }
+        try { await saving; inviteCode = link; }
+        catch { result = "failed"; }
+        if (result == "copied") Toasts.Show(Loc["invite_copied"]);
+        else if (result == "failed") Toasts.Show(Loc["nut_save_error"], isError: true);
     }
 
     private async Task RequestSyncAsync(UserProfile friend)

@@ -87,14 +87,15 @@
         return path.StartsWith("onboarding", StringComparison.OrdinalIgnoreCase)
             || path.Equals("welcome", StringComparison.OrdinalIgnoreCase)
             || path.Equals("setup", StringComparison.OrdinalIgnoreCase)
-            || path.Equals("signin", StringComparison.OrdinalIgnoreCase);
+            || path.Equals("signin", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("invite", StringComparison.OrdinalIgnoreCase);
     }
 
-    // Friends, Progress, Settings, the Sunday review and the assistant open from Home; Month view belongs to Week.
+    // Friends, an invite, Progress, Settings, the Sunday review and the assistant open from Home; Month view belongs to Week.
     // The same map is in nxtweek.nav.
     private static readonly Dictionary<string, string[]> TabChildren = new()
     {
-        [""] = ["friends", "progress", "settings", "review", "ai-plan"],
+        [""] = ["friends", "invite", "progress", "settings", "review", "ai-plan"],
         ["week"] = ["month"],
         ["meals"] = ["meal"]
     };

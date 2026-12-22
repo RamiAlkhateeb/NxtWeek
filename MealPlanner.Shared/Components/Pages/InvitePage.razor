@@ -1,0 +1,177 @@
+@page "/invite/{Username}"
+@implements IDisposable
+@inject IAuthService Auth
+@inject IUserService UserService
+@inject IInviteService Invites
+@inject ILanguageService Language
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ILocalizationService Loc
+@inject ToastService Toasts
+
+@* What an invite link opens (InviteLink): who invites, and one button that makes the two friends. Somebody new picks a
+   name here, in the same step; the week's setup comes after. A link opened in the browser of a phone where Makdous is
+   on the home screen meets a stranger (on iPhones the two do not share their data): "I already use Makdous" says how to
+   take the link along. *@
+<div class="mk-page mk-invite" dir="@Loc.Direction">
+    <main>
+        @if (invite is null)
+        {
+            @if (loadError)
+            {
+                <div class="mk-notice is-error" role="alert">@Loc["nut_load_error"]</div>
+                <button class="mk-btn is-lg is-block" @onclick="LoadAsync">@Loc["nut_retry"]</button>
+            }
+            else { <NxtSkeleton /><NxtSkeleton /> }
+        }
+        else
+        {
+            var name = NutFormat.Isolate(invite.Username);
+            @if (invite.State != InviteState.Unknown) { <UserAvatar User="@invite.Username" Name="@invite.Username" Value="@invite.Avatar" Class="is-xl is-pink" /> }
+            <h1 tabindex="-1">@Title(name)</h1>
+            <p class="mk-invite-body">@Body(name)</p>
+
+            @if (invite.State is InviteState.Ready or InviteState.Ask)
+            {
+                <form @onsubmit="AcceptAsync" @onsubmit:preventDefault>
+                    @if (needsName)
+                    {
+                        <label class="mk-field">
+                            <span class="mk-label">@Loc["invite_name"]</span>
+                            <input id="invite-name" class="mk-input" dir="ltr" placeholder="@Loc["settings_username_placeholder"]" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false"
+                                   aria-describedby="invite-name-hint" @bind="myName" @bind:event="oninput" disabled="@busy" />
+                            <span id="invite-name-hint" class="mk-subtitle">@Loc["invite_name_rule"]</span>
+                        </label>
+                    }
+                    @if (error.Length > 0) { <div class="mk-notice is-error" role="alert">@error</div> }
+                    <button type="submit" class="mk-btn is-lg is-block" disabled="@(busy || (needsName && string.IsNullOrWhiteSpace(myName)))">@Loc[invite.State == InviteState.Ready ? "invite_accept" : "friends_send_request"]</button>
+                </form>
+                <button type="button" class="mk-link-btn" @onclick="GoHome">@Loc["nut_not_now"]</button>
+                @if (needsName)
+                {
+                    <div class="mk-invite-have">
+                        <button type="button" class="mk-link-btn" aria-expanded="@(showHave ? "true" : "false")" @onclick="() => showHave = !showHave">@Loc["invite_have"]</button>
+                        @if (showHave)
+                        {
+                            <p>@Loc["invite_have_body"]</p>
+                            <button type="button" class="mk-btn is-soft is-block" @onclick="CopyLinkAsync">@Loc["invite_copy_link"]</button>
+                            <a class="mk-link-btn" href="@SignInUrl">@Loc["invite_sign_in"]</a>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                var seeWeek = invite.State == InviteState.Friends;
+                @if (seeWeek && !isNew) { <a class="mk-btn is-lg is-block" href="@WeekUrl">@Loc.T("invite_see_week", name)</a> }
+                else if (invite.State == InviteState.Own) { <a class="mk-btn is-lg is-block" href="friends">@Loc["friends_title"]</a> }
+                else { <button type="button" class="mk-btn is-lg is-block" @onclick="GoHome">@Loc[isNew ? "invite_my_week" : "invite_open_app"]</button> }
+                @if (seeWeek && isNew) { <a class="mk-btn is-lg is-block is-soft" href="@WeekUrl">@Loc.T("invite_see_week", name)</a> }
+            }
+        }
+    </main>
+</div>
+
+@code {
+    [Parameter] public string Username { get; set; } = "";
+
+    private Invite? invite;
+    private string uid = "", myName = "", error = "";
+    private string? code;
+    // needsName: I have no username yet. isNew: that was so when the link was opened, so my week is still to be set up.
+    private bool loadError, busy, needsName, isNew, showHave;
+
+    private string WeekUrl => $"friends?open={Uri.EscapeDataString(invite?.Username ?? "")}";
+    private string SignInUrl => $"signin?return={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}";
+
+    private string Title(string name) => invite!.State switch
+    {
+        InviteState.Ready or InviteState.Ask => Loc.T("invite_title", name),
+        InviteState.Asked => Loc["invite_asked_title"],
+        InviteState.Friends => Loc.T("invite_friends_title", name),
+        InviteState.Own => Loc["invite_own_title"],
+        _ => Loc["invite_gone_title"]
+    };
+
+    private string Body(string name) => invite!.State switch
+    {
+        InviteState.Ready => isNew ? $"{Loc["invite_about"]} {Loc["invite_ready_body"]}" : Loc["invite_ready_body"],
+        InviteState.Ask => Loc.T("invite_ask_body", name),
+        InviteState.Asked => Loc.T("invite_asked_body", name),
+        InviteState.Friends => Loc.T("invite_friends_body", name),
+        InviteState.Own => Loc["invite_own_body"],
+        _ => Loc["invite_gone_body"]
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Loc.OnLanguageChanged += OnLanguage;
+        var link = InviteLink.Parse(Nav.Uri);
+        code = link?.Code;
+        // A phone that never chose a language reads the invitation in the language of the person who sent it.
+        try
+        {
+            if (link?.Language is { } language && Loc.AvailableLanguages.Any(l => l.Code == language) && !await Language.HasChosenAsync())
+                await Loc.SetLanguageAsync(language);
+        }
+        catch { /* Arabic, as everywhere else */ }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loadError = false;
+        try
+        {
+            var user = await Auth.GetCurrentUserAsync();
+            if (user is null || string.IsNullOrWhiteSpace(user.Uid)) { Nav.NavigateTo("/signin", replace: true); return; }
+            uid = user.Uid;
+            var profile = await UserService.GetProfileAsync(uid);
+            isNew = needsName = string.IsNullOrWhiteSpace(profile?.Username);
+            invite = InviteLink.IsUsername(Username.ToLowerInvariant())
+                ? await Invites.OpenAsync(uid, Username.ToLowerInvariant(), code)
+                : new Invite(InviteState.Unknown, Username, null);
+        }
+        catch { loadError = true; }
+    }
+
+    private async Task AcceptAsync()
+    {
+        if (busy || invite is null) return;
+        error = "";
+        var name = myName.Trim().ToLowerInvariant();
+        if (needsName && !InviteLink.IsUsername(name)) { error = Loc["invite_name_rule"]; return; }
+        busy = true;
+        try
+        {
+            if (needsName)
+            {
+                if (!await UserService.IsUsernameAvailableAsync(name, uid)) { error = Loc["settings_username_taken"]; return; }
+                // The profile of a first visit is made in the background; taking a name moves it, so it must be there.
+                if (await UserService.GetProfileAsync(uid) is null) await UserService.CreateProfileAsync(new UserProfile { Uid = uid, DisplayName = name });
+                uid = await UserService.RenameUserAsync(uid, name);
+                await Auth.SetActiveDataKeyAsync(uid);
+                needsName = false;
+            }
+            invite = invite with { State = await Invites.AcceptAsync(uid, invite.Username, code) };
+        }
+        catch { error = Loc["nut_save_error"]; }
+        finally { busy = false; }
+    }
+
+    private async Task CopyLinkAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Nav.Uri);
+            Toasts.Show(Loc["invite_link_copied"]);
+        }
+        catch { Toasts.Show(Loc["nut_save_error"], isError: true); }
+    }
+
+    // Home sends somebody new on to the setup.
+    private void GoHome() => Nav.NavigateTo("/", replace: true);
+
+    private void OnLanguage() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Loc.OnLanguageChanged -= OnLanguage;
+}

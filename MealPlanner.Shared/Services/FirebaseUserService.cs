@@ -356,6 +356,29 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
             throw new InvalidOperationException("تعذر قبول طلب الصداقة. حاول مرة أخرى.");
     }
 
+    public async Task BecomeFriendsAsync(string uid, string friendUid)
+    {
+        var mineTask = GetProfileAsync(uid);
+        var theirsTask = GetProfileAsync(friendUid);
+        await Task.WhenAll(mineTask, theirsTask);
+        if (await mineTask is not { } mine || await theirsTask is not { } theirs) throw new InvalidOperationException("One of the two accounts is missing.");
+
+        static List<string> With(List<string>? keys, string key) =>
+            (keys ?? []).Contains(key, StringComparer.OrdinalIgnoreCase) ? keys! : [.. keys ?? [], key];
+        static List<string> Without(List<string>? keys, string key) =>
+            (keys ?? []).Where(k => !string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        await db.PatchAsync("", new Dictionary<string, object?>
+        {
+            [$"users/{uid}/friendIds"] = With(mine.FriendIds, friendUid),
+            [$"users/{uid}/outgoingFriendRequestIds"] = Without(mine.OutgoingFriendRequestIds, friendUid),
+            [$"users/{uid}/incomingFriendRequests/{friendUid}"] = null,
+            [$"users/{friendUid}/friendIds"] = With(theirs.FriendIds, uid),
+            [$"users/{friendUid}/outgoingFriendRequestIds"] = Without(theirs.OutgoingFriendRequestIds, uid),
+            [$"users/{friendUid}/incomingFriendRequests/{uid}"] = null
+        });
+    }
+
     public async Task DeclineFriendRequestAsync(string uid, string senderUid)
     {
         var profile = await GetProfileAsync(uid)

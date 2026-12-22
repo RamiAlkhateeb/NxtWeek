@@ -13,8 +13,10 @@ window.nxtweek = {
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches
       || window.navigator.standalone === true;
 
-    return isIos && !isStandalone && localStorage.getItem(storageKey) !== 'true';
+    return isIos && !isStandalone && !this.isInvite() && localStorage.getItem(storageKey) !== 'true';
   },
+  // Somebody who opens an invitation sees the invitation; how to install waits for the next start.
+  isInvite: () => location.pathname.startsWith('/invite/'),
   isIosDevice() {
     const userAgent = navigator.userAgent || '';
     return /iPad|iPhone|iPod/.test(userAgent)
@@ -28,7 +30,7 @@ window.nxtweek = {
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches
       || window.navigator.standalone === true;
     // Already installed / running as an app: no point showing install steps.
-    if (isStandalone) return false;
+    if (isStandalone || this.isInvite()) return false;
     return localStorage.getItem(storageKey) !== 'true';
   },
   markFirstLaunchWizardSeen() {
@@ -762,7 +764,7 @@ window.nxtweek.dragMeal = (() => {
 window.nxtweek.nav = (() => {
     const tabRoots = ['/', '/week', '/meals', '/shopping'];
     // The same map is in BottomNav.razor.
-    const children = { '/': ['/friends', '/progress', '/settings', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
+    const children = { '/': ['/friends', '/invite', '/progress', '/settings', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
     const pathOf = href => new URL(href, location.href).pathname.replace(/\/+$/, '') || '/';
     const tabOf = path => tabRoots.includes(path) ? path
         : Object.keys(children).find(root => children[root].some(c => path === c || path.startsWith(c + '/'))) ?? null;
@@ -1019,7 +1021,7 @@ window.nxtweek.pullRefresh = (() => {
 
 // Opening the app on Home shows it as it was left, at once, while .NET starts (index.html paints the saved copy into
 // #mk-shell). Home saves a copy when it has loaded today; nothing derived from body data is kept: the arcs of the calorie
-// circles and what is left of the day (.mk-health) are left out, and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
+// circles and what is left of the day (.mk-health) are left out, so are new hearts (they may be read by then), and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
 window.nxtweek.shell = (() => {
     let timer = 0;
     const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -1031,7 +1033,7 @@ window.nxtweek.shell = (() => {
                     const shell = document.querySelector('#app .app-shell');
                     if (!shell || document.querySelector('.nxt-sheet-backdrop, .mk-pop') || !document.querySelector('#app .mk-home')) return;
                     const copy = shell.cloneNode(true);
-                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-cal-arc, .mk-drag-ghost')
+                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-heart, .mk-cal-arc, .mk-drag-ghost')
                         .forEach(n => n.remove());
                     copy.querySelectorAll('.mk-health').forEach(n => { n.textContent = '\u00a0'; });
                     copy.querySelectorAll('img[src^="data:"]').forEach(n => n.removeAttribute('src'));
@@ -1059,7 +1061,7 @@ window.nxtweek.shell = (() => {
 // iPhone feedback for the main taps happens inside the tap (iOS ignores it later); Android vibrates from the app code.
 document.addEventListener('click', e => {
     if (!window.nxtweek.haptic.ios) return;
-    if (e.target.closest?.('.mk-check, .mk-eat, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row'))
+    if (e.target.closest?.('.mk-check, .mk-eat, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row, .mk-heart'))
         window.nxtweek.buzz(10);
 }, true);
 

@@ -20,6 +20,9 @@ public class ShoppingItem
     /// <summary>Name of the meal this ingredient was added for, when it came from one.</summary>
     public string? SourceMeal { get; set; }
 
+    /// <summary>Who put it on the list (a key under users/), shown as a small picture while two people share the list. Null on older items.</summary>
+    public string? AddedBy { get; set; }
+
     /// <summary>Set on items "Add this week's ingredients" created ("rice|g"); those are kept in line with the plan. Null for typed items.</summary>
     public string? IngredientKey { get; set; }
 

@@ -31,6 +31,8 @@ builder.Services.AddScoped<IMealCatalogService>(sp => sp.GetRequiredService<Fire
 builder.Services.AddScoped<FirebaseRest>();
 builder.Services.AddScoped<UndoService>();
 builder.Services.AddScoped<IAvatarService, AvatarService>();
+builder.Services.AddScoped<IInviteService, InviteService>();
+builder.Services.AddScoped<IHeartService, HeartService>();
 builder.Services.AddScoped<GestureTips>();
 builder.Services.AddScoped<ViewState>();
 builder.Services.AddScoped<IShoppingListOwner, SyncedListOwner>();

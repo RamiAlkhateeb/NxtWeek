@@ -10,10 +10,14 @@ else if (Entry.IsQuick || Meal is null)
 }
 else
 {
-    <span class="mk-pic mk-tile @MealTypeStyle.T(Meal.MealType)" aria-hidden="true"><MealPhoto Meal="Meal" /></span>
+    <span class="mk-pic mk-tile @MealTypeStyle.T(Meal.MealType)" aria-hidden="true"><MealPhoto Meal="Meal" />
+        @if (Hearted) { <span class="mk-hearted"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.8-4.7-9.3-9.7A5 5 0 0 1 12 7.4a5 5 0 0 1 9.3 3.4c-1.5 5-9.3 9.7-9.3 9.7z"/></svg></span> }
+    </span>
 }
 
 @code {
     [Parameter] public SlotEntry? Entry { get; set; }
     [Parameter] public MealCatalogItem? Meal { get; set; }
+    /// <summary>A friend gave this meal a heart: a small one shows in the corner.</summary>
+    [Parameter] public bool Hearted { get; set; }
 }
