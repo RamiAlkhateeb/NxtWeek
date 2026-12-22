@@ -548,16 +548,45 @@ html, body { background: var(--nxt-page); }
 /* ---- Friends ---- */
 .mk-add-friend { display: flex; align-items: center; gap: 8px; }
 .mk-add-friend .mk-search { flex: 1; margin: 0; }
-.mk-username-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--nxt-inset); border-radius: 16px; padding: 6px 14px; }
-.mk-username-text { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
-.mk-username-text strong { overflow-wrap: anywhere; text-align: start; }
+.mk-username-card { display: flex; align-items: center; gap: 10px; background: var(--nxt-inset); border-radius: 16px; padding: 8px 14px; }
+/* The round picture beside a name (UserAvatar), choosing it (AvatarSheet) and fitting a photo in the circle. */
+.mk-avatar-edit { position: relative; flex: none; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mk-avatar-badge { position: absolute; inset-block-end: 2px; inset-inline-end: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--nxt-ink); color: var(--nxt-on-ink); box-shadow: 0 0 0 2px var(--nxt-inset); }
+.mk-avatar-badge svg { width: 13px; height: 13px; }
+.mk-me { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.mk-me p { margin: 0; }
+.mk-avatar-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mk-avatar-ways .mk-btn { min-width: 0; padding-inline: 10px; }
+.mk-avatar-head { margin: 6px 0 0; font-size: 15px; font-weight: 700; }
+.mk-avatar-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.mk-avatar-grid button { padding: 0; border: 0; background: none; border-radius: 50%; aspect-ratio: 1; max-width: 72px; width: 100%; justify-self: center; cursor: pointer; transition: transform .12s ease; }
+.mk-avatar-grid button:active { transform: scale(.94); }
+.mk-avatar-grid img { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.mk-avatar-grid .is-active { box-shadow: 0 0 0 3px var(--nxt-card), 0 0 0 6px var(--mk-accent); }
+.mk-avatar-none { justify-self: center; min-height: 44px; font-size: 14px; }
+.mk-crop .mk-subtitle { margin: 0; text-align: center; }
+.mk-crop-view { width: min(280px, 100%); aspect-ratio: 1; justify-self: center; border-radius: 50%; background: var(--nxt-inset); touch-action: none; cursor: grab; }
+.mk-crop-view:active { cursor: grabbing; }
+.mk-crop-zoom { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--mk-muted); }
+.mk-crop-zoom input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--nxt-text); }
+.mk-sync-who { position: relative; flex: none; }
+.mk-sync-who .mk-sync-icon { position: absolute; inset-block-end: -4px; inset-inline-end: -6px; width: 24px; height: 24px; box-shadow: 0 0 0 2px var(--nxt-card); background: var(--mk-eaten); color: var(--mk-on-eaten); }
+.mk-sync-who .mk-sync-icon svg { width: 13px; height: 13px; }
+.mk-username-text { flex: 1; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.mk-username-text strong { align-self: flex-start; overflow-wrap: anywhere; }
+.mk-avatar-edit .mk-avatar:not(.has-pic) { background: var(--nxt-card); }
 .mk-btn.is-outline { background: var(--nxt-card); color: var(--nxt-text); box-shadow: inset 0 0 0 1px var(--nxt-border); }
 .mk-btn.is-sm { height: 44px; padding: 0 14px; font-size: 13px; }
 .mk-icon-btn.is-outline { background: var(--nxt-card); color: var(--mk-muted); box-shadow: inset 0 0 0 1px var(--nxt-border); }
 .mk-icon-btn.is-lg { width: 44px; height: 44px; }
 .mk-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--nxt-inset); color: var(--nxt-text); font-weight: 800; display: grid; place-items: center; flex: none; }
+.mk-avatar.has-pic { background: var(--nxt-inset); overflow: hidden; }
+.mk-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .mk-avatar.is-pink { background: var(--mk-accent-soft); color: var(--mk-accent-ink-2, var(--mk-accent-ink)); }
 .mk-avatar.is-ink { background: var(--nxt-ink); color: var(--nxt-on-ink); width: 44px; height: 44px; }
+.mk-avatar.is-xs { width: 22px; height: 22px; font-size: 11px; }
+.mk-avatar.is-lg { width: 48px; height: 48px; font-size: 19px; }
+.mk-avatar.is-xl { width: 96px; height: 96px; font-size: 38px; }
 .mk-avatar.tone-0 { background: #e8f1fb; color: #1d5a9e; }
 .mk-avatar.tone-1 { background: #e6f6ec; color: #177a41; }
 .mk-avatar.tone-2 { background: #fff1e6; color: #a8530f; }
@@ -918,6 +947,7 @@ html, body { background: var(--nxt-page); }
 .mk-set-list { gap: 0; padding-block: 4px; }
 .mk-set-item { display: flex; align-items: center; gap: 12px; min-height: 60px; padding-block: 10px; border-bottom: 1px solid var(--nxt-border); color: var(--nxt-text); text-decoration: none; }
 .mk-set-item:last-child { border-bottom: 0; }
+.mk-page .mk-set-me { width: 100%; min-height: 68px; padding-inline: 0; background: none; border: 0; border-bottom: 1px solid var(--nxt-border); font: inherit; text-align: start; cursor: pointer; }
 .mk-set-item .mk-set-link-copy strong { font-size: 15px; font-weight: 700; }
 .mk-set-item .mk-set-link-copy span { font-size: 12.5px; color: var(--mk-muted); }
 .mk-set-icon { width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--nxt-inset); }
@@ -1084,11 +1114,25 @@ html, body { background: var(--nxt-page); }
 .mk-fday-row > b { width: 44px; flex: none; }
 .mk-fday-row > .mk-num:first-of-type { flex: 1; }
 .mk-fday-p { color: var(--mk-pro-ink); font-weight: 700; }
-.mk-fday-meals { display: flex; flex-wrap: wrap; gap: 6px; }
-.mk-fmeal { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 999px; border: 0;
-  background: var(--nxt-card); color: var(--nxt-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: start; }
-.mk-fmeal svg { width: 14px; height: 14px; flex: none; }
-.mk-fmeal.is-fav { background: var(--mk-ok-soft); color: var(--mk-ok-ink); }
+.mk-fday-meals { display: grid; gap: 10px; }
+/* a meal of a friend's day: photo and name open it, "I want this too" plans it, the heart is theirs to see */
+.mk-fmeal { --pic: 54px; display: grid; grid-template-columns: 54px minmax(0, 1fr) 44px; align-items: center; gap: 10px; }
+.mk-fmeal > .mk-pic { align-self: start; }
+.mk-fmeal-copy { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.mk-fmeal-copy > a { font-size: 15px; font-weight: 600; line-height: 1.3; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.mk-fmeal-want, .mk-fmeal-in { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 13.5px; font-weight: 600; text-align: start; }
+.mk-fmeal-want { margin-inline-start: -2px; padding: 0 8px 0 0; border: 0; background: none; color: var(--mk-accent-ink); }
+[dir="rtl"] .mk-fmeal-want { padding: 0 0 0 8px; }
+.mk-page .mk-fmeal-want { min-height: 32px; }
+.mk-fmeal-in { min-height: 32px; color: var(--mk-ok-ink); }
+.mk-fmeal-want svg, .mk-fmeal-in svg { flex: none; width: 16px; height: 16px; }
+.mk-heart { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--mk-muted); }
+.mk-heart svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
+.mk-heart[aria-pressed="true"] { color: var(--mk-accent); }
+.mk-heart[aria-pressed="true"] svg { fill: currentColor; animation: mk-heart-pop .32s cubic-bezier(.2, .9, .3, 1.4); }
+.mk-heart:active { transform: scale(.88); }
+@keyframes mk-heart-pop { from { transform: scale(.5); } }
+@media (prefers-reduced-motion: reduce) { .mk-heart[aria-pressed="true"] svg { animation: none; } }
 .mk-shared-tag { gap: 4px; margin-top: 4px; align-self: flex-start; }
 .mk-shared-tag svg { width: 12px; height: 12px; }
 .mk-add-friend { display: flex; gap: 8px; align-items: center; }
@@ -1122,7 +1166,7 @@ html, body { background: var(--nxt-page); }
 .mk-bulk-photos > .mk-btn { align-self: flex-start; }
 .mk-bulk-progress { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 /* `.mk-page button { min-height: 0 }` would shrink these below a 44 px touch target. */
-.mk-page .mk-plan-chip, .mk-page .mk-fmeal, .mk-page .mk-stamp-line, .mk-page .mk-shop-item-name, .mk-page .mk-cele-close { min-height: 44px; }
+.mk-page .mk-plan-chip, .mk-page .mk-stamp-line, .mk-page .mk-shop-item-name, .mk-page .mk-cele-close { min-height: 44px; }
 
 /* ---- Shopping: stores ---- */
 .mk-shop-list-head { flex-wrap: wrap; }
@@ -1254,6 +1298,14 @@ html, body { background: var(--nxt-page); }
   background: var(--nxt-inset); color: var(--nxt-text); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .mk-later-back svg, .mk-buy-later svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .mk-later-back:disabled { opacity: .6; }
+/* what was bought today, last on the list: the same folded line */
+.mk-later + .mk-bought { margin-top: 0; padding-top: 0; border-top: 0; }
+.mk-bought .mk-shop-item-name { cursor: default; }
+.mk-bought .mk-added-line:empty { display: none; }
+.mk-friend .mk-subtitle .mk-tag { margin-inline-start: 6px; }
+/* who added an item, while two people share the list */
+.mk-added-by { flex: none; display: grid; }
+.mk-added-line { display: flex; align-items: center; gap: 8px; margin: 0; }
 .mk-buy-later { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .mk-buy-later-note { margin: -4px 0 0; text-align: center; font-size: 12.5px; }
 
@@ -1793,3 +1845,37 @@ button.mk-ms-row:active, a.mk-ms-row:active { opacity: .55; }
 .mk-flat .mk-trip-bar { margin-bottom: 8px; }
 .mk-flat .mk-store-head .mk-icon-btn { margin-inline-end: -10px; }
 .mk-shopping.mk-flat .mk-stack { gap: 0; padding-top: 0; }
+
+/* ----- 4.3: an invite link, and hearts from friends ----- */
+.mk-invite { min-height: 100dvh; display: grid; align-items: center; box-sizing: border-box; padding: 40px 24px calc(28px + env(safe-area-inset-bottom)); }
+.mk-invite main { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; width: 100%; max-width: 420px; margin: 0 auto; text-align: center; }
+.mk-invite h1 { margin: 6px 0 0; font-size: 27px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; outline: none; }
+html[lang="ar"] .mk-invite h1 { line-height: 1.45; }
+.mk-invite-body { margin: 0 0 8px; font-size: 16px; line-height: 1.55; color: var(--mk-muted); }
+.mk-invite form { display: grid; gap: 14px; width: 100%; }
+.mk-invite .mk-field { text-align: start; }
+.mk-invite .mk-input { width: 100%; box-sizing: border-box; }
+.mk-page.mk-invite .mk-link-btn { min-height: 44px; font-size: 15px; display: inline-grid; align-items: center; text-decoration: none; }
+.mk-page.mk-invite .mk-btn.is-soft { background: var(--nxt-card); border: 1px solid var(--nxt-border); }
+.mk-invite-have { width: 100%; display: grid; justify-items: center; gap: 6px; }
+.mk-invite-have p { margin: 0 0 4px; font-size: 14.5px; line-height: 1.5; color: var(--mk-muted); }
+.mk-invite-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.mk-invite-btn svg { width: 18px; height: 18px; }
+
+.mk-hearted { position: absolute; z-index: 1; inset-block-end: 5px; inset-inline-end: 5px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .28); }
+.mk-pic .mk-hearted svg { width: 13px; height: 13px; fill: var(--mk-accent); }
+.mk-wk-pair .mk-hearted { width: 18px; height: 18px; inset-block-end: 3px; inset-inline-end: 3px; }
+.mk-wk-pair .mk-pic .mk-hearted svg { width: 11px; height: 11px; }
+.mk-home-line.is-heart { gap: 6px; padding: 0; border: 0; background: none; font-family: inherit; text-align: start; }
+.mk-page .mk-home-line.is-heart { min-height: 36px; }
+.mk-heart-icon { flex: none; fill: var(--mk-accent); }
+.mk-home-line .mk-heart-icon { width: 17px; height: 17px; }
+.mk-hearts { gap: 0; }
+.mk-hearts button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.mk-hearts button + button { border-top: 1px solid var(--nxt-border); }
+.mk-hearts button:active { opacity: .6; }
+.mk-hearts .mk-person-copy { flex: 1; min-width: 0; }
+.mk-hearts .mk-heart-icon { width: 20px; height: 20px; }
+.mk-ms-hearts { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 14.5px; color: var(--mk-muted); }
+.mk-faces { flex: none; display: flex; }
+.mk-faces .mk-avatar + .mk-avatar { margin-inline-start: -7px; box-shadow: 0 0 0 2px var(--nxt-card); }

@@ -11,4 +11,6 @@ public sealed class BrowserPreferenceService(IJSRuntime js) : ILanguageService
     public async Task<string> GetAsync() => await js.InvokeAsync<string?>("localStorage.getItem", Key) ?? "ar";
 
     public Task SetAsync(string value) => js.InvokeVoidAsync("localStorage.setItem", Key, value).AsTask();
+
+    public async Task<bool> HasChosenAsync() => await js.InvokeAsync<string?>("localStorage.getItem", Key) is not null;
 }

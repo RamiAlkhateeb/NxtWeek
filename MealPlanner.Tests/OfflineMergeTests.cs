@@ -17,6 +17,8 @@ public class OfflineMergeTests
     [InlineData("users/a/progressPhotos/2026-11-16", false)]
     [InlineData("users/a/mealPhotos", false)]
     [InlineData("MealPhotos/m1", false)]
+    [InlineData("users/a/avatar", true)]
+    [InlineData("users/a/avatarPhoto", false)]
     [InlineData("PhotoQuota/a", false)]
     [InlineData("users", false)]
     public void Keeps_only_non_private_paths(string path, bool expected) => Assert.Equal(expected, OfflineMerge.MayKeep(path));

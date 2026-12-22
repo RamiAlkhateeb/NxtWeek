@@ -20,4 +20,6 @@ public class UserProfile
     public bool FirstWeekAutoFilled { get; set; }
     // Friends may see this user's daily calories and protein (never weight). Off by default.
     public bool ShareNutrition { get; set; }
+    // The picture beside the name: an avatar id or "photo:…" (see Avatars). The photo itself is read on its own.
+    public string? Avatar { get; set; }
 }

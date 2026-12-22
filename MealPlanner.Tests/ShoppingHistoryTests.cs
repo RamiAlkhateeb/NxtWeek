@@ -16,6 +16,30 @@ public class ShoppingHistoryTests
         entries.ToDictionary(e => ShoppingHistory.Key(e.Name));
 
     [Fact]
+    public void Taking_back_the_last_purchase_leaves_the_history_as_before()
+    {
+        var before = E("Milk", 3, 20, 6);
+        var after = ShoppingHistory.Record(before, new ShoppingItem { Name = "Milk", Quantity = 4 }, Now);
+        Assert.Same(before, ShoppingHistory.TakeBack(after, before, Now));
+        // the first purchase ever leaves nothing behind, except that a staple was hidden
+        var first = ShoppingHistory.Record(null, new ShoppingItem { Name = "Salt" }, Now);
+        Assert.Null(ShoppingHistory.TakeBack(first, null, Now));
+        Assert.Null(ShoppingHistory.TakeBack(null, null, Now));
+        var hidden = new ShoppingHistoryEntry { Name = "Salt", Count = 0, Hidden = true };
+        Assert.Same(hidden, ShoppingHistory.TakeBack(first, hidden, Now));
+    }
+
+    [Fact]
+    public void Taking_back_an_earlier_purchase_only_lowers_the_count()
+    {
+        var before = E("Milk", 3, 20, 6);
+        var wrong = ShoppingHistory.Record(before, new ShoppingItem { Name = "Milk" }, Now);
+        var again = ShoppingHistory.Record(wrong, new ShoppingItem { Name = "Milk", Quantity = 2 }, Now.AddHours(2));
+        var left = ShoppingHistory.TakeBack(again, before, Now)!;
+        Assert.Equal((4, Now.AddHours(2), 2, before.FirstUtc), (left.Count, left.LastUtc, left.Quantity, left.FirstUtc));
+    }
+
+    [Fact]
     public void Recording_counts_purchases_and_keeps_the_typed_amount()
     {
         var first = ShoppingHistory.Record(null, new ShoppingItem { Name = " Bread ", Quantity = 2, Unit = "loaf", Aisle = "bakery" }, Now);

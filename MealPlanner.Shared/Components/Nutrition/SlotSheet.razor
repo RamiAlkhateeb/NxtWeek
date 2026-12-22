@@ -20,6 +20,13 @@
             </div>
             <h2>@Name</h2>
             <p class="mk-ms-when">@When</p>
+            @if (Hearts.Count > 0)
+            {
+                <p class="mk-ms-hearts">
+                    <span class="mk-faces" aria-hidden="true">@foreach (var h in Hearts.Take(3)) { <UserAvatar @key="h.Key" User="@h.Key" Name="@h.Key" Value="@h.Avatar" Class="is-xs" /> }</span>
+                    @Loc.T("nut_hearts_from", string.Join(Loc.IsRtl ? "، " : ", ", Hearts.Select(h => NutFormat.Isolate(h.Key))))
+                </p>
+            }
 
             @if (nutrition is not null || Minutes > 0)
             {
@@ -115,6 +122,8 @@
     [Parameter] public MealCatalogItem? Meal { get; set; }
     /// <summary>Meal prep only applies to this week's shopping.</summary>
     [Parameter] public bool ShowPrep { get; set; }
+    /// <summary>The friends who gave this meal a heart, with their pictures.</summary>
+    [Parameter] public IReadOnlyList<(string Key, string? Avatar)> Hearts { get; set; } = [];
     [Parameter] public EventCallback<double> OnServings { get; set; }
     [Parameter] public EventCallback<int> OnPrep { get; set; }
     [Parameter] public EventCallback OnRemove { get; set; }

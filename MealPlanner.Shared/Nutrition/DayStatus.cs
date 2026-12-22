@@ -104,6 +104,10 @@ public static class SlotPicker
     // A dish that says nothing about where it fits is a main meal, not a snack.
     private static readonly MealSlot[] MainMeals = [MealSlot.Meal1, MealSlot.Dinner];
 
+    /// <summary>True when the meal belongs in this slot; a dish that says nothing about it is a main meal.</summary>
+    public static bool Suits(MealCatalogItem? meal, MealSlot slot) =>
+        (meal is { SuitableSlots.Count: > 0 } ? meal.SuitableSlots : (IReadOnlyCollection<MealSlot>)MainMeals).Contains(slot);
+
     /// <summary>
     /// The first empty slot (by time) the meal suits — main meals for a meal without suitable slots — else any
     /// empty slot; null when the day has none. Never a slot that is turned off.
@@ -112,9 +116,8 @@ public static class SlotPicker
     {
         var empty = DayMath.EmptySlots(day, prefs);
         if (empty.Count == 0) return null;
-        IReadOnlyCollection<MealSlot> suits = meal is { SuitableSlots.Count: > 0 } ? meal.SuitableSlots : MainMeals;
         foreach (var slot in empty)
-            if (suits.Contains(slot)) return slot;
+            if (Suits(meal, slot)) return slot;
         return empty[0];
     }
 

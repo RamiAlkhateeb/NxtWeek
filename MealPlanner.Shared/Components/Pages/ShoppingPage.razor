@@ -11,6 +11,7 @@
 @inject IDayPlanService DayPlan
 @inject IMealCatalogService CatalogService
 @inject IAisleService Aisles
+@inject IAvatarService AvatarStore
 @inject NavigationManager Nav
 @inject ILocalizationService Loc
 @inject ToastService Toasts
@@ -30,9 +31,10 @@
    the history is short. Typing filters them. "Start shopping" switches to shopping mode for the trip: big rows, the
    screen kept on, a "4 of 10 bought" bar and "Done", which offers to move what is left to Later (the trip survives a
    reload, nxtweek.shopTrip). "Buy later" in an item's sheet puts it aside for another trip: it waits
-   under "Later" at the end, is not counted or shared, and goes back to the list with one tap.
+   under "Later" at the end, is not counted or shared, and goes back to the list with one tap. "Bought today" at the very
+   end keeps today's purchases (BoughtItem), so a wrong tick can be put back after Undo has gone.
    While syncing with a friend the list is shared (it lives with the friend who asked), "Add all" counts both people's
-   servings, and it updates live when either of you changes it. *@
+   servings, a small picture says who added each item, and it updates live when either of you changes it. *@
 <div class="mk-page mk-flat mk-shopping @(trip is not null ? "is-trip" : "")" dir="@Loc.Direction">
     <header class="mk-header">
         <div class="mk-header-row">
@@ -271,6 +273,39 @@
                     </div>
                 }
 
+                @if (BoughtToday.Of(bought.Values, Today) is { Count: > 0 } boughtToday)
+                {
+                    @* Ticked today: a wrong tick goes back to the list, also long after Undo. *@
+                    <div class="mk-later mk-bought">
+                        <div class="mk-later-head">
+                            <button type="button" class="mk-later-toggle" aria-expanded="@(showBought ? "true" : "false")" aria-controls="mk-bought-list" @onclick="() => showBought = !showBought">
+                                <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="@(showBought ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6")"/></svg>
+                                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+                                <span>@Loc.T("nut_bought_today", Loc.Num(boughtToday.Count))</span>
+                            </button>
+                        </div>
+                        @if (showBought)
+                        {
+                            <div id="mk-bought-list">
+                                @foreach (var b in boughtToday)
+                                {
+                                    var purchase = b;
+                                    string?[] about = [QuantityText(purchase.Item), shops.Count > 1 ? shops.FirstOrDefault(s => s.Id == purchase.ShopId)?.Name : null];
+                                    <div class="mk-shop-item is-later" @key="purchase.Item.Id">
+                                        <span class="mk-shop-item-name">
+                                            <span>@purchase.Item.Name</span>
+                                            <span class="mk-added-line mk-subtitle">@PersonPicture(purchase.By, "nut_bought_by")@string.Join(" · ", about.Where(t => !string.IsNullOrEmpty(t)))</span>
+                                        </span>
+                                        <button type="button" class="mk-later-back" disabled="@isBusy" aria-label="@Loc.T("nut_later_back_named", purchase.Item.Name)" @onclick="() => PutBackAsync(purchase)">
+                                            <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>@Loc["nut_later_back"]
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+
             </section>
         </main>
 
@@ -289,8 +324,17 @@
                 <span class="mk-subtitle">@Loc.T("nut_used_in", Loc.Num(item.UsedIn))</span>
             }
         </button>
+        @PersonPicture(item.AddedBy, "nut_added_by")
         @if (QuantityText(item) is { Length: > 0 } qty) { <b class="mk-shop-amount">@qty</b> }
     </div>;
+
+    // Who added (or bought) it, while the list is shared; someone who is neither of the two is not shown.
+    private RenderFragment PersonPicture(string? key, string textKey) => __builder =>
+    {
+        if (PersonOf(key) is not { } person) return;
+        var text = person.Key == uid ? Loc[textKey + "_you"] : Loc.T(textKey, person.Name);
+        <span class="mk-added-by" title="@text"><UserAvatar User="@person.Key" Name="@person.Name" Value="@person.Avatar" Class="is-xs" /><span class="mk-visually-hidden">@text</span></span>
+    };
 }
 
 <NxtBottomSheet IsOpen="showPlanned" Title="@Loc["nut_planned_meals"]" Eyebrow="@Loc["nut_shop_sub"]" OnDismiss="() => showPlanned = false">
@@ -460,6 +504,10 @@
                     }
                 </div>
             }
+            @if (PersonOf(editing.AddedBy) is { } adder)
+            {
+                <p class="mk-subtitle mk-added-line"><UserAvatar User="@adder.Key" Name="@adder.Name" Value="@adder.Avatar" Class="is-xs" />@(adder.Key == uid ? Loc["nut_added_by_you"] : Loc.T("nut_added_by", adder.Name))</p>
+            }
             @if (!string.IsNullOrEmpty(editing.IngredientKey))
             {
                 <p class="mk-subtitle">@Loc["nut_shop_auto_note"]</p>
@@ -529,6 +577,10 @@
     private MealPrefs slotPrefs = new();
     private SyncLink? link;
     private string? partnerName;
+    // The two people sharing the list, for the picture of who added an item. Empty while the list is mine alone.
+    private readonly record struct Person(string Key, string Name, string? Avatar);
+    private List<Person> people = new();
+    private Person? PersonOf(string? key) => people.Where(p => p.Key == key).Select(p => (Person?)p).FirstOrDefault();
     private readonly List<IAsyncDisposable> watches = new();
     private string uid = "";
     private bool isLoading = true, loadError, showAddStore, confirmClear;
@@ -562,11 +614,13 @@
     private bool awake;
     private int confirmTripLeft;
     private const string TripKey = "nxtweek.shopTrip";
-    private bool isBusy, refreshWaiting, editingSuggestions, showLater, showPlanned, showStorePicker, showMenu, showSuggest;
+    private bool isBusy, refreshWaiting, editingSuggestions, showLater, showPlanned, showStorePicker, showMenu, showSuggest, showBought;
     private ElementReference addInput;
     private int focusSeq;
     // What the household bought before (ShoppingHistory.Key → entry), for "Buy again".
     private Dictionary<string, ShoppingHistoryEntry> history = new();
+    // What was bought in the last days (item id → purchase), for "Bought today".
+    private Dictionary<string, BoughtItem> bought = new();
     private readonly HashSet<string> askedLogos = new();
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
@@ -688,15 +742,22 @@
         var catalogTask = CatalogService.GetAllMealsAsync();
         await Task.WhenAll(shopsTask, prefsTask, daysTask, catalogTask, MealImages.EnsureLoadedAsync());
         shops = await shopsTask;
-        try { routes = await Stores.GetStoreRoutesAsync(uid); } catch { routes = new(); }
-        try { history = await ShoppingListService.GetHistoryAsync(uid); } catch { /* keep the last one; suggestions are a bonus */ }
+        var routesTask = Stores.GetStoreRoutesAsync(uid);
+        var historyTask = ShoppingListService.GetHistoryAsync(uid);
+        var boughtTask = ShoppingListService.GetBoughtAsync(uid);
+        try { routes = await routesTask; } catch { routes = new(); }
+        try { history = await historyTask; } catch { /* keep the last one; suggestions are a bonus */ }
+        try { bought = await boughtTask; } catch { /* keep the last one */ }
         catalog = (await catalogTask).ToDictionary(m => m.Id);
         slotPrefs = await prefsTask;
         planned = ShoppingAggregator.PlannedEntries(await daysTask, catalog, Today, Sunday, slotPrefs);
         partnerPlanned = new();
         partnerName = null;
-        if (link is { Partner.Length: > 0 } l)
+        if (link is not { Partner.Length: > 0 } l) people = new();
+        else
         {
+            string? partnerAvatar = null;
+            var mine = AvatarStore.GetAsync(uid);
             try
             {
                 // Their meal times are theirs to read; every slot counts here.
@@ -704,8 +765,10 @@
                 partnerPlanned = ShoppingAggregator.PlannedEntries(await DayPlan.GetDaysAsync(l.Partner, Today, Sunday), catalog, Today, Sunday, everySlot);
                 var profile = await UserService.GetProfileAsync(l.Partner);
                 partnerName = string.IsNullOrWhiteSpace(profile?.DisplayName) ? l.Partner : profile.DisplayName;
+                partnerAvatar = profile?.Avatar;
             }
             catch { partnerName = l.Partner; }
+            people = [new(uid, uid, await mine), new(l.Partner, partnerName, partnerAvatar)];
         }
     }
 
@@ -844,15 +907,39 @@
         var dismiss = new Dictionary<string, int>();
         var key = ShoppingHistory.Key(item.Name);
         var before = history.GetValueOrDefault(key);
-        var bought = new Dictionary<string, ShoppingHistoryEntry> { [key] = ShoppingHistory.Record(before, item, DateTime.UtcNow) };
+        var now = DateTime.UtcNow;
+        var recorded = new Dictionary<string, ShoppingHistoryEntry> { [key] = ShoppingHistory.Record(before, item, now) };
+        // Kept for "Bought today"; purchases of past days go in the same write.
+        var purchases = BoughtToday.Old(bought, now).ToDictionary(id => id, _ => (BoughtItem?)null);
+        purchases[item.Id] = bought[item.Id] = new BoughtItem { ShopId = shop.Id, Item = item, BoughtAtUtc = now, By = uid, Before = before };
         shop.Items.Remove(item.Id);                                // optimistic: the row goes at once
         if (trip is not null) { trip.Bought.Add(item.Id); _ = SaveTripAsync(); }
         StateHasChanged();
-        if (await ChangeAsync(() => ShoppingListService.BuyItemsAsync(uid, [(shop.Id, item.Id)], dismiss, bought)))
+        if (await ChangeAsync(() => ShoppingListService.BuyItemsAsync(uid, [(shop.Id, item.Id)], dismiss, recorded, purchases)))
             OfferUndo(Loc.T("nut_item_bought", item.Name), [(shop.Id, item)], dismiss.Keys.ToList(),
                 new Dictionary<string, ShoppingHistoryEntry?> { [key] = before },
                 () => { if (trip?.Bought.Remove(item.Id) == true) _ = SaveTripAsync(); });
         else if (trip?.Bought.Remove(item.Id) == true) _ = SaveTripAsync();
+    }
+
+    // From "Bought today": back to its store (or the default one when that store is gone), as if it had not been bought.
+    private async Task PutBackAsync(BoughtItem purchase)
+    {
+        if (isBusy) return;
+        var item = purchase.Item;
+        var ok = await ChangeAsync(async () =>
+        {
+            var shop = shops.FirstOrDefault(s => s.Id == purchase.ShopId) ?? DefaultShop
+                       ?? await Stores.GetOrAddDefaultAsync(uid, Loc["ai_plan_default_shop_name"]);
+            await UnfoldAsync([shop.Id]);
+            var key = ShoppingHistory.Key(item.Name);
+            await ShoppingListService.RestoreItemsAsync(uid, [(shop.Id, item)], [], new Dictionary<string, ShoppingHistoryEntry?>
+                { [key] = ShoppingHistory.TakeBack(history.GetValueOrDefault(key), purchase.Before, purchase.BoughtAtUtc) });
+        });
+        if (!ok) return;
+        if (trip?.Bought.Remove(item.Id) == true) await SaveTripAsync();
+        Undo.Dismiss();   // what was offered before is older than this change, and may be this very purchase
+        Toasts.Show(Loc.T("nut_later_back_done", item.Name));
     }
 
     private List<string> Staples => Loc["nut_staples"].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
