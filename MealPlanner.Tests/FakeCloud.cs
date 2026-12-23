@@ -36,7 +36,7 @@ internal sealed class FakeCloud : HttpMessageHandler
 {
     public JsonObject Db { get; } = new();
     public List<(string Method, string Url, string Body)> Seen { get; } = new();
-    public Dictionary<string, (string Uid, string Password, bool Confirmed)> Emails { get; } = new();
+    public Dictionary<string, (string Uid, string Password)> Emails { get; } = new();
     /// <summary>Requests to turn down, by uid (null without a token), method and path.</summary>
     public Func<string?, string, string, bool> Refuse { get; set; } = (_, _, _) => false;
     public bool Offline { get; set; }
@@ -93,13 +93,13 @@ internal sealed class FakeCloud : HttpMessageHandler
                 var uid = Text("idToken")?.Split('.')[0] ?? $"uid{Emails.Count + Issued + 1}";
                 if (Text("email") is not { } email) return Keys(uid);
                 if (Emails.ContainsKey(email)) return Fail("EMAIL_EXISTS");
-                Emails[email] = (uid, Text("password")!, false);
+                Emails[email] = (uid, Text("password")!);
                 return Keys(uid);
             case "accounts:signInWithPassword":
                 return Emails.TryGetValue(Text("email")!, out var known) && known.Password == Text("password") ? Keys(known.Uid) : Fail("INVALID_LOGIN_CREDENTIALS");
             case "accounts:lookup":
                 var mine = Emails.FirstOrDefault(e => e.Value.Uid == Text("idToken")!.Split('.')[0]);
-                return Answer(200, new JsonObject { ["users"] = new JsonArray(new JsonObject { ["email"] = mine.Key, ["emailVerified"] = mine.Value.Confirmed }) }.ToJsonString());
+                return Answer(200, new JsonObject { ["users"] = new JsonArray(new JsonObject { ["email"] = mine.Key }) }.ToJsonString());
             default:
                 return Answer(200, "{}");
         }

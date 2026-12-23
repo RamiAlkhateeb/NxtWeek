@@ -269,7 +269,8 @@ Since 4.5 every phone has a Firebase account without knowing it (anonymous sign-
 patch; the first phone wins) and hands out the token, which `AuthHandler` (under `OfflineHandler`) adds as `auth=` to
 requests for the database, and only those. The photo worker gets it as `token` and uses it for its own reads.
 "Protect your account" (`SignInPage`, `AccountCard` in Settings) links an e-mail and password to that same account; the
-address stays with Firebase and is never written into the database. `/signin` also signs in and sends the mail for a new
+address stays with Firebase and is never written into the database. Nobody has to confirm it: the page shows it once and asks
+whether it is right, before it is used. Mails are sent only for a new password and for a change of address. `/signin` also signs in and sends the mail for a new
 password; `?mode=signin`, `?return=`, and `?away=1` when the database turned the phone away. States: `Ready`, `Taken`
 (another phone has it), `Locked` (nobody claimed it before the rules were published), `Expired` (new password elsewhere).
 Only a refused read of the phone's own account sets `MustSignIn`, and then every page leads to `/signin`. Sign-in and
