@@ -24,7 +24,7 @@ builder.Services.AddSingleton(new FirebaseOptions
 {
     DatabaseUrl = "https://meal-planner-af799-default-rtdb.europe-west1.firebasedatabase.app/",
     // Firebase console, Project settings, General, "Web API key". Public, not a secret: see FirebaseOptions.ApiKey.
-    ApiKey = "WEB-API-KEY-FROM-THE-CONSOLE"
+    ApiKey = "AIzaSyC2eq_N2mGv0lGI2cjGvq2v5aeALL7rq2Y"
 });
 
 builder.Services.AddScoped<FirebaseUserService>();
