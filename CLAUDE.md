@@ -136,7 +136,7 @@ comes from body data: without it (offline) the circle is empty, the line says wh
 New messages and new hearts from friends, the Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
 
 Week is a card per day with a photo per meal (`DayStatus.WeekColumns`: a column per main meal, and one column the snacks
-share, split when both are on) and the date inside the day's circle; eaten meals of past days carry a small check. Today is
+share, split when both are on), the weekday in full and the date inside the day's circle; eaten meals of past days carry a small check. Today is
 a larger card with a red outline, what is left of the day and a tick per meal. Arrows or a sideways swipe
 (`nxtweek.swipeWeeks`) change the week; "This week" appears two or more weeks away. Above the days of a week that is not over:
 "17 of 21 meals planned" and "Fill the gaps", which after a confirmation puts a random meal that suits it into every empty

@@ -353,7 +353,7 @@
                 var d = date;
                 if (d == Today) { @WeekToday; continue; }
                 <section class="mk-daycard mk-wk-day @(d < Today ? "is-past" : "")" aria-label="@DayDate(d)">
-                    @Circle(d, 40, 4, Loc.GetDayAbbr(d.DayOfWeek), Loc.Num(d.Day))
+                    @Circle(d, 40, 4, Loc.GetDayName(d), Loc.Num(d.Day))
                     <div class="mk-tiles">
                         @foreach (var column in columns)
                         {
