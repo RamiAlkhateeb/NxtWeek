@@ -9,6 +9,7 @@ There is no mascot; do not add one.
 | Project | What lives there |
 |---|---|
 | `MealPlanner.Shared` | **All** pages, components, models and service interfaces. A Razor class library — this is where nearly every change goes. |
+| `rules-test` | Tests of `database.rules.json` in Firebase's local emulator (see `docs/accounts.md`). |
 | `MealPlanner.Tests` | xUnit tests, mostly for the pure logic in `MealPlanner.Shared/Nutrition` (targets, day totals, slots, stamps and check-in, weight trend, weekly summary, suggestions, shopping amounts). |
 | `MealPlanner.Web` | The WASM host: `Program.cs` (DI), `App.razor`, `MainLayout`, `wwwroot` (CSS, icons, illustrations, service worker), and the browser-specific service implementations. |
 
@@ -51,7 +52,7 @@ CSS uses logical alignment (`text-align: start`), never `right`.
 ## Data
 
 Firebase Realtime Database is the **source of truth**, reached over its REST API
-with an unauthenticated `HttpClient`. Every service reaches it through `FirebaseRest` (`Key` escapes a path key; `Get`,
+with an `HttpClient` that carries the account's token (`AuthHandler`, see Accounts). Every service reaches it through `FirebaseRest` (`Key` escapes a path key; `Get`,
 `Put`, `Patch`, `Delete` throw on failure, `Try…` return false or null; multi-path `Patch` on a parent or `""` for changes
 that must happen together; `GetWithETagAsync` / `TryPutIfMatchAsync` for a write that must not overwrite a change made
 meanwhile). Do not build database URLs or call `HttpClient` for the database anywhere else. The offline cache (below) is a convenience only — never treat
@@ -62,6 +63,8 @@ Identity keys in `localStorage` (do **not** rename these; they are live user dat
 ```text
 nxtweek.guestId        # "guest_<guid>" or the chosen username
 nxtweek.activeUserKey
+nxtweek.session        # the phone's Firebase account: uid, tokens, e-mail. Losing it means losing an account without e-mail
+nxtweek.protected      # the database rules are in place (looked up again at every start)
 nxtweek.language       # "ar" | "en" | "de"
 nxtweek.theme
 ```
@@ -76,7 +79,10 @@ nxtweek.theme
 | Plan items removed before 3.17 (no longer read or written) | `users/{key}/shoppingDismissed/{ingredientKey}` |
 | What the household bought (name, count, first and last time, amount, hidden), for "Buy again" | `users/{key}/shoppingHistory/{ShoppingHistory.Key}` |
 | Items bought in the last two days, kept whole with who bought them, for "Bought today" | `users/{key}/shoppingBought/{itemId}` |
-| Code of my invite link and when it was made | `users/{key}/invite` |
+| Friends and people I asked, as maps (`true`, or the invite code that made us friends) | `users/{key}/friends/{friend}`, `users/{key}/requested/{friend}` (`friendIds` and `outgoingFriendRequestIds` are read and moved once) |
+| Whose account it is: Firebase uid to key, and key to uid | `authUsers/{uid}`, `owners/{key}` |
+| Accounts the owner unlocked by hand in the console | `claimable/{key}` |
+| Code of my invite link, when it was made and when it runs out (`expires`, for the rules) | `users/{key}/invite` |
 | Hearts friends gave to my meals: who and when | `users/{key}/hearts/{yyyy-MM-dd}/{mealId}/{from}` |
 | My copy of every message with a friend (text, time, `mine`, the meal it is about) | `users/{key}/chats/{friend}/{Chats.NewId}` |
 | Last message of each chat and the last one I saw (`readId`) | `users/{key}/chatInbox/{friend}` |
@@ -213,19 +219,20 @@ friend requests and sync show it; "People on Makdous" keeps letters, so nobody's
 Friends: each friend's week shows their meals and, only when they share, calories and protein. A meal's photo or name opens
 it, a heart is sent or taken back with one tap (`IHeartService`, rules in `Hearts`, pure and tested), and "I want this too"
 puts it in your own plan: the same day as theirs when that is free, else the first free place it suits until the end of
-next week, with Undo. The cook sees hearts, only from people in their `friendIds`: a line on Home until opened (last look
+next week, with Undo. The cook sees hearts, only from their friends: a line on Home until opened (last look
 in `nxtweek.heartsSeen` on the device), a small heart on the meal's photo, and who sent it in the slot sheet.
 The comment button on a meal opens the chat with that friend (`/chat/{friend}?meal=&day=`, `ChatPage`) with the meal quoted;
 the button on their card opens it without one. Messages are written to both people's accounts in one patch
 (`IChatService.SendAsync`; rules in `Chats`, pure and tested) and say only `mine`, never a name, so `RenameUserAsync` just
-moves the friends' side to the new key. Only people in `friendIds` can be written to or are announced: a line on Home, the
+moves the friends' side to the new key. The chat shows only once the database is protected
+(`AccountSession.IsDatabaseProtectedAsync`). Only friends can be written to or are announced: a line on Home, the
 count on the Home tab and a dot on their card, until the chat was on a visible screen. The page is live (`LiveWatch` on the
 chat's `last`), shows the last 50 with "Show earlier messages", and is exactly as tall as what the keyboard and the offline
 banner leave free (`nxtweek.chat`: `--chat-top`, `--chat-h`; the list is `column-reverse`, so it stays at its end). `/chat`
 has no tab bar. Messages are not encrypted, so an empty chat says not to send secrets.
 "Invite a friend by link" shares `/invite/{username}?c={code}&l={language}` (`InviteLink`, pure and tested; `IInviteService`;
 `InvitePage`). With the code of the inviter's account, valid for 30 days, accepting makes both friends at once
-(`IUserService.BecomeFriendsAsync`); without it, it sends a normal friend request. Somebody new picks a username on that page
+(`IUserService.BecomeFriendsAsync`; the rules check the code); without it, it sends a normal friend request. Somebody new picks a username on that page
 and goes on to the setup; the link's language counts only on a phone that never chose one. An iPhone opens links in Safari,
 which does not share data with the home-screen app, so the page also offers to copy the link, and the add box on Friends
 takes a pasted one. `/invite` has no tab bar, and the install guides wait for the next start. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
@@ -251,9 +258,30 @@ Direct `weeklyPlan` writes are invisible once a day exists under `days`; nothing
 Another user's data is read narrowly: `GetProfileAsync` does a `?shallow=true` read (Firebase answers every
 child with `true`, so it only tells which fields exist) and then reads each profile field on its own, so `days`, `body`, `nutritionProfile` and `shopping` never travel with a profile, and people are
 discovered from the `usernames` node, never by reading `users`. Friends see your meals; calories and
-protein only when `users/{key}/shareNutrition` is on; weight never. `CreateProfileAsync` never writes an
-empty username, display name or account link. E-mail sign-in opens `users/{sanitized e-mail}` when it
-exists; otherwise the guest's key is kept.
+protein only when `users/{key}/shareNutrition` is on; weight never. Of somebody else only `GetFriendAsync` (picture and
+sharing) and `ExistsAsync` are read. `CreateProfileAsync` never writes an empty username or display name. `RenameUserAsync` is one patch on the root:
+the account, the username, `owners`, the friends' side, chats, requests and the sync partner.
+
+## Accounts
+
+Since 4.5 every phone has a Firebase account without knowing it (anonymous sign-in over REST, `FirebaseAuth`; no SDK).
+`AccountSession` creates it on the first start, claims the account on the phone (`authUsers/{uid}` and `owners/{key}` in one
+patch; the first phone wins) and hands out the token, which `AuthHandler` (under `OfflineHandler`) adds as `auth=` to
+requests for the database, and only those. The photo worker gets it as `token` and uses it for its own reads.
+"Protect your account" (`SignInPage`, `AccountCard` in Settings) links an e-mail and password to that same account; the
+address stays with Firebase and is never written into the database. `/signin` also signs in and sends the mail for a new
+password; `?mode=signin`, `?return=`, and `?away=1` when the database turned the phone away. States: `Ready`, `Taken`
+(another phone has it), `Locked` (nobody claimed it before the rules were published), `Expired` (new password elsewhere).
+Only a refused read of the phone's own account sets `MustSignIn`, and then every page leads to `/signin`. Sign-in and
+sign-out call `nxtweek.forgetAccount` and start the app again. Without an API key, or with sign-in switched off in the
+console, the app works on without a token.
+
+`database.rules.json` is published **by hand** in the console, never by a workflow; the steps, how to undo them and how to
+unlock somebody are in `docs/accounts.md`. Whoever changes what a page reads or writes checks it there and in
+`rules-test/rules.test.js`: an owner reads and writes their node; friends read `days`, `weeklyPlan`, `hearts`,
+`shareNutrition`, `shareStats`, `sharedReview`, `sync` and the photo; the sync partner also writes `days` and the shared
+list; everybody else only sees usernames and the drawn avatar. Hearts, requests and messages can only be written under
+one's own name. Writes that touch two accounts go in one patch, and lists that others write are maps, one key per person.
 
 > Running the app locally talks to the **production** database. Seeding in
 > particular writes new catalog rows to it. Keep that in mind before `dotnet run`.
@@ -379,7 +407,7 @@ It should also behave like one (3.22, `nxtweek.js`):
   get it from a click listener, and swipes from `swipeRows`' touchend.
 
 The 2.0 redesign (see `docs/REDESIGN.md`) lives in `MealPlanner.Web/wwwroot/css/mk.css` (`mk-*` classes, loaded after `app.css`); new UI should use those
-classes. `app.css` only keeps what the remaining legacy pages (recover, install) still use.
+classes. `app.css` only keeps what the remaining legacy pages (install) still use.
 
 Originally styled to match the sibling `../Syrian-Radio` *player* (its light theme, not its
 dark Ninar page): light grey page (`#f7f7f9`), white cards with ~28px radius,

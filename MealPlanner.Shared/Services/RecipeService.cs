@@ -25,7 +25,7 @@ public sealed class RecipeService(HttpClient http, MealPhotoOptions options, IAu
         int status;
         try
         {
-            using var response = await http.PostAsJsonAsync($"{options.WorkerUrl.TrimEnd('/')}/steps", new { mealId = meal.Id, user, replace });
+            using var response = await http.PostAsJsonAsync($"{options.WorkerUrl.TrimEnd('/')}/steps", new { mealId = meal.Id, user, token = await auth.GetTokenAsync() ?? "", replace });
             status = (int)response.StatusCode;
             try { body = await response.Content.ReadFromJsonAsync<JsonObject>(); } catch { body = null; }
         }

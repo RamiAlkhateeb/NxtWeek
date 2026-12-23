@@ -82,7 +82,7 @@
     private bool loadError, busy, needsName, isNew, showHave;
 
     private string WeekUrl => $"friends?open={Uri.EscapeDataString(invite?.Username ?? "")}";
-    private string SignInUrl => $"signin?return={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}";
+    private string SignInUrl => $"signin?mode=signin&return={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}";
 
     private string Title(string name) => invite!.State switch
     {
@@ -155,7 +155,7 @@
             }
             invite = invite with { State = await Invites.AcceptAsync(uid, invite.Username, code) };
         }
-        catch { error = Loc["nut_save_error"]; }
+        catch (Exception ex) { error = FriendException.Describe(Loc, ex); }
         finally { busy = false; }
     }
 

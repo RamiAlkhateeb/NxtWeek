@@ -45,11 +45,10 @@ public class FriendShareTests
     // Firebase's real shallow answer: every child, text and booleans included, comes back as true.
     private static Dictionary<string, string> Sara() => new()
     {
-        ["/users/sara.json?shallow=true"] = """{"uid":true,"username":true,"displayName":true,"authUid":true,"firstWeekAutoFilled":true,"shareNutrition":true,"friendIds":true,"days":true,"body":true,"nutritionProfile":true,"weeklyPlan":true,"shopping":true}""",
+        ["/users/sara.json?shallow=true"] = """{"uid":true,"username":true,"displayName":true,"firstWeekAutoFilled":true,"shareNutrition":true,"friendIds":true,"days":true,"body":true,"nutritionProfile":true,"weeklyPlan":true,"shopping":true}""",
         ["/users/sara/uid.json"] = "\"sara\"",
         ["/users/sara/username.json"] = "\"sara\"",
         ["/users/sara/displayName.json"] = "\"Sara\"",
-        ["/users/sara/authUid.json"] = "\"auth-1\"",
         ["/users/sara/firstWeekAutoFilled.json"] = "false",
         ["/users/sara/shareNutrition.json"] = "true",
         ["/users/sara/friendIds.json"] = """["omar"]"""
@@ -68,7 +67,6 @@ public class FriendShareTests
         Assert.NotNull(profile);
         Assert.Equal("sara", profile!.Username);
         Assert.Equal("Sara", profile.DisplayName);
-        Assert.Equal("auth-1", profile.AuthUid);
         Assert.False(profile.FirstWeekAutoFilled);
         Assert.True(profile.ShareNutrition);
         Assert.Equal(["omar"], profile.FriendIds);
@@ -77,20 +75,7 @@ public class FriendShareTests
     }
 
     [Fact]
-    public async Task Recovery_finds_a_named_account()
-    {
-        var profile = await Service(new FakeFirebase(Sara())).GetNamedProfileAsync("Sara");
-
-        Assert.NotNull(profile);
-        Assert.Equal("sara", profile!.Uid);
-    }
-
-    [Fact]
-    public async Task Missing_profile_is_null()
-    {
-        Assert.Null(await Service(new FakeFirebase(new())).GetProfileAsync("nobody"));
-        Assert.Null(await Service(new FakeFirebase(new())).GetNamedProfileAsync("nobody"));
-    }
+    public async Task Missing_profile_is_null() => Assert.Null(await Service(new FakeFirebase(new())).GetProfileAsync("nobody"));
 
     [Fact]
     public async Task Saving_a_profile_never_blanks_identity_fields()
@@ -102,18 +87,7 @@ public class FriendShareTests
         var (_, _, body) = Assert.Single(fake.Writes);
         Assert.DoesNotContain("\"username\"", body);
         Assert.DoesNotContain("\"displayName\"", body);
-        Assert.DoesNotContain("\"authUid\"", body);
-        Assert.DoesNotContain("\"syncEmail\"", body);
         Assert.Contains("\"firstWeekAutoFilled\":true", body);
-    }
-
-    [Fact]
-    public async Task An_existing_account_has_data()
-    {
-        var service = Service(new FakeFirebase(Sara()));
-
-        Assert.True(await service.HasDataAsync("sara"));
-        Assert.False(await service.HasDataAsync("nobody"));
     }
 
     [Fact]

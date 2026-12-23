@@ -69,7 +69,7 @@
             var user = await Auth.GetCurrentUserAsync();
             if (user is null || string.IsNullOrWhiteSpace(user.Uid)) { friendNews = 0; return; }
             var profile = await UserService.GetProfileAsync(user.Uid);
-            var chats = profile?.FriendIds is { Count: > 0 } friends ? Chats.Unread(await ChatStore.GetInboxAsync(user.Uid), friends).Count : 0;
+            var chats = profile?.FriendIds is { Count: > 0 } friends && await Auth.IsDatabaseProtectedAsync() ? Chats.Unread(await ChatStore.GetInboxAsync(user.Uid), friends).Count : 0;
             friendNews = (profile?.IncomingFriendRequests?.Count ?? 0) + chats;
         }
         catch { /* offline or not signed in yet */ }
@@ -99,7 +99,7 @@
     // The same map is in nxtweek.nav.
     private static readonly Dictionary<string, string[]> TabChildren = new()
     {
-        [""] = ["friends", "invite", "chat", "progress", "settings", "review", "ai-plan"],
+        [""] = ["friends", "invite", "chat", "progress", "settings", "signin", "review", "ai-plan"],
         ["week"] = ["month"],
         ["meals"] = ["meal"]
     };

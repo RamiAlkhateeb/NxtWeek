@@ -290,13 +290,14 @@ async function updateServiceWorker() {
 
 // Live updates without polling: Firebase's REST streaming (Server-Sent Events) on one narrow path.
 // The callback runs when the data there changes (not for the first snapshot, nor for a reconnect that
-// brings the same data), and when the tab becomes visible again after being hidden.
+// brings the same data), and when the tab becomes visible again after being hidden. The address carries the account's
+// key, which runs out after an hour: Firebase then closes the stream, and it is opened again with a new address.
 (function liveWatch() {
   const watches = new Map();
   let next = 1;
-  window.nxtweek.watch = (url, dotnetRef, method) => {
+  window.nxtweek.watch = (dotnetRef, method, address) => {
     const id = next++;
-    const w = { last: undefined, timer: 0, source: null };
+    const w = { last: undefined, timer: 0, retry: 0, wait: 2000, source: null, done: false };
     const fire = () => { clearTimeout(w.timer); w.timer = setTimeout(() => dotnetRef.invokeMethodAsync(method).catch(() => {}), 250); };
     const onPut = e => {
       let msg; try { msg = JSON.parse(e.data); } catch { return; }
@@ -311,12 +312,34 @@ async function updateServiceWorker() {
       }
       fire();
     };
-    try {
-      w.source = new EventSource(url);
-      w.source.addEventListener('put', onPut);
-      w.source.addEventListener('patch', () => { w.last = null; fire(); });
-    } catch { /* no streaming: the visibility reload below still works */ }
-    w.visible = () => { if (document.visibilityState === 'visible') fire(); };
+    const open = async () => {
+      clearTimeout(w.retry);
+      w.source?.close();
+      w.source = null;
+      let url;
+      try { url = await dotnetRef.invokeMethodAsync(address); } catch { return; }
+      if (w.done) return;
+      let source;
+      try { source = w.source = new EventSource(url); } catch { return; /* no streaming: the visibility reload below still works */ }
+      const again = () => {
+        if (w.done || w.source !== source) return;
+        source.close();
+        w.source = null;
+        w.retry = setTimeout(open, w.wait);
+        w.wait = Math.min(w.wait * 2, 300000);
+      };
+      source.addEventListener('put', e => { w.wait = 2000; onPut(e); });
+      source.addEventListener('patch', () => { w.last = null; fire(); });
+      source.addEventListener('auth_revoked', again);
+      source.addEventListener('cancel', again);
+      source.addEventListener('error', () => { if (source.readyState === EventSource.CLOSED) again(); }); // else the browser reconnects
+    };
+    open();
+    w.visible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!w.source) { w.wait = 2000; open(); }
+      fire();
+    };
     document.addEventListener('visibilitychange', w.visible);
     watches.set(id, w);
     return id;
@@ -324,7 +347,9 @@ async function updateServiceWorker() {
   window.nxtweek.unwatch = id => {
     const w = watches.get(id);
     if (!w) return;
+    w.done = true;
     clearTimeout(w.timer);
+    clearTimeout(w.retry);
     w.source?.close();
     document.removeEventListener('visibilitychange', w.visible);
     watches.delete(id);
@@ -384,6 +409,14 @@ window.nxtweek.timerDone = () => {
     });
     setTimeout(() => ctx.close(), 1000);
   } catch { }
+};
+
+// Another account opens on this phone, or this one leaves it: everything kept of it goes, so nobody finds it later.
+// The language, the look and the gesture tips are the phone's own and stay.
+window.nxtweek.forgetAccount = () => {
+    const mine = ['nxtweek.shell', 'nxtweek.heartsSeen', 'nxtweek.shopTrip', 'nxtweek.shopCollapsed', 'nxtweek.photoOwnerCode', 'nxtweek.protectSeen'];
+    for (const key of Object.keys(localStorage))
+        if (mine.includes(key) || key.startsWith('nxtweek.offline.')) localStorage.removeItem(key);
 };
 
 // Offline reads: remembers a database answer; when storage is full the old answers are dropped and it tries once more.
@@ -806,7 +839,7 @@ window.nxtweek.chat = (() => {
 window.nxtweek.nav = (() => {
     const tabRoots = ['/', '/week', '/meals', '/shopping'];
     // The same map is in BottomNav.razor.
-    const children = { '/': ['/friends', '/invite', '/chat', '/progress', '/settings', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
+    const children = { '/': ['/friends', '/invite', '/chat', '/progress', '/settings', '/signin', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
     const pathOf = href => new URL(href, location.href).pathname.replace(/\/+$/, '') || '/';
     const tabOf = path => tabRoots.includes(path) ? path
         : Object.keys(children).find(root => children[root].some(c => path === c || path.startsWith(c + '/'))) ?? null;

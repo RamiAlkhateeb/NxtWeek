@@ -124,6 +124,8 @@
         {
             var user = await Auth.GetCurrentUserAsync();
             if (user is null || string.IsNullOrWhiteSpace(user.Uid)) { Nav.NavigateTo("/signin", replace: true); return; }
+            // Without the database rules anybody could read along (IAuthService.IsDatabaseProtectedAsync).
+            if (!await Auth.IsDatabaseProtectedAsync()) { Nav.NavigateTo("/friends", replace: true); return; }
             uid = user.Uid;
             var profileTask = UserService.GetProfileAsync(uid);
             var catalogTask = CatalogService.GetAllMealsAsync();

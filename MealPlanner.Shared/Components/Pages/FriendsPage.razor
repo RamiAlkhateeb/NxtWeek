@@ -174,11 +174,14 @@
                         </span>
                         <svg class="i mk-past-chev @(open ? "is-open" : "")" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                     </button>
-                    @{ var news = Chats.IsUnread(inbox.GetValueOrDefault(friend.Uid)); }
-                    <a class="mk-icon-btn mk-has-dot mk-friend-chat" href="@($"chat/{Uri.EscapeDataString(friend.Uid)}")" aria-label="@Loc.T(news ? "nut_chat_new_from" : "nut_chat_with", NutFormat.Isolate(friend.DisplayName))">
-                        @ChatIcon
-                        @if (news) { <span class="mk-dot" aria-hidden="true"></span> }
-                    </a>
+                    @if (chatOn)
+                    {
+                        var news = Chats.IsUnread(inbox.GetValueOrDefault(friend.Uid));
+                        <a class="mk-icon-btn mk-has-dot mk-friend-chat" href="@($"chat/{Uri.EscapeDataString(friend.Uid)}")" aria-label="@Loc.T(news ? "nut_chat_new_from" : "nut_chat_with", NutFormat.Isolate(friend.DisplayName))">
+                            @ChatIcon
+                            @if (news) { <span class="mk-dot" aria-hidden="true"></span> }
+                        </a>
+                    }
                     </div>
 
                     @if (open)
@@ -292,7 +295,7 @@
 <AvatarSheet IsOpen="showAvatar" User="@uid" Name="@uid" Value="@myAvatar" ValueChanged="v => myAvatar = v" OnDismiss="() => showAvatar = false" />
 
 @code {
-    private string uid = "", displayName = "";
+    private string uid = "";
     private bool isLoading = true, loadError, isBusy, isError, hasUsername, shareNutrition, showStop, showAvatar;
     private string friendUsername = "", feedback = "";
     private string? openFriend, outgoing, myAvatar;
@@ -304,6 +307,7 @@
     private Dictionary<string, MealCatalogItem> catalog = new();
     private string? inviteCode;
     private Dictionary<string, ChatThread> inbox = new();
+    private bool chatOn; // only while nobody else can read along (IAuthService.IsDatabaseProtectedAsync)
     // Hearts I gave this week (friend, day, meal), and my own plan from today to the end of next week.
     private readonly HashSet<(string Friend, DateOnly Date, string MealId)> myHearts = new();
     private Dictionary<DateOnly, PlanDay> myDays = new();
@@ -354,13 +358,12 @@
     {
         var profile = await UserService.GetProfileAsync(uid);
         hasUsername = !string.IsNullOrWhiteSpace(profile?.Username);
-        displayName = string.IsNullOrWhiteSpace(profile?.DisplayName) ? uid : profile.DisplayName;
         shareNutrition = profile?.ShareNutrition ?? false;
         myAvatar = profile?.Avatar;
         incomingRequests = profile?.IncomingFriendRequests?.Values.OrderByDescending(r => r.SentAtUtc).ToList() ?? new();
         var friendIds = profile?.FriendIds?.Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? new();
-        var profiles = await Task.WhenAll(friendIds.Select(UserService.GetProfileAsync));
-        friends = profiles.OfType<UserProfile>().OrderBy(p => p.DisplayName).ToList();
+        friends = (await Task.WhenAll(friendIds.Select(UserService.GetFriendAsync))).OrderBy(p => p.DisplayName).ToList();
+        chatOn = friends.Count > 0 && await Auth.IsDatabaseProtectedAsync();
 
         var connected = new HashSet<string>(friendIds, StringComparer.OrdinalIgnoreCase);
         foreach (var incoming in profile?.IncomingFriendRequests?.Keys ?? Enumerable.Empty<string>()) connected.Add(incoming);
@@ -392,18 +395,19 @@
 
     private async Task LoadMyHeartsAsync()
     {
-        try
+        var given = await Task.WhenAll(friends.Select(async f =>
         {
-            var given = await Task.WhenAll(friends.Select(async f => (f.Uid, Hearts: await HeartStore.GetAsync(f.Uid, Monday, Monday.AddDays(6)))));
-            myHearts.Clear();
-            foreach (var (friend, hearts) in given)
-                foreach (var h in hearts.Where(h => h.From == uid)) myHearts.Add((friend, h.Date, h.MealId));
-        }
-        catch { /* the hearts show empty; giving one still works */ }
+            try { return (f.Uid, Hearts: await HeartStore.GetAsync(f.Uid, Monday, Monday.AddDays(6))); }
+            catch { return (f.Uid, Hearts: []); } // shown empty; giving one still works
+        }));
+        myHearts.Clear();
+        foreach (var (friend, hearts) in given)
+            foreach (var h in hearts.Where(h => h.From == uid)) myHearts.Add((friend, h.Date, h.MealId));
     }
 
     private async Task LoadInboxAsync()
     {
+        if (!chatOn) return;
         try { inbox = await ChatStore.GetInboxAsync(uid); }
         catch { /* no dots; the chats still open */ }
     }
@@ -493,7 +497,7 @@
             feedback = Loc["friends_request_sent"];
             await LoadAsync();
         }
-        catch (Exception ex) { isError = true; feedback = ex.Message; }
+        catch (Exception ex) { isError = true; feedback = FriendException.Describe(Loc, ex); }
         finally { isBusy = false; }
     }
 
@@ -508,7 +512,7 @@
             feedback = Loc.T("friends_request_sent_to", user.Username);
             await LoadAsync();
         }
-        catch (Exception ex) { isError = true; feedback = ex.Message; }
+        catch (Exception ex) { isError = true; feedback = FriendException.Describe(Loc, ex); }
         finally { isBusy = false; }
     }
 
@@ -521,13 +525,13 @@
             feedback = Loc["friends_now_friends"];
             await LoadAsync();
         }
-        catch (Exception ex) { isError = true; feedback = ex.Message; }
+        catch (Exception ex) { isError = true; feedback = FriendException.Describe(Loc, ex); }
     }
 
     private async Task DeclineRequest(string senderUid)
     {
         try { await UserService.DeclineFriendRequestAsync(uid, senderUid); await LoadAsync(); }
-        catch (Exception ex) { isError = true; feedback = ex.Message; }
+        catch (Exception ex) { isError = true; feedback = FriendException.Describe(Loc, ex); }
     }
 
     // One meal of a friend's day: its photo and name open it; under the name are "I want this too", a comment (our chat,
@@ -550,7 +554,7 @@
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>@Loc["nut_want"]
                     </button>
                 }
-                <a class="mk-heart is-comment" href="@($"chat/{Uri.EscapeDataString(friend.Uid)}?meal={Uri.EscapeDataString(meal.Id)}&day={date:yyyy-MM-dd}")" aria-label="@Loc.T("nut_comment_on", meal.Name)">@ChatIcon</a>
+                @if (chatOn) { <a class="mk-heart is-comment" href="@($"chat/{Uri.EscapeDataString(friend.Uid)}?meal={Uri.EscapeDataString(meal.Id)}&day={date:yyyy-MM-dd}")" aria-label="@Loc.T("nut_comment_on", meal.Name)">@ChatIcon</a> }
                 <button type="button" class="mk-heart" aria-pressed="@(given ? "true" : "false")" aria-label="@Loc.T("nut_heart_give", meal.Name)" @onclick="() => ToggleHeartAsync(friend, date, meal)">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.8-4.7-9.3-9.7A5 5 0 0 1 12 7.4a5 5 0 0 1 9.3 3.4c-1.5 5-9.3 9.7-9.3 9.7z"/></svg>
                 </button>
@@ -635,7 +639,7 @@
         isBusy = true;
         try
         {
-            await Sync.RequestAsync(uid, displayName, friend.Uid);
+            await Sync.RequestAsync(uid, uid, friend.Uid);
             outgoing = friend.Uid;
             Toasts.Show(Loc["nut_sync_sent"]);
         }
@@ -735,9 +739,10 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (pullWatch != 0 || isLoading || loadError) return;
+        pullWatch = -1; // taken, also while the answer is on its way
         self ??= DotNetObjectReference.Create(this);
         try { pullWatch = await JS.InvokeAsync<int>("nxtweek.pullRefresh.watch", self, nameof(OnPullRefresh)); }
-        catch { pullWatch = -1; }
+        catch { }
     }
 
     // Pull to refresh: friends, requests, sync and their weeks are read again, without the loading skeleton.

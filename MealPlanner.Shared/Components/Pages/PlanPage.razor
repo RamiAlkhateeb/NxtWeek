@@ -10,6 +10,7 @@
 @inject IAuthService Auth
 @inject IUserService UserService
 @inject IHeartService HeartStore
+@inject AccountSession Session
 @inject IChatService ChatStore
 @inject IAvatarService AvatarStore
 @inject NavigationManager Nav
@@ -150,7 +151,14 @@
                 </button>
             </div>
         </div>
-        @* One line each, only when they apply: new messages and new hearts from friends, the Sunday review, and the minutes to iftar in Ramadan mode. *@
+        @* One line each, only when they apply: an account that still needs its e-mail, new messages and new hearts from friends, the Sunday review, and the minutes to iftar in Ramadan mode. *@
+        @if (!isLoading && accountLine is { } todo)
+        {
+            <a class="mk-home-line is-account is-friend" href="@(todo == "acc_line_taken" ? "signin?mode=signin" : "signin")" @onclick="AccountLineOpened">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                <span>@Loc[todo]</span>
+                <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+        }
         @if (!isLoading && newChats.Count > 0)
         {
             var chat = newChats[0];
@@ -397,13 +405,37 @@
     private HashSet<string> friendKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IAsyncDisposable> friendWatches = new();
 
+    // An account with a name has friends and weeks in it, but without an e-mail it is lost with the phone. Opened once, the
+    // line stays away for a week. An account that another phone took has to be signed in to.
+    private const string ProtectSeenKey = "nxtweek.protectSeen";
+    private string? accountLine;
+
+    private async Task CheckAccountAsync()
+    {
+        try
+        {
+            if (Session.State == AccountState.Taken) accountLine = "acc_line_taken";
+            else if (Session.State == AccountState.Ready && Session.Email is null && !uid.StartsWith("guest_", StringComparison.Ordinal)
+                     && !(DateOnly.TryParseExact(await JS.InvokeAsync<string?>("localStorage.getItem", ProtectSeenKey), "yyyy-MM-dd", out var seen) && Today.DayNumber - seen.DayNumber < 7))
+                accountLine = "acc_line_protect";
+            else accountLine = null;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch { /* Settings says it too */ }
+    }
+
+    private async Task AccountLineOpened()
+    {
+        try { await JS.InvokeVoidAsync("localStorage.setItem", ProtectSeenKey, Today.ToString("yyyy-MM-dd")); } catch { }
+    }
+
     // Chats with a message I have not seen; requests and these are what the menu and the tab count.
     private List<UnreadChat> newChats = new();
     private int FriendNews => friendRequests + newChats.Count;
 
     private async Task LoadChatsAsync()
     {
-        if (disposed || friendKeys.Count == 0) return;
+        if (disposed || friendKeys.Count == 0 || !await Auth.IsDatabaseProtectedAsync()) return;
         try
         {
             newChats = Chats.Unread(await ChatStore.GetInboxAsync(uid), friendKeys);
@@ -432,6 +464,8 @@
         }
         catch { /* shown next time */ }
     }
+
+    private void AccountChanged() => _ = CheckAccountAsync();
 
     private async Task WatchFriendsAsync()
     {
@@ -666,6 +700,8 @@
             return;
         }
 
+        Session.Changed += AccountChanged;
+        _ = CheckAccountAsync();
         _ = LoadHeartsAsync();
         _ = LoadChatsAsync();
         await CheckReviewAsync();
@@ -1094,6 +1130,7 @@
         }
         catch { /* no instant start next time */ }
         if (dragWatch != 0 || loadError) return;
+        dragWatch = -1; // taken now: the page may be drawn again before the answers are here, and one watch is enough
         self ??= DotNetObjectReference.Create(this);
         try
         {
@@ -1101,7 +1138,7 @@
             swipeWatch = await JS.InvokeAsync<int>("nxtweek.swipeWeeks.watch", pageRoot, self, nameof(OnWeekSwipe));
             pullWatch = await JS.InvokeAsync<int>("nxtweek.pullRefresh.watch", self, nameof(OnPullRefresh));
         }
-        catch { dragWatch = -1; /* Move in the slot sheet and reopening still work */ }
+        catch { /* Move in the slot sheet and reopening still work */ }
     }
 
     // Pull to refresh: everything on screen is read again, without the loading skeleton.
@@ -1219,6 +1256,7 @@
     {
         Loc.OnLanguageChanged -= HandleLanguageChanged;
         Nav.LocationChanged -= OnLocationChanged;
+        Session.Changed -= AccountChanged;
         disposed = true;
         clock?.Dispose();
         if (watch is not null) await watch.DisposeAsync();

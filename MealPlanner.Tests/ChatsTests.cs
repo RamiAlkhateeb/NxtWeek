@@ -89,26 +89,4 @@ public class ChatsTests
         Assert.False(theirs.TryGetProperty("mine", out _));
         Assert.Equal("okra", theirs.GetProperty("meal").GetProperty("mealId").GetString());
     }
-
-    [Fact]
-    public async Task A_new_username_takes_the_friends_side_of_every_chat_along()
-    {
-        var fake = new FakeFirebase(new()
-        {
-            ["/users/lena.json?shallow=true"] = """{"uid":true,"username":true,"friendIds":true}""",
-            ["/users/lena/uid.json"] = "\"lena\"", ["/users/lena/username.json"] = "\"lena\"", ["/users/lena/friendIds.json"] = """["omar"]""",
-            ["/users/lena.json"] = """{"uid":"lena","username":"lena","friendIds":["omar"],"chats":{"omar":{"1":{"text":"Hi","mine":true}}}}""",
-            ["/users/omar.json?shallow=true"] = """{"uid":true,"username":true,"friendIds":true}""",
-            ["/users/omar/uid.json"] = "\"omar\"", ["/users/omar/username.json"] = "\"omar\"", ["/users/omar/friendIds.json"] = """["lena"]""",
-            ["/users/omar/chats/lena.json"] = """{"1":{"text":"Hi"}}""",
-            ["/users/omar/chatInbox/lena.json"] = """{"last":{"id":"1","text":"Hi"},"readId":"1"}"""
-        });
-        Assert.Equal("lena_2", await new FirebaseUserService(Rest(fake)).RenameUserAsync("lena", "lena_2"));
-        var friends = JsonDocument.Parse(fake.Writes.First(w => w.Body.Contains("users/omar/friendIds")).Body).RootElement;
-        Assert.Equal("Hi", friends.GetProperty("users/omar/chats/lena_2").GetProperty("1").GetProperty("text").GetString());
-        Assert.Equal("1", friends.GetProperty("users/omar/chatInbox/lena_2").GetProperty("readId").GetString());
-        Assert.Equal(JsonValueKind.Null, friends.GetProperty("users/omar/chats/lena").ValueKind);
-        Assert.Equal(JsonValueKind.Null, friends.GetProperty("users/omar/chatInbox/lena").ValueKind);
-        Assert.Contains(fake.Writes, w => w.Body.Contains("\"users/lena_2\"") && w.Body.Contains("\"chats\""));
-    }
 }

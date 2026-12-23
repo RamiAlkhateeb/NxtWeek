@@ -189,7 +189,7 @@ Reached from the person icon on the Week screen (not in the bottom nav). Built f
 settings shell: a stack of white rounded cards, each with an emoji + title + description.
 1. **Username** (👤): current name in a mono code box with copy icon; "change username" input + round
    black check button; live availability message ("Username is available ✓").
-2. **Recover my plan** (🔁): explanation + link to the recover screen.
+2. **Account**: protect it with an e-mail and password; later the e-mail, change e-mail or password, sign out.
 3. **Language** (🌐): segmented control — 🇸🇾 العربية · 🇬🇧 English · 🇩🇪 Deutsch.
 4. **Appearance** (🌓): segmented control — System · Light · Dark.
 5. **AI Assistant** (✨): Gemini API key (password field) with "get a free key" link, model dropdown with a
@@ -202,10 +202,6 @@ settings shell: a stack of white rounded cards, each with an emoji + title + des
 
 ### 2.7 Secondary screens
 
-**Recover my plan** (`/settings/recover`) — header 🔁; intro paragraph in a tinted card; "Previous
-username" input with a search button; if found: avatar + name card, amber warning ("This device will switch
-to user …"), black "Recover my plan now" + ghost cancel; back button.
-
 **Install guide** (`/settings/install`) — header 📲; a 3-step **screenshot carousel** (phone screenshots
 with a step badge and caption "Tap the share button" → "Add to Home Screen" → "Add"), Back/Next buttons and
 "Step 1 of 3" progress; below it a "works on Android and iPhone/iPad" card and a green tip card.
@@ -214,11 +210,8 @@ with a step badge and caption "Tap the share button" → "Add to Home Screen" �
 screen", the same carousel, "Skip setup for now". On iOS Safari a separate smaller sheet shows a looping
 GIF explaining "Share → Add to Home Screen" with Replay / Got it.
 
-**Sign-in** (`/signin`) — centred card with floating food emoji (🍳🥑🍕🍓), "Quick sign-in", an email field
-and a "Continue 🚀" button. Rarely seen: new visitors are signed in automatically as a guest. Still
-Arabic-only and visually older than the rest of the app.
-
-**Email-link confirmation** — small modal asking for the email address used for a sign-in link.
+**Account** (`/signin`) — one form on a plain surface: "Protect your account" (e-mail, password), "Sign in", or "New
+password" (e-mail only). A phone that lost its account reads why and can start new. See `accounts.md`.
 
 **Meal details** (`/meal/{id}`) — "Close" at the top, a hero card (large illustration tile, meal name,
 type badge, ⭐ badge), sections "Ingredients" (bullet list) and "Side dishes" (chips), and a Favourite

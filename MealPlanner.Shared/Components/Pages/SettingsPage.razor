@@ -107,22 +107,7 @@
         </section>
 
         <h2 class="mk-set-section">@Loc["nut_account"]</h2>
-        <section class="mk-set-card">
-            <div class="mk-set-row is-spread">
-                <span class="mk-set-link-copy">
-                    <span>@(signedInEmail is { Length: > 0 } ? Loc.T("nut_signed_as", signedInEmail) : Loc["nut_signed_out"])</span>
-                    <span class="mk-set-hint">@Loc["nut_privacy"]</span>
-                </span>
-                @if (signedInEmail is { Length: > 0 })
-                {
-                    <button class="mk-btn is-soft is-sm" @onclick="SignOutAsync">@Loc["nut_sign_out"]</button>
-                }
-                else
-                {
-                    <a class="mk-btn is-soft is-sm" href="signin">@Loc["nut_sign_in"]</a>
-                }
-            </div>
-        </section>
+        <AccountCard />
 
         <section class="mk-set-card">
             <h3>@Loc["settings_username_title"]</h3>
@@ -154,12 +139,6 @@
             }
             @if (!string.IsNullOrWhiteSpace(usernameFeedback)) { <p class="mk-notice @(usernameError ? "is-error" : "")">@usernameFeedback</p> }
         </section>
-
-        <a class="mk-set-link" href="settings/recover">
-            <span class="mk-set-link-copy"><strong>@Loc["settings_recover_title"]</strong><span>@Loc["settings_recover_desc"]</span></span>
-            <svg class="i mk-chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-        </a>
-
     </main>
 </div>
 
@@ -180,7 +159,6 @@
   private NutritionProfile nutrition = new();
   private DailyTargets targets = TargetCalculator.For(new NutritionProfile());
   private MealPrefs prefs = new();
-  private string? signedInEmail;
 
   protected override async Task OnInitializedAsync() {
     Loc.OnLanguageChanged += HandleLanguageChanged;
@@ -190,7 +168,6 @@
     var user = await Auth.GetCurrentUserAsync();
     if (user is null) return;
     uid = user.Uid;
-    signedInEmail = user.IsGuest ? null : user.Email;
     themeMode = await Theme.GetAsync();
     try
     {
@@ -223,11 +200,6 @@
     catch { Toasts.Show(Loc["nut_save_error"], isError: true); }
   }
 
-  private async Task SignOutAsync() {
-    await Auth.SignOutAsync();
-    Nav.NavigateTo("/signin", forceLoad: true);
-  }
-
   private void HandleLanguageChanged() => InvokeAsync(StateHasChanged);
 
   private async Task CheckUsername() {
@@ -239,7 +211,7 @@
       usernameFeedback = available ? Loc["settings_username_available"] : Loc["settings_username_taken"];
     } catch (Exception ex) {
       usernameError = true;
-      usernameFeedback = ex.Message;
+      usernameFeedback = FriendException.Describe(Loc, ex);
     }
   }
 
@@ -257,7 +229,7 @@
       Toasts.Show(Loc["settings_username_saved"]);
     } catch (Exception ex) {
       usernameError = true;
-      usernameFeedback = ex.Message;
+      usernameFeedback = FriendException.Describe(Loc, ex);
     } finally {
       isSavingUsername = false;
     }
