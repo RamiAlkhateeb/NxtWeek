@@ -1,3 +1,4 @@
+using System.Net;
 using MealPlanner.Shared.Models;
 using MealPlanner.Shared.Nutrition;
 
@@ -56,21 +57,31 @@ public sealed class FirebaseSyncService(FirebaseRest db, INutritionStore store, 
         if (await GetLinkAsync(uid) is not null) throw new SyncException(SyncProblem.AlreadySyncing);
         if (await GetLinkAsync(partner) is not null) throw new SyncException(SyncProblem.PartnerSyncing);
         await CancelAsync(uid); // one request at a time
-        await PutAsync($"users/{Key(partner)}/syncRequest", new SyncRequest { From = uid, FromName = displayName });
-        await PutAsync($"users/{Key(uid)}/syncOutgoing", partner);
+        await db.PatchAsync("", new Dictionary<string, object?>
+        {
+            [$"users/{partner}/syncRequest"] = new SyncRequest { From = uid, FromName = displayName },
+            [$"users/{uid}/syncOutgoing"] = partner
+        });
     }
 
     public async Task CancelAsync(string uid)
     {
         if (await GetOutgoingAsync(uid) is { Length: > 0 } partner
-            && await GetIncomingAsync(partner) is { } request && request.From == uid)
+            && await MineAsync(() => GetIncomingAsync(partner)) is { } request && request.From == uid)
             await DeleteAsync($"users/{Key(partner)}/syncRequest");
         await DeleteAsync($"users/{Key(uid)}/syncOutgoing");
     }
 
+    // What waits in the other person's account is shown to me only while it is about me; else the database refuses.
+    private static async Task<T?> MineAsync<T>(Func<Task<T?>> read)
+    {
+        try { return await read(); }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { return default; }
+    }
+
     public async Task DeclineAsync(string uid)
     {
-        if (await GetIncomingAsync(uid) is { } request && await GetOutgoingAsync(request.From) == uid)
+        if (await GetIncomingAsync(uid) is { } request && await MineAsync(() => GetOutgoingAsync(request.From)) == uid)
             await DeleteAsync($"users/{Key(request.From)}/syncOutgoing");
         await DeleteAsync($"users/{Key(uid)}/syncRequest");
     }
@@ -96,10 +107,13 @@ public sealed class FirebaseSyncService(FirebaseRest db, INutritionStore store, 
         // My open items join the shared list; my own list stays as it was underneath.
         await CopyOpenItemsAsync(from: uid, to: host);
 
-        await PutAsync($"users/{Key(host)}/sync", new SyncLink { Partner = uid, ListHost = host, Since = today });
-        await PutAsync($"users/{Key(uid)}/sync", new SyncLink { Partner = host, ListHost = host, Since = today });
-        await DeleteAsync($"users/{Key(uid)}/syncRequest");
-        await DeleteAsync($"users/{Key(host)}/syncOutgoing");
+        await db.PatchAsync("", new Dictionary<string, object?>
+        {
+            [$"users/{host}/sync"] = new SyncLink { Partner = uid, ListHost = host, Since = today },
+            [$"users/{uid}/sync"] = new SyncLink { Partner = host, ListHost = host, Since = today },
+            [$"users/{uid}/syncRequest"] = null,
+            [$"users/{host}/syncOutgoing"] = null
+        });
         listOwner.Forget(uid);
         listOwner.Forget(host);
     }
@@ -110,8 +124,9 @@ public sealed class FirebaseSyncService(FirebaseRest db, INutritionStore store, 
         var guest = link.ListHost == uid ? link.Partner : uid;
         try { await CopyOpenItemsAsync(from: link.ListHost, to: guest); }
         catch { /* the link is removed anyway; the shared list is still there with its host */ }
-        await DeleteAsync($"users/{Key(link.Partner)}/sync");
-        await DeleteAsync($"users/{Key(uid)}/sync");
+        // Both sides at once; mine alone when theirs is gone already.
+        if (!await db.TryPatchAsync("", new Dictionary<string, object?> { [$"users/{link.Partner}/sync"] = null, [$"users/{uid}/sync"] = null }))
+            await DeleteAsync($"users/{Key(uid)}/sync");
         listOwner.Forget(uid);
         listOwner.Forget(link.Partner);
     }

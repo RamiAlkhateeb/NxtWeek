@@ -1,0 +1,134 @@
+@using MealPlanner.Shared.Services
+@using MealPlanner.Shared.Offline
+@implements IDisposable
+@inject AccountSession Session
+@inject OfflineHandler Outbox
+@inject NavigationManager Nav
+@inject ILocalizationService Loc
+@inject ToastService Toasts
+
+@* The account in Settings: protect it with an e-mail and password, or, once that is done, confirm or change the e-mail,
+   change the password and sign out. *@
+<section class="mk-set-card mk-acc-card">
+    @if (Session.Email is { } email)
+    {
+        <div class="mk-set-row is-spread">
+            <span class="mk-set-link-copy">
+                <strong><bdi>@email</bdi></strong>
+                <span class="mk-set-hint">@Loc["nut_privacy"]</span>
+            </span>
+            <button type="button" class="mk-btn is-soft is-sm" @onclick="AskSignOutAsync">@Loc["nut_sign_out"]</button>
+        </div>
+        @if (Session.WaitingEmail is { } waiting)
+        {
+            <p class="mk-notice">@Loc.T("acc_confirm", NutFormat.Isolate(waiting))</p>
+        }
+        else if (!Session.IsConfirmed)
+        {
+            <p class="mk-notice">@Loc.T("acc_confirm", NutFormat.Isolate(email))</p>
+            <button type="button" class="mk-btn is-soft is-block" disabled="@busy" @onclick="() => SendAsync(Session.SendConfirmationAsync, Loc[SentKey])">@Loc["acc_send_again"]</button>
+        }
+        <div class="mk-acc-links">
+            <button type="button" class="mk-link-btn" @onclick="OpenChange">@Loc["acc_change_email"]</button>
+            <button type="button" class="mk-link-btn" disabled="@busy" @onclick="() => SendAsync(l => Session.SendPasswordResetAsync(email, l), Loc.T(PasswordSentKey, NutFormat.Isolate(email)))">@Loc["acc_change_password"]</button>
+        </div>
+    }
+    else
+    {
+        var taken = Session.State == AccountState.Taken;
+        <h3>@Loc[taken ? "acc_taken_title" : "acc_protect_title"]</h3>
+        <p class="mk-subtitle">@Loc[taken ? "acc_taken_body" : "acc_card_body"]</p>
+        <a class="mk-btn is-block" href="@($"signin?return=/settings{(taken ? "&mode=signin" : "")}")">@Loc[taken ? "nut_sign_in" : "acc_protect"]</a>
+        @if (!taken) { <a class="mk-link-btn" href="signin?mode=signin&return=/settings">@Loc["acc_other"]</a> }
+    }
+</section>
+
+<NxtBottomSheet IsOpen="changing" Title="@Loc["acc_change_email"]" OnDismiss="() => changing = false">
+    <form class="mk-sheet-body mk-account-form" novalidate dir="@Loc.Direction" @onsubmit="ChangeAsync" @onsubmit:preventDefault>
+        <p class="mk-subtitle">@Loc["acc_change_email_body"]</p>
+        <label class="mk-field">
+            <span class="mk-label">@Loc["acc_new_email"]</span>
+            <input class="mk-input" type="email" dir="ltr" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="name@example.com" @bind="newEmail" @bind:event="oninput" disabled="@busy" />
+        </label>
+        <label class="mk-field">
+            <span class="mk-label">@Loc["acc_password"]</span>
+            <input class="mk-input" type="password" dir="ltr" autocomplete="current-password" @bind="password" @bind:event="oninput" disabled="@busy" />
+        </label>
+        @if (error.Length > 0) { <div class="mk-notice is-error" role="alert">@error</div> }
+        <button type="submit" class="mk-btn is-lg is-block" disabled="@(busy || string.IsNullOrWhiteSpace(newEmail) || password.Length == 0)">@Loc["acc_reset_send"]</button>
+    </form>
+</NxtBottomSheet>
+
+<NxtBottomSheet IsOpen="leaving" Title="@Loc["acc_sign_out_title"]" OnDismiss="() => leaving = false">
+    <div class="mk-sheet-body mk-account-form" dir="@Loc.Direction">
+        <p class="mk-subtitle">@Loc["acc_sign_out_body"]</p>
+        @if (pending > 0) { <div class="mk-notice is-error">@Loc.T("acc_sign_out_pending", Loc.Num(pending))</div> }
+        <button type="button" class="mk-btn is-lg is-block" disabled="@busy" @onclick="SignOutAsync">@Loc["nut_sign_out"]</button>
+        <button type="button" class="mk-btn is-soft is-block" @onclick="() => leaving = false">@Loc["cancel"]</button>
+    </div>
+</NxtBottomSheet>
+
+@code {
+    private const string SentKey = "acc_sent_toast", PasswordSentKey = "acc_password_mail_toast";
+
+    private bool busy, changing, leaving;
+    private int pending;
+    private string newEmail = "", password = "", error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Loc.OnLanguageChanged += Redraw;
+        Session.Changed += Redraw;
+        await Session.GetCurrentUserAsync();
+        // The link in the e-mail is opened somewhere else; look whether that has happened.
+        await Session.CheckConfirmedAsync();
+    }
+
+    private async Task SendAsync(Func<string, Task> send, string done)
+    {
+        if (busy) return;
+        busy = true;
+        try { await send(Loc.CurrentLanguage); Toasts.Show(done); }
+        catch (Exception ex) { Toasts.Show(AuthException.Describe(Loc, ex), isError: true); }
+        finally { busy = false; }
+    }
+
+    private void OpenChange() => (changing, newEmail, password, error) = (true, "", "", "");
+
+    private async Task ChangeAsync()
+    {
+        if (busy) return;
+        var address = newEmail.Trim();
+        if (!EmailUtils.IsValid(address)) { error = Loc["signin_invalid_email"]; return; }
+        (busy, error) = (true, "");
+        try
+        {
+            await Session.ChangeEmailAsync(password, address, Loc.CurrentLanguage);
+            changing = false;
+            Toasts.Show(Loc[SentKey]);
+        }
+        catch (Exception ex) { error = AuthException.Describe(Loc, ex); }
+        finally { busy = false; }
+    }
+
+    private async Task AskSignOutAsync()
+    {
+        try { pending = await Outbox.PendingAsync(); } catch { pending = 0; }
+        leaving = true;
+    }
+
+    private async Task SignOutAsync()
+    {
+        busy = true;
+        await Session.SignOutAsync();
+        Nav.NavigateTo("/signin?mode=signin", forceLoad: true, replace: true);
+    }
+
+    private void Redraw() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Loc.OnLanguageChanged -= Redraw;
+        Session.Changed -= Redraw;
+    }
+}

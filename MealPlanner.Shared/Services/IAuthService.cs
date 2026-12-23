@@ -2,24 +2,26 @@ using System.Threading.Tasks;
 
 namespace MealPlanner.Shared.Services;
 
+/// <summary>Whose account this phone uses, and the key that proves it (see <see cref="AccountSession"/>).</summary>
 public interface IAuthService
 {
     ValueTask<AuthUser?> GetCurrentUserAsync();
-    ValueTask<AuthUser> SignInAsync(string email);
-    ValueTask<bool> HasPendingEmailLinkAsync();
-    ValueTask<string> GetPendingEmailLinkUsernameAsync();
-    ValueTask<AuthUser?> CompleteStoredEmailLinkAsync();
-    ValueTask<AuthUser?> CompleteEmailLinkAsync(string email);
+    /// <summary>The key to send along to a service that reads the database for this user; null when there is none.</summary>
+    Task<string?> GetTokenAsync();
+    /// <summary>The account got another name (a username was chosen); it stays the same account.</summary>
     ValueTask SetActiveDataKeyAsync(string dataKey);
-    ValueTask SignOutAsync();
+    /// <summary>
+    /// True once the database only lets the owner and friends in (<c>database.rules.json</c> is published). The chat
+    /// waits for it: before, anybody could read what two friends write to each other.
+    /// </summary>
+    Task<bool> IsDatabaseProtectedAsync();
 }
 
 public sealed class AuthUser
 {
+    /// <summary>The key of the account in the database: "guest_…" or the username.</summary>
     public string Uid { get; init; } = string.Empty;
-    public string AuthUid { get; init; } = string.Empty;
     public string Email { get; init; } = string.Empty;
-    public string DisplayName { get; init; } = string.Empty;
-    public string IdToken { get; init; } = string.Empty;
+    /// <summary>No e-mail: the account lives on this phone only, and health data is not saved.</summary>
     public bool IsGuest { get; init; }
 }

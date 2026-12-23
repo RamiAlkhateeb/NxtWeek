@@ -1,4 +1,5 @@
-@inject IAuthService Auth
+@implements IDisposable
+@inject AccountSession Session
 @inject IUserService UserService
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -28,20 +29,6 @@ else
         </NotFound>
     </Router>
 
-    @if (needsEmailConfirmation)
-    {
-        <div class="ios-install-backdrop">
-            <section class="ios-install-guide" dir="@Loc.Direction">
-                <span class="ios-install-icon">✉️</span>
-                <h2>@Loc["email_confirm_title"]</h2>
-                <p>@Loc["email_confirm_desc"]</p>
-                <input class="ui-text-input" type="email" @bind="confirmationEmail" placeholder="name@example.com" />
-                @if (!string.IsNullOrWhiteSpace(emailLinkError)) { <p class="error-msg">@emailLinkError</p> }
-                <button @onclick="CompleteEmailLink" disabled="@string.IsNullOrWhiteSpace(confirmationEmail)">@Loc["email_confirm_continue"]</button>
-            </section>
-        </div>
-    }
-
     @if (showFirstLaunchWizard)
     {
         <div class="welcome-wizard-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcome-wizard-title">
@@ -59,7 +46,7 @@ else
         </div>
     }
 
-    @if (showIosInstallGuide && !needsEmailConfirmation && !showFirstLaunchWizard)
+    @if (showIosInstallGuide && !showFirstLaunchWizard)
     {
         <div class="ios-home-guide-backdrop" role="presentation">
             <section class="ios-home-guide" dir="@Loc.Direction" role="dialog" aria-modal="true" aria-labelledby="ios-home-guide-title">
@@ -74,25 +61,23 @@ else
 
 @code {
     private bool isInitializing = true;
-    private bool needsEmailConfirmation;
     private bool showIosInstallGuide;
     private bool showFirstLaunchWizard;
     private int welcomeSlide;
-    private string confirmationEmail = "";
-    private string emailLinkError = "";
 
     protected override async Task OnInitializedAsync()
     {
+        Session.Changed += SendToSignIn;
+        Nav.LocationChanged += OnLocationChanged;
         try
         {
             await Loc.InitializeAsync();
-            var linked = await Auth.CompleteStoredEmailLinkAsync();
-            if (linked is null && await Auth.HasPendingEmailLinkAsync()) needsEmailConfirmation = true;
-            await ResolveUserAsync(linked ?? await Auth.GetCurrentUserAsync(), await Auth.GetPendingEmailLinkUsernameAsync());
+            // Getting the account and its profile ready does not hold up the first screen.
+            if (await Session.GetCurrentUserAsync() is { Uid.Length: > 0 } user) _ = PrepareAccountAsync(user);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[App] Error pre-fetching profile: {ex.Message}");
+            Console.WriteLine($"[App] Could not read the account: {ex.Message}");
         }
         finally
         {
@@ -100,59 +85,42 @@ else
         }
     }
 
-    private async Task CompleteEmailLink()
+    // Nobody has to sign up: a new visitor gets an account of the phone's own (AccountSession) and can pick a username and
+    // add an e-mail later. Here it only gets a profile, so later writes have a node to go to.
+    private async Task PrepareAccountAsync(AuthUser user)
     {
         try
         {
-            var user = await Auth.CompleteEmailLinkAsync(confirmationEmail.Trim());
-            if (user is null) throw new InvalidOperationException(Loc["email_link_invalid"]);
-            await ResolveUserAsync(user, await Auth.GetPendingEmailLinkUsernameAsync());
-            needsEmailConfirmation = false;
-        }
-        catch (Exception ex) { emailLinkError = ex.Message; }
-    }
-
-    // Guest Mode does not require a username. A new visitor is given an
-    // auto-generated week and can pick a username later (profile icon in the
-    // corner keeps a nudge until they do). Here we only ensure a local profile
-    // exists so later reads have a stable key to write to.
-    private async Task ResolveUserAsync(AuthUser? user, string pendingUsername)
-    {
-        if (user is null || string.IsNullOrWhiteSpace(user.Uid)) return;
-        if (!user.IsGuest && !string.IsNullOrWhiteSpace(user.AuthUid))
-        {
-            var dataKey = await UserService.GetDataKeyForAuthUidAsync(user.AuthUid);
-            if (string.IsNullOrWhiteSpace(dataKey) && !string.IsNullOrWhiteSpace(pendingUsername))
-            {
-                await UserService.LinkAuthAccountAsync(pendingUsername, user.AuthUid, user.Email);
-                dataKey = pendingUsername;
-            }
-            if (!string.IsNullOrWhiteSpace(dataKey))
-            {
-                await Auth.SetActiveDataKeyAsync(dataKey);
-                user = await Auth.GetCurrentUserAsync();
-            }
-        }
-        if (user is null || string.IsNullOrWhiteSpace(user.Uid)) return;
-        // Making sure a profile exists does not hold up the first screen.
-        _ = EnsureProfileAsync(user);
-    }
-
-    private async Task EnsureProfileAsync(AuthUser user)
-    {
-        try
-        {
-            if (await UserService.GetProfileAsync(user.Uid) is null)
-                await UserService.CreateProfileAsync(new UserProfile { Uid = user.Uid, DisplayName = user.IsGuest ? Loc["guest_name"] : user.DisplayName });
+            await Session.EnsureAsync();
+            if (await UserService.GetProfileAsync(user.Uid) is not { } profile)
+                await UserService.CreateProfileAsync(new UserProfile { Uid = user.Uid, DisplayName = Loc["guest_name"] });
+            else await UserService.MoveOldFriendListsAsync(profile);
         }
         catch (Exception ex) { Console.WriteLine($"[App] Could not check the profile: {ex.Message}"); }
+    }
+
+    // A phone the database turns away from its own account can only do one thing: sign in. Every way out of that page leads back.
+    private void SendToSignIn()
+    {
+        if (!Session.MustSignIn) return;
+        var path = Nav.ToBaseRelativePath(Nav.Uri);
+        if (path.StartsWith("signin", StringComparison.OrdinalIgnoreCase)) return;
+        _ = InvokeAsync(() => Nav.NavigateTo($"/signin?mode=signin&away=1&return={Uri.EscapeDataString("/" + path)}", replace: true));
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => SendToSignIn();
+
+    public void Dispose()
+    {
+        Session.Changed -= SendToSignIn;
+        Nav.LocationChanged -= OnLocationChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            showFirstLaunchWizard = !needsEmailConfirmation && await JS.InvokeAsync<bool>("nxtweek.shouldShowFirstLaunchWizard");
+            showFirstLaunchWizard = await JS.InvokeAsync<bool>("nxtweek.shouldShowFirstLaunchWizard");
             showIosInstallGuide = await JS.InvokeAsync<bool>("nxtweek.shouldShowIosInstallGuide");
             if (showFirstLaunchWizard || showIosInstallGuide) StateHasChanged();
         }

@@ -20,9 +20,10 @@ public sealed class WorkerAiClient(HttpClient http, MealPhotoOptions options, IA
 {
     public async Task<SuggestedMealDetails> SuggestDetailsAsync(MealCatalogItem meal)
     {
-        var body = await PostAsync("details", user => new
+        var body = await PostAsync("details", (user, token) => new
         {
             user,
+            token,
             mealId = meal.Id,
             name = meal.Name,
             type = meal.MealType.ToString(),
@@ -34,11 +35,11 @@ public sealed class WorkerAiClient(HttpClient http, MealPhotoOptions options, IA
 
     public async Task<StoreLogoReply> FindStoreAsync(string storeName)
     {
-        var body = await PostAsync("store", user => new { user, name = storeName.Trim() });
+        var body = await PostAsync("store", (user, token) => new { user, token, name = storeName.Trim() });
         return AiFallback.ParseStore(body) ?? throw new MealPhotoException(MealPhotoProblem.Failed, "No store in the reply.");
     }
 
-    private async Task<JsonObject?> PostAsync(string path, Func<string, object> payload)
+    private async Task<JsonObject?> PostAsync(string path, Func<string, string, object> payload)
     {
         var user = (await auth.GetCurrentUserAsync())?.Uid;
         if (string.IsNullOrWhiteSpace(user)) throw new MealPhotoException(MealPhotoProblem.Unavailable, "Not signed in.");
@@ -46,7 +47,7 @@ public sealed class WorkerAiClient(HttpClient http, MealPhotoOptions options, IA
         int status;
         try
         {
-            using var response = await http.PostAsJsonAsync($"{options.WorkerUrl.TrimEnd('/')}/{path}", payload(user));
+            using var response = await http.PostAsJsonAsync($"{options.WorkerUrl.TrimEnd('/')}/{path}", payload(user, await auth.GetTokenAsync() ?? ""));
             status = (int)response.StatusCode;
             try { body = await response.Content.ReadFromJsonAsync<JsonObject>(); } catch { body = null; }
         }

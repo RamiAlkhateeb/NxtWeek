@@ -1,3 +1,4 @@
+using System.Net;
 using MealPlanner.Shared.Models;
 
 namespace MealPlanner.Shared.Services;
@@ -27,37 +28,46 @@ public sealed class InviteService(FirebaseRest db, IUserService users) : IInvite
     private static string Path(string key) => $"users/{FirebaseRest.Key(key)}/invite";
 
     // A link sent just before its code runs out should still work when it is read: a new code is due halfway.
-    public async Task<string?> GetCodeAsync(string uid) =>
-        await db.GetAsync<InviteCode>(Path(uid)) is { Code.Length: > 0 } known && DateTime.UtcNow - known.CreatedAtUtc < InviteLink.Valid / 2
-            ? known.Code : null;
+    public async Task<string?> GetCodeAsync(string uid)
+    {
+        if (await db.GetAsync<InviteCode>(Path(uid)) is not { Code.Length: > 0 } known || DateTime.UtcNow - known.CreatedAtUtc >= InviteLink.Valid / 2) return null;
+        // A code from before 4.5 does not say when it runs out in the way the database rules need it.
+        if (known.Expires == 0) await db.TryPutAsync(Path(uid), InviteCode.Make(known.Code, known.CreatedAtUtc));
+        return known.Code;
+    }
 
-    public Task SaveCodeAsync(string uid, string code) => db.PutAsync(Path(uid), new InviteCode { Code = code, CreatedAtUtc = DateTime.UtcNow });
+    public Task SaveCodeAsync(string uid, string code) => db.PutAsync(Path(uid), InviteCode.Make(code, DateTime.UtcNow));
 
     public async Task<Invite> OpenAsync(string uid, string username, string? code)
     {
-        var inviterTask = users.GetNamedProfileAsync(username);
+        var existsTask = users.ExistsAsync(username);
         var mineTask = users.GetProfileAsync(uid);
-        await Task.WhenAll(inviterTask, mineTask);
-        var inviter = await inviterTask;
-        var accepted = inviter is not null && !string.IsNullOrEmpty(code)
-                       && InviteLink.Accepts(await db.GetAsync<InviteCode>(Path(inviter.Uid)), code, DateTime.UtcNow);
-        return new(InviteLink.StateOf(uid, await mineTask, inviter, accepted), inviter?.Uid ?? username, inviter?.Avatar);
+        await Task.WhenAll(existsTask, mineTask);
+        if (!await existsTask) return new(InviteState.Unknown, username, null);
+        var friendTask = users.GetFriendAsync(username);
+        var state = InviteLink.StateOf(uid, await mineTask, username, await MayWorkAsync(username, code));
+        return new(state, username, (await friendTask).Avatar);
+    }
+
+    // The database checks the code itself when it is used. It shows it to nobody but its owner, unless it is not protected yet.
+    private async Task<bool> MayWorkAsync(string username, string? code)
+    {
+        if (string.IsNullOrEmpty(code)) return false;
+        try { return InviteLink.Accepts(await db.GetAsync<InviteCode>(Path(username)), code, DateTime.UtcNow); }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { return true; }
     }
 
     public async Task<InviteState> AcceptAsync(string uid, string username, string? code)
     {
         // Read again: a request or a friendship may have come meanwhile.
         var invite = await OpenAsync(uid, username, code);
-        switch (invite.State)
+        if (invite.State is InviteState.Ready)
         {
-            case InviteState.Ready:
-                await users.BecomeFriendsAsync(uid, invite.Username);
-                return InviteState.Friends;
-            case InviteState.Ask:
-                await users.SendFriendRequestAsync(uid, invite.Username);
-                return InviteState.Asked;
-            default:
-                return invite.State;
+            // They asked me, or the code does it; an old code is turned down and becomes a normal request.
+            if (await users.BecomeFriendsAsync(uid, username, null) || (code is not null && await users.BecomeFriendsAsync(uid, username, code))) return InviteState.Friends;
         }
+        else if (invite.State is not InviteState.Ask) return invite.State;
+        await users.SendFriendRequestAsync(uid, username);
+        return InviteState.Asked;
     }
 }

@@ -285,3 +285,17 @@ test("cleanStore keeps only a plain domain and a short emoji", () => {
   assert.deepEqual(cleanStore("nothing"), { domain: "", emoji: "" });
   assert.deepEqual(cleanStore('{"domain":"rewe.de/path?x","emoji":"🥦"}'), { domain: "rewe.de", emoji: "🥦" });
 });
+
+test("reads and counts with the caller's own token, and leaves odd ones out", async () => {
+  const token = "eyJh.eyJz.c2ln-_";
+  for (const [sent, expected] of [[token, `auth=${token}`], ["x&print=pretty", null], [undefined, null]]) {
+    const { env } = setup();
+    const inner = globalThis.fetch, seen = [];
+    globalThis.fetch = (url, init) => { seen.push(String(url)); return inner(url, init); };
+    assert.equal((await worker.fetch(post({ mealId: "en_n12", token: sent }), env)).status, 200);
+    assert.equal((await worker.fetch(postAi("/store", { name: "Lidl", token: sent }), env)).status, 200);
+    assert.ok(seen.length >= 5);
+    for (const url of seen) assert.equal(new URL(url).searchParams.get("auth") ? `auth=${new URL(url).searchParams.get("auth")}` : null, expected);
+    assert.ok(seen.some(u => u.includes("shallow=true")));
+  }
+});

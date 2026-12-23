@@ -33,6 +33,17 @@ public static class OfflineMerge
             : true;
     }
 
+    /// <summary>
+    /// True for a write on the root that may wait for the connection: a chat message, which goes into both people's
+    /// accounts. Other changes across accounts (a new username, friends, sync) look at the database first and must not wait.
+    /// </summary>
+    public static bool MayQueueAcross(string method, string path, string? body)
+    {
+        if (method != "PATCH" || Segments(path).Length > 0 || body is null) return false;
+        try { return JsonNode.Parse(body) is JsonObject { Count: > 0 } changes && changes.All(c => Segments(c.Key) is ["users", _, "chats" or "chatInbox", _, _, ..]); }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
     /// <summary>The path below the database root for a request URL, unescaped and without ".json".</summary>
     public static string? PathOf(Uri url, Uri databaseRoot)
     {

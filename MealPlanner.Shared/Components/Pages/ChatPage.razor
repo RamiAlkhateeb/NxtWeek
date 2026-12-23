@@ -1,0 +1,255 @@
+@page "/chat/{Friend}"
+@implements IAsyncDisposable
+@inject IAuthService Auth
+@inject IUserService UserService
+@inject IChatService ChatStore
+@inject IMealCatalogService CatalogService
+@inject IAvatarService AvatarStore
+@inject LiveWatch Live
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ILocalizationService Loc
+@inject ToastService Toasts
+
+@* The chat with one friend (IChatService, Chats). It opens from a meal of theirs, which the first message then quotes
+   (?meal=&day=), from their card on Friends and from the line on Home. The screen is exactly as tall as what the keyboard
+   leaves free (nxtweek.chat), and the list keeps its place at the bottom by itself (column-reverse). *@
+<div class="mk-page mk-chat" dir="@Loc.Direction" @ref="root">
+    <header class="mk-chat-head">
+        <BackButton Fallback="/friends" />
+        <a class="mk-chat-who" href="@($"friends?open={Uri.EscapeDataString(Friend)}")">
+            <UserAvatar User="@Friend" Name="@Friend" Value="@avatar" Class="is-ink" />
+            <h1><bdi>@Friend</bdi></h1>
+        </a>
+    </header>
+
+    <div class="mk-chat-scroll" tabindex="-1">
+        <div class="mk-chat-list" role="log" aria-label="@Loc.T("nut_chat_with", NutFormat.Isolate(Friend))">
+            @if (loadError)
+            {
+                <div class="mk-notice is-error" role="alert">@Loc["nut_load_error"]</div>
+                <button type="button" class="mk-btn is-soft" @onclick="LoadAsync">@Loc["nut_retry"]</button>
+            }
+            else if (isLoading)
+            {
+                <span class="mk-visually-hidden">@Loc["loading"]</span>
+            }
+            else if (!isFriend)
+            {
+                <p class="mk-chat-empty">@Loc["nut_chat_not_friends"]</p>
+                <a class="mk-btn is-soft" href="friends">@Loc["friends_title"]</a>
+            }
+            else
+            {
+                @if (hasEarlier)
+                {
+                    <button type="button" class="mk-link-btn" disabled="@isLoadingEarlier" @onclick="ShowEarlierAsync">@Loc["nut_chat_earlier"]</button>
+                }
+                @if (messages.Count == 0)
+                {
+                    <p class="mk-chat-empty">@Loc.T("nut_chat_empty", NutFormat.Isolate(Friend))</p>
+                }
+                @for (var i = 0; i < messages.Count; i++)
+                {
+                    var m = messages[i];
+                    var day = DayOf(m);
+                    @if (i == 0 || DayOf(messages[i - 1]) != day) { <p class="mk-chat-day" @key="day">@DayLabel(day)</p> }
+                    <div class="mk-msg @(m.Mine ? "is-mine" : "")" @key="m.Id">
+                        <span class="mk-visually-hidden">@(m.Mine ? Loc["nut_chat_you"] : Friend):</span>
+                        @if (m.Meal is { } about) { @Quote(about, link: true) }
+                        <p dir="auto">@m.Text</p>
+                        <time datetime="@m.SentAtUtc.ToString("O")">@m.SentAtUtc.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)</time>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    @if (isFriend)
+    {
+        <form class="mk-chat-bar" @onsubmit="SendAsync" @onsubmit:preventDefault>
+            @if (quoted is { } q)
+            {
+                <div class="mk-chat-quote">
+                    @Quote(q, link: false)
+                    <button type="button" class="mk-icon-btn is-plain" aria-label="@Loc["nut_chat_unquote"]" @onclick="() => quoted = null">
+                        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                    </button>
+                </div>
+            }
+            <div class="mk-chat-row">
+                <textarea id="chat-text" rows="1" dir="auto" maxlength="@Chats.MaxLength" enterkeyhint="send" placeholder="@Loc["nut_chat_ph"]" aria-label="@Loc["nut_chat_ph"]"
+                          @bind="text" @bind:event="oninput"></textarea>
+                <button type="submit" class="mk-chat-send" disabled="@(Chats.Clean(text) is null)" aria-label="@Loc["nut_chat_send"]">
+                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+                </button>
+            </div>
+        </form>
+    }
+</div>
+
+@code {
+    private const int Page = 50;
+
+    [Parameter] public string Friend { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "meal")] public string? MealId { get; set; }
+    [SupplyParameterFromQuery(Name = "day")] public string? MealDay { get; set; }
+
+    private ElementReference root;
+    private string uid = "", text = "", loaded = "";
+    private string? avatar;
+    private int count = Page;
+    private bool isLoading = true, loadError, isFriend, hasEarlier, isLoadingEarlier, opened, fit, disposed;
+    private List<ChatMessage> messages = new();
+    // Messages of mine that the database has not confirmed yet: a reload meanwhile must not drop them.
+    private readonly List<ChatMessage> sending = new();
+    private Dictionary<string, MealCatalogItem> catalog = new();
+    private ChatMeal? quoted;
+    private IAsyncDisposable? watch;
+
+    protected override void OnInitialized() => Loc.OnLanguageChanged += OnLanguage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded == Friend) return;
+        loaded = Friend;
+        quoted = !string.IsNullOrWhiteSpace(MealId) && DateOnly.TryParseExact(MealDay, "yyyy-MM-dd", out var day) ? new() { MealId = MealId, Date = day } : null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        (isLoading, loadError) = (true, false);
+        try
+        {
+            var user = await Auth.GetCurrentUserAsync();
+            if (user is null || string.IsNullOrWhiteSpace(user.Uid)) { Nav.NavigateTo("/signin", replace: true); return; }
+            // Without the database rules anybody could read along (IAuthService.IsDatabaseProtectedAsync).
+            if (!await Auth.IsDatabaseProtectedAsync()) { Nav.NavigateTo("/friends", replace: true); return; }
+            uid = user.Uid;
+            var profileTask = UserService.GetProfileAsync(uid);
+            var catalogTask = CatalogService.GetAllMealsAsync();
+            var avatarTask = AvatarStore.GetAsync(Friend);
+            await Task.WhenAll(profileTask, catalogTask, avatarTask);
+            catalog = (await catalogTask).GroupBy(m => m.Id).ToDictionary(g => g.Key, g => g.First());
+            avatar = await avatarTask;
+            isFriend = (await profileTask)?.FriendIds?.Contains(Friend, StringComparer.OrdinalIgnoreCase) == true;
+            if (isFriend)
+            {
+                await ReadAsync();
+                // One message is one change there; the messages themselves are read again.
+                watch ??= await Live.WatchAsync($"{ChatService.InboxPath(uid)}/{LiveWatch.Key(Friend)}/last", OnNewsAsync);
+                if (disposed) await watch.DisposeAsync();
+            }
+        }
+        catch { loadError = true; isFriend = false; }
+        finally { isLoading = false; }
+    }
+
+    private async Task ReadAsync()
+    {
+        var read = await ChatStore.GetMessagesAsync(uid, Friend, count);
+        hasEarlier = read.Count >= count;
+        messages = Chats.With(read, sending);
+        await MarkReadAsync();
+    }
+
+    private async Task OnNewsAsync()
+    {
+        if (disposed || isLoading) return;
+        try { await ReadAsync(); }
+        catch { return; /* the next change, or the next opening, shows it */ }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // Seen is what is on a screen somebody looks at: not in a hidden tab.
+    private string? markedId;
+    private async Task MarkReadAsync()
+    {
+        if (messages.LastOrDefault(m => !m.Mine) is not { } last || last.Id == markedId) return;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("nxtweek.chat.seen")) return;
+            await ChatStore.MarkReadAsync(uid, Friend, last.Id);
+            markedId = last.Id;
+        }
+        catch { /* announced once more */ }
+    }
+
+    private async Task ShowEarlierAsync()
+    {
+        isLoadingEarlier = true;
+        count += Page;
+        try { await ReadAsync(); }
+        catch { count -= Page; Toasts.Show(Loc["nut_load_error"], isError: true); }
+        finally { isLoadingEarlier = false; }
+    }
+
+    private async Task SendAsync()
+    {
+        if (Chats.Clean(text) is not { } clean || !isFriend) return;
+        var message = Chats.New(clean, quoted, DateTime.UtcNow, messages.LastOrDefault());
+        sending.Add(message);
+        messages = Chats.With(messages, sending);
+        (text, quoted, fit) = ("", null, true);
+        _ = JS.InvokeVoidAsync("nxtweek.buzz", 12).AsTask();
+        _ = JS.InvokeVoidAsync("nxtweek.chat.toEnd").AsTask();
+        StateHasChanged();
+        try { await ChatStore.SendAsync(uid, Friend, message); }
+        catch
+        {
+            // Back into the box, unless something new is being typed there.
+            messages = messages.Where(m => m.Id != message.Id).ToList();
+            if (string.IsNullOrWhiteSpace(text)) (text, quoted, fit) = (clean, message.Meal, true);
+            Toasts.Show(Loc["nut_chat_not_sent"], isError: true);
+        }
+        finally { sending.Remove(message); }
+    }
+
+    // The meal a message is about: opens the meal's page. A meal that is gone leaves only the message.
+    private RenderFragment Quote(ChatMeal about, bool link) => __builder =>
+    {
+        if (!catalog.TryGetValue(about.MealId, out var meal)) return;
+        RenderFragment inside =
+            @<text>
+                <span class="mk-pic mk-tile @MealTypeStyle.T(meal.MealType)" aria-hidden="true"><MealPhoto Meal="meal" /></span>
+                <span class="mk-quote-copy"><b>@meal.Name</b><span>@DayLabel(about.Date)</span></span>
+            </text>;
+        if (link) { <a class="mk-quote" href="@($"meal/{Uri.EscapeDataString(meal.Id)}")">@inside</a> }
+        else { <div class="mk-quote">@inside</div> }
+    };
+
+    private static DateOnly DayOf(ChatMessage m) => DateOnly.FromDateTime(m.SentAtUtc.ToLocalTime());
+
+    private string DayLabel(DateOnly day)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        return day == today ? Loc["nut_today"] : day == today.AddDays(-1) ? Loc["nut_yesterday"] : Loc.FormatDayDate(day);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender) await JS.InvokeVoidAsync("nxtweek.chat.open", root);
+            if (!opened && isFriend && !isLoading)
+            {
+                opened = true;
+                // Coming from a meal, the comment can be typed at once.
+                if (quoted is not null) await JS.InvokeVoidAsync("nxtweek.chat.focus");
+            }
+            if (fit) { fit = false; await JS.InvokeVoidAsync("nxtweek.chat.fit"); }
+        }
+        catch (JSException) { }
+    }
+
+    private void OnLanguage() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        Loc.OnLanguageChanged -= OnLanguage;
+        if (watch is not null) await watch.DisposeAsync();
+        try { await JS.InvokeVoidAsync("nxtweek.chat.close"); } catch { }
+    }
+}

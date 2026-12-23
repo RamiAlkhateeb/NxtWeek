@@ -9,6 +9,11 @@ public sealed class InviteCode
 {
     public string Code { get; set; } = "";
     public DateTime CreatedAtUtc { get; set; }
+    /// <summary>When the code runs out, in milliseconds since 1970, which is what the database rules compare; 0 in codes from before 4.5.</summary>
+    public long Expires { get; set; }
+
+    public static InviteCode Make(string code, DateTime createdAtUtc) =>
+        new() { Code = code, CreatedAtUtc = createdAtUtc, Expires = new DateTimeOffset(DateTime.SpecifyKind(createdAtUtc + InviteLink.Valid, DateTimeKind.Utc)).ToUnixTimeMilliseconds() };
 }
 
 /// <summary>What opening an invite link leads to.</summary>
@@ -68,13 +73,15 @@ public static partial class InviteLink
     public static bool Accepts(InviteCode? stored, string? code, DateTime nowUtc) =>
         stored is { Code.Length: > 0 } && string.Equals(stored.Code, code, StringComparison.Ordinal) && nowUtc - stored.CreatedAtUtc < Valid;
 
-    public static InviteState StateOf(string me, UserProfile? mine, UserProfile? inviter, bool codeAccepted)
+    /// <param name="inviter">The key of the person who sent the link; null when nobody has that name.</param>
+    /// <param name="codeAccepted">The link has a code, and nothing says it is old or wrong (the database has the last word).</param>
+    public static InviteState StateOf(string me, UserProfile? mine, string? inviter, bool codeAccepted)
     {
-        static bool Has(IEnumerable<string>? keys, string key) => keys?.Contains(key, StringComparer.OrdinalIgnoreCase) == true;
-        if (inviter is null || string.IsNullOrWhiteSpace(inviter.Username)) return InviteState.Unknown;
-        if (string.Equals(inviter.Uid, me, StringComparison.OrdinalIgnoreCase)) return InviteState.Own;
-        if (Has(mine?.FriendIds, inviter.Uid) || Has(inviter.FriendIds, me)) return InviteState.Friends;
-        if (codeAccepted || Has(mine?.IncomingFriendRequests?.Keys, inviter.Uid)) return InviteState.Ready;
-        return Has(inviter.IncomingFriendRequests?.Keys, me) ? InviteState.Asked : InviteState.Ask;
+        bool Has(IEnumerable<string>? keys) => keys?.Contains(inviter, StringComparer.OrdinalIgnoreCase) == true;
+        if (string.IsNullOrWhiteSpace(inviter)) return InviteState.Unknown;
+        if (string.Equals(inviter, me, StringComparison.OrdinalIgnoreCase)) return InviteState.Own;
+        if (Has(mine?.FriendIds)) return InviteState.Friends;
+        if (codeAccepted || Has(mine?.IncomingFriendRequests?.Keys)) return InviteState.Ready;
+        return Has(mine?.OutgoingFriendRequestIds) ? InviteState.Asked : InviteState.Ask;
     }
 }

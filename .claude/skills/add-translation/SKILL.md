@@ -25,7 +25,7 @@ All UI text lives in one dictionary: `Translations` in
    ```
 
 3. Keep the key in the page's existing prefix group (`week_`, `meals_`,
-   `shopping_`, `settings_`, `recover_`, `install_`, `carousel_`, `meal_`).
+   `shopping_`, `settings_`, `acc_`, `install_`, `carousel_`, `meal_`).
 
 ## Never do this
 

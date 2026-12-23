@@ -763,9 +763,8 @@
                 // Their meal times are theirs to read; every slot counts here.
                 var everySlot = new MealPrefs { On = Enum.GetValues<MealSlot>().ToList() };
                 partnerPlanned = ShoppingAggregator.PlannedEntries(await DayPlan.GetDaysAsync(l.Partner, Today, Sunday), catalog, Today, Sunday, everySlot);
-                var profile = await UserService.GetProfileAsync(l.Partner);
-                partnerName = string.IsNullOrWhiteSpace(profile?.DisplayName) ? l.Partner : profile.DisplayName;
-                partnerAvatar = profile?.Avatar;
+                partnerName = l.Partner;
+                partnerAvatar = await AvatarStore.GetAsync(l.Partner);
             }
             catch { partnerName = l.Partner; }
             people = [new(uid, uid, await mine), new(l.Partner, partnerName, partnerAvatar)];
@@ -1115,13 +1114,14 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (swipeWatch != 0 || isLoading || loadError) return;
+        swipeWatch = -1; // taken, also while the answer is on its way
         self ??= DotNetObjectReference.Create(this);
         try
         {
             swipeWatch = await JS.InvokeAsync<int>("nxtweek.swipeRows.watch", listCard, self, nameof(OnSwipe));
             pullWatch = await JS.InvokeAsync<int>("nxtweek.pullRefresh.watch", self, nameof(OnPullRefresh));
         }
-        catch { swipeWatch = -1; /* tapping still works */ }
+        catch { /* tapping still works */ }
     }
 
     // Pull to refresh: the list, the plan and the stores are read again.

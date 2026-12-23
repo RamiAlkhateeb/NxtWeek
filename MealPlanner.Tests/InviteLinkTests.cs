@@ -76,16 +76,16 @@ public class InviteLinkTests
     [Fact]
     public void What_an_invite_leads_to()
     {
-        InviteState S(UserProfile? mine, UserProfile? inviter, bool code = false) => InviteLink.StateOf("me", mine, inviter, code);
-        Assert.Equal(InviteState.Ready, S(null, P("lena"), code: true));
-        Assert.Equal(InviteState.Ask, S(P("me"), P("lena")));
-        Assert.Equal(InviteState.Ready, S(AskedBy(P("me"), "lena"), P("lena")));
-        Assert.Equal(InviteState.Asked, S(P("me"), AskedBy(P("lena"), "me")));
-        Assert.Equal(InviteState.Ready, S(P("me"), AskedBy(P("lena"), "me"), code: true));
-        Assert.Equal(InviteState.Friends, S(P("me", "lena"), P("lena"), code: true));
-        Assert.Equal(InviteState.Friends, S(P("me"), P("lena", "me")));
-        Assert.Equal(InviteState.Own, S(P("me"), P("me"), code: true));
+        InviteState S(UserProfile? mine, string? inviter, bool code = false) => InviteLink.StateOf("me", mine, inviter, code);
+        Assert.Equal(InviteState.Ready, S(null, "lena", code: true));
+        Assert.Equal(InviteState.Ask, S(P("me"), "lena"));
+        Assert.Equal(InviteState.Ready, S(AskedBy(P("me"), "lena"), "lena"));
+        var asked = P("me");
+        asked.OutgoingFriendRequestIds = ["lena"];
+        Assert.Equal(InviteState.Asked, S(asked, "lena"));
+        Assert.Equal(InviteState.Ready, S(asked, "lena", code: true));
+        Assert.Equal(InviteState.Friends, S(P("me", "lena"), "lena", code: true));
+        Assert.Equal(InviteState.Own, S(P("me"), "me", code: true));
         Assert.Equal(InviteState.Unknown, S(P("me"), null, code: true));
-        Assert.Equal(InviteState.Unknown, S(P("me"), new UserProfile { Uid = "guest_1" }, code: true));
     }
 }

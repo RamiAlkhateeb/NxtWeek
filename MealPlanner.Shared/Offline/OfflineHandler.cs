@@ -43,13 +43,17 @@ public sealed class OfflineHandler(IJSRuntime js, FirebaseOptions options, Offli
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri is { } uri ? OfflineMerge.PathOf(uri, root) : null;
-        if (path is null || !OfflineMerge.MayKeep(path) || request.Method == HttpMethod.Post)
+        if (path is null || request.Method == HttpMethod.Post || !(OfflineMerge.MayKeep(path) || await IsChatAsync(request, path, cancellationToken)))
             return await base.SendAsync(request, cancellationToken);
 
         return request.Method == HttpMethod.Get
             ? await ReadAsync(request, path, cancellationToken)
             : await WriteAsync(request, path, cancellationToken);
     }
+
+    private static async Task<bool> IsChatAsync(HttpRequestMessage request, string path, CancellationToken token) =>
+        path.Length == 0 && request.Content is not null
+        && OfflineMerge.MayQueueAcross(request.Method.Method, path, await request.Content.ReadAsStringAsync(token));
 
     private async Task<HttpResponseMessage> ReadAsync(HttpRequestMessage request, string path, CancellationToken token)
     {

@@ -290,13 +290,14 @@ async function updateServiceWorker() {
 
 // Live updates without polling: Firebase's REST streaming (Server-Sent Events) on one narrow path.
 // The callback runs when the data there changes (not for the first snapshot, nor for a reconnect that
-// brings the same data), and when the tab becomes visible again after being hidden.
+// brings the same data), and when the tab becomes visible again after being hidden. The address carries the account's
+// key, which runs out after an hour: Firebase then closes the stream, and it is opened again with a new address.
 (function liveWatch() {
   const watches = new Map();
   let next = 1;
-  window.nxtweek.watch = (url, dotnetRef, method) => {
+  window.nxtweek.watch = (dotnetRef, method, address) => {
     const id = next++;
-    const w = { last: undefined, timer: 0, source: null };
+    const w = { last: undefined, timer: 0, retry: 0, wait: 2000, source: null, done: false };
     const fire = () => { clearTimeout(w.timer); w.timer = setTimeout(() => dotnetRef.invokeMethodAsync(method).catch(() => {}), 250); };
     const onPut = e => {
       let msg; try { msg = JSON.parse(e.data); } catch { return; }
@@ -311,12 +312,34 @@ async function updateServiceWorker() {
       }
       fire();
     };
-    try {
-      w.source = new EventSource(url);
-      w.source.addEventListener('put', onPut);
-      w.source.addEventListener('patch', () => { w.last = null; fire(); });
-    } catch { /* no streaming: the visibility reload below still works */ }
-    w.visible = () => { if (document.visibilityState === 'visible') fire(); };
+    const open = async () => {
+      clearTimeout(w.retry);
+      w.source?.close();
+      w.source = null;
+      let url;
+      try { url = await dotnetRef.invokeMethodAsync(address); } catch { return; }
+      if (w.done) return;
+      let source;
+      try { source = w.source = new EventSource(url); } catch { return; /* no streaming: the visibility reload below still works */ }
+      const again = () => {
+        if (w.done || w.source !== source) return;
+        source.close();
+        w.source = null;
+        w.retry = setTimeout(open, w.wait);
+        w.wait = Math.min(w.wait * 2, 300000);
+      };
+      source.addEventListener('put', e => { w.wait = 2000; onPut(e); });
+      source.addEventListener('patch', () => { w.last = null; fire(); });
+      source.addEventListener('auth_revoked', again);
+      source.addEventListener('cancel', again);
+      source.addEventListener('error', () => { if (source.readyState === EventSource.CLOSED) again(); }); // else the browser reconnects
+    };
+    open();
+    w.visible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!w.source) { w.wait = 2000; open(); }
+      fire();
+    };
     document.addEventListener('visibilitychange', w.visible);
     watches.set(id, w);
     return id;
@@ -324,7 +347,9 @@ async function updateServiceWorker() {
   window.nxtweek.unwatch = id => {
     const w = watches.get(id);
     if (!w) return;
+    w.done = true;
     clearTimeout(w.timer);
+    clearTimeout(w.retry);
     w.source?.close();
     document.removeEventListener('visibilitychange', w.visible);
     watches.delete(id);
@@ -384,6 +409,14 @@ window.nxtweek.timerDone = () => {
     });
     setTimeout(() => ctx.close(), 1000);
   } catch { }
+};
+
+// Another account opens on this phone, or this one leaves it: everything kept of it goes, so nobody finds it later.
+// The language, the look and the gesture tips are the phone's own and stay.
+window.nxtweek.forgetAccount = () => {
+    const mine = ['nxtweek.shell', 'nxtweek.heartsSeen', 'nxtweek.shopTrip', 'nxtweek.shopCollapsed', 'nxtweek.photoOwnerCode', 'nxtweek.protectSeen'];
+    for (const key of Object.keys(localStorage))
+        if (mine.includes(key) || key.startsWith('nxtweek.offline.')) localStorage.removeItem(key);
 };
 
 // Offline reads: remembers a database answer; when storage is full the old answers are dropped and it tries once more.
@@ -751,6 +784,48 @@ window.nxtweek.dragMeal = (() => {
 })();
 
 
+// The chat (ChatPage) fills exactly what the keyboard and the offline banner leave free, so its header stays in view and
+// its text box sits on the keyboard, whether the browser shrinks the page or slides it. Enter sends on a computer; on a
+// phone it starts a new line. The keyboard stays open while sending.
+window.nxtweek.chat = (() => {
+    let root = null, stop = null;
+    const field = () => root?.querySelector('textarea');
+    const fit = () => { const f = field(); if (f) { f.style.height = 'auto'; f.style.height = Math.min(f.scrollHeight + 2, 140) + 'px'; } };
+    const close = () => { stop?.(); stop = root = null; };
+    return {
+        open(el) {
+            close();
+            if (!el) return;
+            root = el;
+            const vv = window.visualViewport;
+            const place = () => {
+                const banner = document.querySelector('.mk-offline')?.offsetHeight ?? 0;
+                el.style.setProperty('--chat-top', (vv?.offsetTop ?? 0) + banner + 'px');
+                el.style.setProperty('--chat-h', (vv?.height ?? window.innerHeight) - banner + 'px');
+            };
+            const later = () => { place(); setTimeout(place, 400); };
+            const abort = new AbortController(), on = { signal: abort.signal };
+            vv?.addEventListener('resize', place, on);
+            vv?.addEventListener('scroll', place, on);
+            for (const name of ['online', 'offline', 'orientationchange']) window.addEventListener(name, later, on);
+            el.addEventListener('input', fit, on);
+            el.addEventListener('mousedown', e => { if (e.target.closest('.mk-chat-send')) e.preventDefault(); }, on);
+            el.addEventListener('keydown', e => {
+                if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.target !== field() || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+                e.preventDefault();
+                field().form.requestSubmit();
+            }, on);
+            later();
+            stop = () => abort.abort();
+        },
+        close,
+        fit,
+        focus: () => field()?.focus({ preventScroll: true }),
+        toEnd: () => requestAnimationFrame(() => { const list = root?.querySelector('.mk-chat-scroll'); if (list) list.scrollTop = 0; }),
+        seen: () => document.visibilityState === 'visible'
+    };
+})();
+
 // ---------------------------------------------------------------------------------------------------------------
 // Navigation that feels native, without slowing Blazor down:
 // - going deeper slides the new screen in from the reading end, going back slides it out (View Transitions; the tab
@@ -764,7 +839,7 @@ window.nxtweek.dragMeal = (() => {
 window.nxtweek.nav = (() => {
     const tabRoots = ['/', '/week', '/meals', '/shopping'];
     // The same map is in BottomNav.razor.
-    const children = { '/': ['/friends', '/invite', '/progress', '/settings', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
+    const children = { '/': ['/friends', '/invite', '/chat', '/progress', '/settings', '/signin', '/review', '/ai-plan'], '/week': ['/month'], '/meals': ['/meal'], '/shopping': [] };
     const pathOf = href => new URL(href, location.href).pathname.replace(/\/+$/, '') || '/';
     const tabOf = path => tabRoots.includes(path) ? path
         : Object.keys(children).find(root => children[root].some(c => path === c || path.startsWith(c + '/'))) ?? null;
@@ -1021,7 +1096,7 @@ window.nxtweek.pullRefresh = (() => {
 
 // Opening the app on Home shows it as it was left, at once, while .NET starts (index.html paints the saved copy into
 // #mk-shell). Home saves a copy when it has loaded today; nothing derived from body data is kept: the arcs of the calorie
-// circles and what is left of the day (.mk-health) are left out, so are new hearts (they may be read by then), and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
+// circles and what is left of the day (.mk-health) are left out, so are new messages and hearts (they may be read by then), and no copy is made while a panel is open. Photos (data URLs) are dropped to keep it small.
 window.nxtweek.shell = (() => {
     let timer = 0;
     const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -1033,7 +1108,7 @@ window.nxtweek.shell = (() => {
                     const shell = document.querySelector('#app .app-shell');
                     if (!shell || document.querySelector('.nxt-sheet-backdrop, .mk-pop') || !document.querySelector('#app .mk-home')) return;
                     const copy = shell.cloneNode(true);
-                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-heart, .mk-cal-arc, .mk-drag-ghost')
+                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-friend, .mk-cal-arc, .mk-drag-ghost')
                         .forEach(n => n.remove());
                     copy.querySelectorAll('.mk-health').forEach(n => { n.textContent = '\u00a0'; });
                     copy.querySelectorAll('img[src^="data:"]').forEach(n => n.removeAttribute('src'));
@@ -1061,7 +1136,7 @@ window.nxtweek.shell = (() => {
 // iPhone feedback for the main taps happens inside the tap (iOS ignores it later); Android vibrates from the app code.
 document.addEventListener('click', e => {
     if (!window.nxtweek.haptic.ios) return;
-    if (e.target.closest?.('.mk-check, .mk-eat, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row, .mk-heart'))
+    if (e.target.closest?.('.mk-check, .mk-eat, .mk-glass-add, .mk-buy-chip, .mk-trip-start, .mk-quickadd-add, .mk-pick-row, button.mk-heart, .mk-chat-send'))
         window.nxtweek.buzz(10);
 }, true);
 

@@ -158,7 +158,7 @@ public sealed class MealPhotoService(HttpClient http, FirebaseRest db, MealPhoto
         {
             var user = (await auth.GetCurrentUserAsync())?.Uid;
             if (string.IsNullOrWhiteSpace(user)) throw new MealPhotoException(MealPhotoProblem.Unavailable, "Not signed in.");
-            using var response = await http.PostAsJsonAsync($"{photoOptions.WorkerUrl.TrimEnd('/')}/photo", new { mealId = meal.Id, user, replace, ownerCode = await GetOwnerCodeAsync() ?? "" });
+            using var response = await http.PostAsJsonAsync($"{photoOptions.WorkerUrl.TrimEnd('/')}/photo", new { mealId = meal.Id, user, token = await auth.GetTokenAsync() ?? "", replace, ownerCode = await GetOwnerCodeAsync() ?? "" });
             var body = await ReadAsync(response);
             var image = Text(body, "image");
             twinId = Text(body, "twin");

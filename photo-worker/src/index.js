@@ -1,10 +1,11 @@
-// Makdous meal photos: POST /photo { "mealId": "...", "user": "<account key>" }
+// Makdous meal photos: POST /photo { "mealId": "...", "user": "<account key>", "token": "<the app's Firebase key>" }
 //   → { "image": "data:image/jpeg;base64,...", "used": n, "limit": 10 }.
 //
 // Only meals that exist in the shared catalog and have no shared photo yet are drawn, so the endpoint
 // cannot be used to draw anything else, nor to redraw what everyone already has. Each account (users/{key})
 // may have WEEKLY_LIMIT photos drawn per week, Monday to Sunday in UTC, counted at PhotoQuota/{key}/{monday}.
-// The app shrinks the picture and stores it at MealPhotos/{mealId} itself.
+// The app shrinks the picture and stores it at MealPhotos/{mealId} itself. The database is read and the count written
+// with the caller's own token (every endpoint takes one), so the worker can do nothing the account itself could not.
 //
 // A meal in Arabic or German that also exists in English (the seeded n1–n30 come in all three) takes the English
 // meal's photo when there is one: nothing is drawn and nothing is counted. Otherwise the picture is drawn from the
@@ -40,13 +41,14 @@ export default {
     if (request.method !== "POST") return json({ error: "method" }, 405, cors);
     if (!isAllowedOrigin(origin)) return json({ error: "origin" }, 403, cors);
 
-    let mealId = "", user = "", replace = false, ownerCode = "";
+    let mealId = "", user = "", replace = false, ownerCode = "", token = "";
     try {
       const body = await request.json();
       mealId = String(body.mealId || "");
       user = String(body.user || "");
       replace = body.replace === true;
       ownerCode = String(body.ownerCode || "");
+      token = String(body.token || "");
     } catch { /* handled below */ }
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(mealId) || !isUserKey(user)) return json({ error: "bad_request" }, 400, cors);
 
@@ -56,26 +58,26 @@ export default {
       if (!success) return json({ error: "busy" }, 429, cors);
     }
 
-    const db = env.FIREBASE_URL.replace(/\/$/, "");
+    const db = database(env, token);
     const userPath = encodeURIComponent(user);
-    if (!(await readJson(`${db}/users/${userPath}.json?shallow=true`))) return json({ error: "unknown_user" }, 403, cors);
+    if (!(await readJson(db(`users/${userPath}`, "shallow=true")))) return json({ error: "unknown_user" }, 403, cors);
 
     const limit = weeklyLimit(env);
     const owner = isOwner(env, ownerCode);
     const monday = mondayOf(new Date());
-    const quotaUrl = `${db}/PhotoQuota/${userPath}/${monday}.json`;
+    const quotaUrl = db(`PhotoQuota/${userPath}/${monday}`);
     const used = Number(await readJson(quotaUrl)) || 0;
     if (!owner && used >= limit) return json({ error: "weekly_limit", used, limit, resetsOn: addDays(monday, 7) }, 429, cors);
 
-    const meal = await readJson(`${db}/MealCatalog/${mealId}.json`);
+    const meal = await readJson(db(`MealCatalog/${mealId}`));
     if (!meal || meal.isArchived) return json({ error: "unknown_meal" }, 404, cors);
-    if (!replace && await readJson(`${db}/MealPhotos/${mealId}.json?shallow=true`)) return json({ error: "exists" }, 409, cors);
+    if (!replace && await readJson(db(`MealPhotos/${mealId}`, "shallow=true"))) return json({ error: "exists" }, 409, cors);
 
     // The same dish in English: reuse its photo, or draw from it.
     const twinId = englishTwinId(mealId, meal);
-    const twin = twinId ? await readJson(`${db}/MealCatalog/${twinId}.json`) : null;
+    const twin = twinId ? await readJson(db(`MealCatalog/${twinId}`)) : null;
     if (twin && !replace) {
-      const twinPhoto = await readJson(`${db}/MealPhotos/${twinId}.json`);
+      const twinPhoto = await readJson(db(`MealPhotos/${twinId}`));
       if (typeof twinPhoto === "string" && twinPhoto.startsWith("data:image/"))
         return json({ image: twinPhoto, reused: true, twin: twinId, used, limit }, 200, cors);
     }
@@ -96,22 +98,22 @@ export default {
   }
 };
 
-/** POST /steps { mealId, user, replace? } → { steps: [{ text, minutes }] }: short cooking steps in the meal's own
+/** POST /steps { mealId, user, token, replace? } → { steps: [{ text, minutes }] }: short cooking steps in the meal's own
  *  language from Llama. Same checks as /photo (site, account, minute limit); a meal with steps is only redone when
  *  "replace" is sent. Text is cheap, so there is no weekly count. The app saves the steps to the catalog. */
 async function steps(request, env, origin, cors) {
   if (request.method !== "POST") return json({ error: "method" }, 405, cors);
   if (!isAllowedOrigin(origin)) return json({ error: "origin" }, 403, cors);
-  let mealId = "", user = "", replace = false;
-  try { const b = await request.json(); mealId = String(b.mealId || ""); user = String(b.user || ""); replace = b.replace === true; } catch { /* below */ }
+  let mealId = "", user = "", token = "", replace = false;
+  try { const b = await request.json(); mealId = String(b.mealId || ""); user = String(b.user || ""); token = String(b.token || ""); replace = b.replace === true; } catch { /* below */ }
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(mealId) || !isUserKey(user)) return json({ error: "bad_request" }, 400, cors);
   if (env.PER_VISITOR) {
     const { success } = await env.PER_VISITOR.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
     if (!success) return json({ error: "busy" }, 429, cors);
   }
-  const db = env.FIREBASE_URL.replace(/\/$/, "");
-  if (!(await readJson(`${db}/users/${encodeURIComponent(user)}.json?shallow=true`))) return json({ error: "unknown_user" }, 403, cors);
-  const meal = await readJson(`${db}/MealCatalog/${mealId}.json`);
+  const db = database(env, token);
+  if (!(await readJson(db(`users/${encodeURIComponent(user)}`, "shallow=true")))) return json({ error: "unknown_user" }, 403, cors);
+  const meal = await readJson(db(`MealCatalog/${mealId}`));
   if (!meal || meal.isArchived) return json({ error: "unknown_meal" }, 404, cors);
   if (!replace && Array.isArray(meal.steps) && meal.steps.length) return json({ error: "exists" }, 409, cors);
 
@@ -148,14 +150,14 @@ async function textRequest(request, env, origin, cors) {
     const { success } = await env.PER_VISITOR.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
     if (!success) return { error: json({ error: "busy" }, 429, cors) };
   }
-  const db = env.FIREBASE_URL.replace(/\/$/, "");
-  if (!(await readJson(`${db}/users/${encodeURIComponent(user)}.json?shallow=true`))) return { error: json({ error: "unknown_user" }, 403, cors) };
+  const db = database(env, String(body.token || ""));
+  if (!(await readJson(db(`users/${encodeURIComponent(user)}`, "shallow=true")))) return { error: json({ error: "unknown_user" }, 403, cors) };
   return { body };
 }
 
 const isDailyLimit = e => /4006|allocation|neurons|quota/i.test(String(e?.message || e));
 
-/** POST /details { user, name, type, language, ingredients[] } → { details }: ingredients per serving (with an English
+/** POST /details { user, token, name, type, language, ingredients[] } → { details }: ingredients per serving (with an English
  *  camelCase id, unit and aisle), servings, minutes and nutrition per serving, for the app's users without a Gemini key.
  *  The meal is sent rather than read, because "Recalculate" asks for a cleared copy that is not saved yet. Nothing is
  *  saved here; the app checks the numbers (MealDetailsMapper.Validate) and fills the meal. */
@@ -219,7 +221,7 @@ export function cleanDetails(reply) {
   return { ingredients, servings, minutes, kcal, protein, carbs, fat, fibre: fibre ?? 0 };
 }
 
-/** POST /store { user, name } → { domain, emoji }: the store chain's website and an emoji, for its logo; empty strings
+/** POST /store { user, token, name } → { domain, emoji }: the store chain's website and an emoji, for its logo; empty strings
  *  when the model does not know it. The app cleans both again (StoreLogo.Clean). */
 async function store(request, env, origin, cors) {
   const { body, error } = await textRequest(request, env, origin, cors);
@@ -360,6 +362,16 @@ function corsHeaders(origin) {
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
+  };
+}
+
+/** Database addresses for the caller: `db("MealCatalog/m1")`, with their token once the app sends one. */
+function database(env, token) {
+  const root = env.FIREBASE_URL.replace(/\/$/, "");
+  const auth = /^[A-Za-z0-9_.-]{1,4096}$/.test(token) ? `auth=${token}` : "";
+  return (path, query = "") => {
+    const parts = [query, auth].filter(Boolean).join("&");
+    return `${root}/${path}.json${parts ? `?${parts}` : ""}`;
   };
 }
 

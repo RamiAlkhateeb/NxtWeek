@@ -1,102 +1,201 @@
 @page "/signin"
+@page "/settings/recover"
 @using MealPlanner.Shared.Services
-@using MealPlanner.Shared.Models
 @implements IDisposable
-@inject IAuthService Auth
+@inject AccountSession Session
 @inject IUserService UserService
 @inject NavigationManager Nav
 @inject ILocalizationService Loc
+@inject IJSRuntime JS
+@inject ToastService Toasts
 
-<div class="mk-page mk-signin" dir="@Loc.Direction">
-    <div class="mk-signin-head">
-        <h1 class="mk-welcome-title">@Loc["app_title"]</h1>
-        <p class="mk-signin-lead">@Loc["signin_lead"]</p>
-        <p class="mk-subtitle">@Loc["signin_sub"]</p>
-    </div>
+@* /settings/recover is where a plan was opened by username before 4.5. *@
+@* The three things one does with an e-mail: protect the account of this phone, open one that has an e-mail, and ask for a
+   new password. ?mode=signin opens the second, ?return= says where to go afterwards. A phone the database turned away
+   (MustSignIn) lands here too: it reads why, and can sign in or start new. *@
+<div class="mk-page mk-account" dir="@Loc.Direction">
+    @if (!TurnedAway)
+    {
+        <header class="mk-header"><div class="mk-header-row is-start"><BackButton Fallback="@ReturnPath" /></div></header>
+    }
+    <main>
+        <div class="mk-account-head">
+            <h1 class="mk-title" tabindex="-1">@Title</h1>
+            <p>@Lead</p>
+        </div>
 
-    <div class="mk-signin-card">
-        <label class="mk-field">
-            <span class="mk-label">@Loc["signin_email"]</span>
-            <input class="mk-input" type="email" dir="ltr" placeholder="name@example.com" @bind="email" @bind:event="oninput" @onkeydown="HandleKeyDown" disabled="@isProcessing" />
-        </label>
-        @if (!string.IsNullOrEmpty(error)) { <div class="mk-notice is-error">@error</div> }
-        <button class="mk-btn is-lg is-block" @onclick="Submit" disabled="@(string.IsNullOrWhiteSpace(email) || isProcessing)">
-            @(isProcessing ? Loc["loading"] : Loc["signin_continue"])
-        </button>
-    </div>
+        <form class="mk-account-form" novalidate @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+            <label class="mk-field">
+                <span class="mk-label">@Loc["signin_email"]</span>
+                <input id="acc-email" name="email" class="mk-input" type="email" dir="ltr" placeholder="name@example.com" autocomplete="username" autocapitalize="none" spellcheck="false"
+                       @bind="email" @bind:event="oninput" disabled="@busy" />
+            </label>
+            @if (mode != Mode.Reset)
+            {
+                <div class="mk-field">
+                    <label class="mk-label" for="acc-password">@Loc["acc_password"]</label>
+                    <span class="mk-password">
+                        <input id="acc-password" name="password" class="mk-input" type="@(showPassword ? "text" : "password")" dir="ltr" autocomplete="@(mode == Mode.Protect ? "new-password" : "current-password")"
+                               autocapitalize="none" spellcheck="false" aria-describedby="@(mode == Mode.Protect ? "acc-rule" : null)" @bind="password" @bind:event="oninput" disabled="@busy" />
+                        <button type="button" aria-pressed="@(showPassword ? "true" : "false")" aria-label="@Loc["acc_show_password"]" @onclick="() => showPassword = !showPassword">
+                            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>@if (!showPassword) { <path d="M4 4l16 16"/> }</svg>
+                        </button>
+                    </span>
+                    @if (mode == Mode.Protect) { <span id="acc-rule" class="mk-subtitle">@Loc["acc_password_rule"]</span> }
+                </div>
+            }
+            @if (error.Length > 0)
+            {
+                <div class="mk-notice is-error" role="alert">@error</div>
+                @if (emailTaken) { <button type="button" class="mk-btn is-soft is-block" @onclick="() => Go(Mode.SignIn)">@Loc["acc_sign_in_instead"]</button> }
+            }
+            @if (sent) { <div class="mk-notice" role="status">@Loc["acc_reset_sent"]</div> }
+            <button type="submit" class="mk-btn is-lg is-block" disabled="@(busy || !IsFilled)">
+                @Loc[busy ? "loading" : mode switch { Mode.Protect => "acc_protect", Mode.SignIn => "nut_sign_in", _ => sent ? "acc_send_again" : "acc_reset_send" }]
+            </button>
+        </form>
 
-    <div class="mk-signin-guest">
-        <button class="mk-link-btn" @onclick="ContinueAsGuest">@Loc["signin_guest"]</button>
-        <span class="mk-subtitle">@Loc["signin_guest_note"]</span>
-    </div>
+        <div class="mk-account-more">
+            @if (mode == Mode.SignIn)
+            {
+                @if (Session.State == AccountState.Locked) { <button type="button" class="mk-link-btn" @onclick="() => Nav.NavigateTo(ReturnPath, forceLoad: true, replace: true)">@Loc["nut_retry"]</button> }
+                <button type="button" class="mk-link-btn" @onclick="() => Go(Mode.Reset)">@Loc["acc_forgot"]</button>
+                @if (leavesPlan && !TurnedAway) { <p class="mk-subtitle">@Loc["acc_stays"]</p> }
+            }
+            @if (mode == Mode.Reset) { <button type="button" class="mk-link-btn" @onclick="() => Go(Mode.SignIn)">@Loc["acc_back_sign_in"]</button> }
+            else if (CanProtect) { <button type="button" class="mk-link-btn" @onclick="() => Go(mode == Mode.Protect ? Mode.SignIn : Mode.Protect)">@Loc[mode == Mode.Protect ? "acc_have" : "acc_have_not"]</button> }
+            @if (TurnedAway)
+            {
+                @if (startNew)
+                {
+                    <div class="mk-account-new">
+                        <p>@Loc["acc_start_new_body"]</p>
+                        <button type="button" class="mk-btn is-soft is-block" disabled="@busy" @onclick="StartNewAsync">@Loc["acc_start_new_yes"]</button>
+                    </div>
+                }
+                else { <button type="button" class="mk-link-btn" @onclick="() => startNew = true">@Loc["acc_start_new"]</button> }
+            }
+            else if (mode == Mode.Protect) { <button type="button" class="mk-link-btn is-quiet" @onclick="Leave">@Loc["nut_not_now"]</button> }
+        </div>
+    </main>
 </div>
 
 @code {
-    private string email = "";
-    private string error = "";
-    private bool isProcessing;
+    private enum Mode { Protect, SignIn, Reset }
 
-    protected override void OnInitialized() => Loc.OnLanguageChanged += OnLanguage;
-    private void OnLanguage() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Loc.OnLanguageChanged -= OnLanguage;
+    private const int MinPassword = 8;
 
-    private void ContinueAsGuest() => Nav.NavigateTo(ReturnPath(), replace: true);
+    private Mode mode;
+    private string email = "", password = "", error = "";
+    private bool busy, showPassword, emailTaken, sent, startNew;
+    // Something was planned on this phone that signing in to another account leaves behind.
+    private bool leavesPlan;
 
-    // ?return=/settings/profile brings the user back to where sign-in was asked for. Only app paths.
-    private string ReturnPath()
+    // The database refused this phone its account, now or before the app was started again on this page (?away=1).
+    private bool TurnedAway => Session.MustSignIn || (QueryValue("away") == "1" && Session.State is AccountState.Taken or AccountState.Locked or AccountState.Expired);
+
+    private bool IsFilled => email.Trim().Length > 0 && (mode == Mode.Reset || password.Length > 0);
+    // An account that is this phone's own and has no e-mail yet.
+    private bool CanProtect => Session.Email is null && Session.State is AccountState.Ready or AccountState.Unknown && !TurnedAway;
+
+    private string Title => Loc[mode switch
     {
-        var query = new Uri(Nav.Uri).Query;
-        const string key = "return=";
-        var i = query.IndexOf(key, StringComparison.OrdinalIgnoreCase);
-        if (i < 0) return "/";
-        var value = Uri.UnescapeDataString(query[(i + key.Length)..].Split('&')[0]);
-        return value.StartsWith('/') && !value.StartsWith("//") ? value : "/";
+        Mode.Reset => "acc_password_new",
+        Mode.Protect => "acc_protect_title",
+        _ => Session.State switch
+        {
+            AccountState.Taken => "acc_taken_title",
+            AccountState.Locked => "acc_locked_title",
+            AccountState.Expired => "acc_expired_title",
+            _ => "nut_sign_in"
+        }
+    }];
+
+    private string Lead => Loc[mode switch
+    {
+        Mode.Reset => "acc_reset_lead",
+        Mode.Protect => "acc_protect_lead",
+        _ => Session.State switch
+        {
+            AccountState.Taken => "acc_taken_body",
+            AccountState.Locked => "acc_locked_body",
+            AccountState.Expired => "acc_expired_body",
+            _ => "acc_sign_in_lead"
+        }
+    }];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Loc.OnLanguageChanged += Redraw;
+        Session.Changed += Redraw;
+        var user = await Session.GetCurrentUserAsync();
+        mode = CanProtect && QueryValue("mode") != "signin" && !Nav.Uri.Contains("/settings/recover") ? Mode.Protect : Mode.SignIn;
+        email = Session.SuggestedEmail;
+        // Turned away before (App.SendToSignIn), and the app was started again here: it may be open by now.
+        if (QueryValue("away") == "1" && !Session.MustSignIn && await Session.OpensAsync()) { Leave(); return; }
+        if (user is null || TurnedAway || Session.Email is not null) return;
+        try { leavesPlan = await UserService.HasPlanAsync(user.Uid); }
+        catch { /* the note is left out */ }
     }
 
-    private async Task Submit()
+    private void Go(Mode next) => (mode, error, emailTaken, sent, password) = (next, "", false, false, "");
+
+    private async Task SubmitAsync()
     {
-        if (string.IsNullOrWhiteSpace(email)) return;
+        if (busy || !IsFilled) return;
         email = email.Trim();
-
-        if (!IsValidEmail(email)) { error = Loc["signin_invalid_email"]; return; }
-
-        isProcessing = true;
-        error = "";
-        StateHasChanged();
-
+        (error, emailTaken, sent) = ("", false, false);
+        if (!EmailUtils.IsValid(email)) { error = Loc["signin_invalid_email"]; return; }
+        if (mode == Mode.Protect && password.Length < MinPassword) { error = Loc["acc_err_weak"]; return; }
+        busy = true;
         try
         {
-            // An e-mail that already has an account opens that account. A new e-mail keeps the data key
-            // the guest already plans under, so their week and lists carry over to the account.
-            var before = await Auth.GetCurrentUserAsync();
-            var account = EmailUtils.Sanitize(email);
-            var existing = await UserService.HasDataAsync(account);
-            await Auth.SignInAsync(email);
-            if (existing)
-                await Auth.SetActiveDataKeyAsync(account);
-            else if (before is { IsGuest: true } && !string.IsNullOrWhiteSpace(before.Uid))
-                await Auth.SetActiveDataKeyAsync(before.Uid);
-            Nav.NavigateTo(ReturnPath(), replace: true);
+            switch (mode)
+            {
+                case Mode.Protect:
+                    await Session.ProtectAsync(email, password, Loc.CurrentLanguage);
+                    Nav.NavigateTo(ReturnPath, replace: true);
+                    Toasts.Show(Loc["acc_protected_toast"]);
+                    break;
+                case Mode.SignIn:
+                    await Session.SignInAsync(email, password);
+                    // Another account's plan may be in memory: start again.
+                    Nav.NavigateTo(ReturnPath, forceLoad: true, replace: true);
+                    return; // still busy until the page is gone
+                default:
+                    await Session.SendPasswordResetAsync(email, Loc.CurrentLanguage);
+                    sent = true;
+                    break;
+            }
         }
         catch (Exception ex)
         {
-            error = Loc.T("signin_failed", ex.Message);
+            error = AuthException.Describe(Loc, ex);
+            emailTaken = ex is AuthException { Problem: AuthProblem.EmailTaken };
         }
-        finally { isProcessing = false; }
+        busy = false;
     }
 
-    private async Task HandleKeyDown(KeyboardEventArgs e)
+    private async Task StartNewAsync()
     {
-        if (e.Key == "Enter") await Submit();
+        busy = true;
+        await Session.SignOutAsync();
+        Nav.NavigateTo("/", forceLoad: true, replace: true);
     }
 
-    private static bool IsValidEmail(string emailStr)
+    private void Leave() => Nav.NavigateTo(ReturnPath, replace: true);
+
+    // ?return=/settings/profile brings the user back to where it was asked for. Only app paths.
+    private string ReturnPath => QueryValue("return") is { } path && path.StartsWith('/') && !path.StartsWith("//") && !path.StartsWith("/\\") ? path : "/";
+
+    private string? QueryValue(string name) => new Uri(Nav.Uri).Query.TrimStart('?').Split('&')
+        .FirstOrDefault(p => p.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase)) is { } part ? Uri.UnescapeDataString(part[(name.Length + 1)..]) : null;
+
+    private void Redraw() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
     {
-        try
-        {
-            var addr = new System.Net.Mail.MailAddress(emailStr);
-            return addr.Address == emailStr && emailStr.Contains('.');
-        }
-        catch { return false; }
+        Loc.OnLanguageChanged -= Redraw;
+        Session.Changed -= Redraw;
     }
 }

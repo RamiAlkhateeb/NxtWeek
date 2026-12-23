@@ -10,18 +10,21 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-// Database requests go through the offline handler: reads are remembered, writes wait in an outbox without a connection.
+// Database requests go through the offline handler (reads are remembered, writes wait in an outbox without a connection)
+// and then the auth handler, which sends the account's key along. The account itself has a client of its own.
 builder.Services.AddScoped<MealPlanner.Shared.Offline.OfflineState>();
 builder.Services.AddScoped(sp => new MealPlanner.Shared.Offline.OfflineHandler(
     sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>(), sp.GetRequiredService<FirebaseOptions>(), sp.GetRequiredService<MealPlanner.Shared.Offline.OfflineState>())
-{ InnerHandler = new HttpClientHandler() });
+{ InnerHandler = new AuthHandler(sp.GetRequiredService<AccountSession>(), sp.GetRequiredService<FirebaseOptions>()) { InnerHandler = new HttpClientHandler() } });
 builder.Services.AddScoped(sp => new HttpClient(sp.GetRequiredService<MealPlanner.Shared.Offline.OfflineHandler>(), disposeHandler: false)
 { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 
 
 builder.Services.AddSingleton(new FirebaseOptions
 {
-    DatabaseUrl = "https://meal-planner-af799-default-rtdb.europe-west1.firebasedatabase.app/"
+    DatabaseUrl = "https://meal-planner-af799-default-rtdb.europe-west1.firebasedatabase.app/",
+    // Firebase console, Project settings, General, "Web API key". Public, not a secret: see FirebaseOptions.ApiKey.
+    ApiKey = "AIzaSyC2eq_N2mGv0lGI2cjGvq2v5aeALL7rq2Y"
 });
 
 builder.Services.AddScoped<FirebaseUserService>();
@@ -33,6 +36,7 @@ builder.Services.AddScoped<UndoService>();
 builder.Services.AddScoped<IAvatarService, AvatarService>();
 builder.Services.AddScoped<IInviteService, InviteService>();
 builder.Services.AddScoped<IHeartService, HeartService>();
+builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddScoped<GestureTips>();
 builder.Services.AddScoped<ViewState>();
 builder.Services.AddScoped<IShoppingListOwner, SyncedListOwner>();
@@ -49,7 +53,8 @@ builder.Services.AddScoped<ISyncService, FirebaseSyncService>();
 builder.Services.AddScoped<LiveWatch>();
 builder.Services.AddScoped<IMealDetailsService, MealDetailsService>();
 builder.Services.AddScoped<INutritionEstimator, AiNutritionEstimator>();
-builder.Services.AddScoped<IAuthService, LocalAuthService>();
+builder.Services.AddScoped(sp => new AccountSession(new HttpClient { Timeout = TimeSpan.FromSeconds(20) }, sp.GetRequiredService<FirebaseOptions>(), sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>()));
+builder.Services.AddScoped<IAuthService>(sp => sp.GetRequiredService<AccountSession>());
 builder.Services.AddScoped<ILanguageService, BrowserPreferenceService>();
 builder.Services.AddScoped<ILocalizationService, LocalizationService>();
 builder.Services.AddScoped<INxtLocale, MakdousLocale>();

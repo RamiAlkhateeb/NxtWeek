@@ -1,21 +1,26 @@
-using System.Net.Http.Json;
-using System.Net.Http.Headers;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MealPlanner.Shared.Models;
 
 namespace MealPlanner.Shared.Services;
 
-// Each browser-local user owns a single, independent plan under users/{uid}.
+/// <summary>Something about usernames or friends that did not work, as the key of the sentence to show.</summary>
+public sealed class FriendException(string messageKey) : Exception(messageKey)
+{
+    public static string Describe(ILocalizationService loc, Exception ex) => loc[ex is FriendException ? ex.Message : "nut_save_error"];
+}
+
+// Each user owns the node users/{key}: the profile fields PLUS sibling subtrees (days, shopping, body, ...).
 //
-// IMPORTANT (data safety): a user's node under users/{uid} is a single Firebase
-// Realtime Database document that holds the profile fields PLUS sibling subtrees
-// (weeklyPlan, shopping, favoriteMealIds, ...). Whole-document PUT writes would
-// silently delete those sibling subtrees because the UserProfile model does not
-// contain them. For that reason every profile mutation here uses PATCH (shallow
-// merge) or a targeted path write, and username rename MOVES the whole subtree
-// instead of rebuilding it, so no plan/shopping data is ever dropped.
-public sealed class FirebaseUserService(FirebaseRest db) : IUserService
+// IMPORTANT (data safety): a whole-document PUT would silently delete those subtrees, because UserProfile does not
+// contain them. Every profile change is a PATCH (shallow merge) or a targeted path write, and a new username MOVES the
+// whole node in one atomic update instead of rebuilding it.
+//
+// IMPORTANT (database.rules.json): only the owner reads the whole node. Of other people this class reads just what the
+// rules show a friend, and writes only the entry under my own name: users/{other}/friends/{me}, requested/{me} and
+// incomingFriendRequests/{me}. Friends are maps for that reason; the lists used before 4.5 are moved over once.
+public sealed class FirebaseUserService(FirebaseRest db, AccountSession? session = null) : IUserService
 {
     private static string Key(string value) => FirebaseRest.Key(value);
 
@@ -28,23 +33,24 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
         return profile;
     }
 
-    // Only these children of users/{key} belong to the profile. The rest (days, weeklyPlan, shopping,
-    // nutritionProfile, body…) is never downloaded with it: friends' profiles are read here too, and
-    // nobody's weight or plan detail should travel to another browser as a side effect.
+    // Only these children of users/{key} belong to the profile. The rest (days, shopping, nutritionProfile, body…) is
+    // large or private and never downloaded with it.
     private static readonly string[] ProfileFields =
     [
-        "uid", "username", "authUid", "syncEmail", "displayName", "avatar", "firstWeekAutoFilled", "shareNutrition",
-        "friendIds", "favoriteMealIds", "selectedMealIds", "incomingFriendRequests", "outgoingFriendRequestIds"
+        "uid", "username", "displayName", "avatar", "firstWeekAutoFilled", "shareNutrition", "friends", "requested",
+        "favoriteMealIds", "selectedMealIds", "incomingFriendRequests", OldFriends, OldRequested
     ];
+
+    private const string OldFriends = "friendIds", OldRequested = "outgoingFriendRequestIds";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>
-    /// Reads a profile without its large or private subtrees. A shallow read only says which children
+    /// Reads my profile without its large or private subtrees. A shallow read only says which children
     /// exist (Firebase truncates every child, text and booleans included, to <c>true</c>), so each
     /// profile field that exists is then read on its own.
     /// </summary>
-    private async Task<UserProfile?> ReadProfileAsync(string key)
+    private async Task<UserProfile?> ReadProfileAsync(string key, bool again = false)
     {
         var shallow = await db.GetAsync<JsonObject>($"users/{Key(key)}", "shallow=true");
         if (shallow is null) return null;
@@ -55,14 +61,50 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
             (name, value: await db.GetAsync<JsonNode>($"users/{Key(key)}/{name}"))));
         var node = new JsonObject();
         foreach (var (name, value) in fields) node[name] = value?.DeepClone();
-        return node.Deserialize<UserProfile>(Web);
+        var old = node.ContainsKey(OldFriends) || node.ContainsKey(OldRequested);
+        // The lists went into the maps between the two reads (MoveOldFriendListsAsync): look once more, where they are now.
+        if (!again && old && (node.TryGetPropertyValue(OldFriends, out var list) && list is null || node.TryGetPropertyValue(OldRequested, out list) && list is null))
+            return await ReadProfileAsync(key, again: true);
+        var friends = Names(node, "friends", OldFriends);
+        var requested = Names(node, "requested", OldRequested).Except(friends, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var name in new[] { "friends", "requested", OldFriends, OldRequested }) node.Remove(name);
+        var profile = node.Deserialize<UserProfile>(Web)!;
+        (profile.FriendIds, profile.OutgoingFriendRequestIds, profile.HasOldFriendLists) = (friends, requested, old);
+        return profile;
     }
 
-    public async Task<bool> HasDataAsync(string key)
+    // The keys of a map, together with the names in the list it replaced.
+    private static List<string> Names(JsonObject node, string map, string list)
     {
-        if (string.IsNullOrWhiteSpace(key)) return false;
-        var shallow = await db.GetAsync<JsonObject>($"users/{Key(key)}", "shallow=true");
-        return shallow is { Count: > 0 };
+        var names = (node[map] as JsonObject)?.Where(e => e.Value is not null).Select(e => e.Key) ?? [];
+        // Firebase returns a list with holes as an object.
+        var old = node[list] switch { JsonArray a => a.AsEnumerable(), JsonObject o => o.Select(e => e.Value), _ => [] };
+        return names.Concat(old.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : "").Where(s => s.Length > 0))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public async Task MoveOldFriendListsAsync(UserProfile profile)
+    {
+        if (!profile.HasOldFriendLists) return;
+        var patch = new Dictionary<string, object?> { [OldFriends] = null, [OldRequested] = null };
+        foreach (var friend in profile.FriendIds) (patch[$"friends/{friend}"], patch[$"requested/{friend}"]) = (true, null);
+        foreach (var asked in profile.OutgoingFriendRequestIds) patch[$"requested/{asked}"] = true;
+        if (await db.TryPatchAsync($"users/{Key(profile.Uid)}", patch)) profile.HasOldFriendLists = false;
+    }
+
+    public async Task<UserProfile> GetFriendAsync(string key)
+    {
+        var avatar = TryReadAsync<string>($"users/{Key(key)}/avatar");
+        var shares = TryReadAsync<bool?>($"users/{Key(key)}/shareNutrition");
+        await Task.WhenAll(avatar, shares);
+        return new UserProfile { Uid = key, Username = key, DisplayName = key, Avatar = await avatar, ShareNutrition = await shares == true };
+    }
+
+    // Null too when the rules say no: somebody who has not opened the new version yet, or who is no friend any more.
+    private async Task<T?> TryReadAsync<T>(string path)
+    {
+        try { return await db.GetAsync<T>(path); }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { return default; }
     }
 
     public async Task SetShareNutritionAsync(string uid, bool share)
@@ -78,32 +120,25 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
     public async Task<ShareStats?> GetShareStatsAsync(string uid) =>
         await db.GetAsync<ShareStats?>($"users/{Key(uid)}/shareStats");
 
-    // Merge-only write. Never PUTs the whole document, so sibling weeklyPlan /
-    // shopping / favorite nodes already stored under the same uid survive.
+    // Merge-only write. Never PUTs the whole document, so the subtrees stored under the same key survive.
     public async Task CreateProfileAsync(UserProfile profile)
     {
         profile.Uid = profile.Uid.Trim();
-        if (string.IsNullOrWhiteSpace(profile.Uid))
-            throw new InvalidOperationException("هوية المستخدم غير صالحة.");
+        if (profile.Uid.Length == 0) throw new ArgumentException("A profile needs a key.", nameof(profile));
 
         var patch = new Dictionary<string, object?>
         {
             ["uid"] = profile.Uid,
             ["firstWeekAutoFilled"] = profile.FirstWeekAutoFilled,
             ["selectedMealIds"] = profile.SelectedMealIds ?? new(),
-            ["favoriteMealIds"] = profile.FavoriteMealIds ?? new(),
-            ["friendIds"] = profile.FriendIds ?? new(),
-            ["outgoingFriendRequestIds"] = profile.OutgoingFriendRequestIds ?? new()
+            ["favoriteMealIds"] = profile.FavoriteMealIds ?? new()
         };
-        // Identity fields are only ever set, never cleared here: a profile read that came back without
-        // them must not be able to blank a stored username, display name or account link.
-        foreach (var (field, value) in new[] { ("username", profile.Username), ("authUid", profile.AuthUid), ("syncEmail", profile.SyncEmail), ("displayName", profile.DisplayName) })
+        // Names are only ever set, never cleared here: a profile read that came back without them must not be able to
+        // blank a stored username or display name.
+        foreach (var (field, value) in new[] { ("username", profile.Username), ("displayName", profile.DisplayName) })
             if (!string.IsNullOrWhiteSpace(value)) patch[field] = value;
-        if (profile.IncomingFriendRequests is { Count: > 0 })
-            patch["incomingFriendRequests"] = profile.IncomingFriendRequests;
 
-        if (!await db.TryPatchAsync($"users/{Key(profile.Uid)}", patch))
-            throw new InvalidOperationException("تعذر حفظ الملف الشخصي. حاول مرة أخرى.");
+        await db.PatchAsync($"users/{Key(profile.Uid)}", patch);
     }
 
     public async Task SaveFavoriteMealsAsync(string uid, List<string> mealIds)
@@ -134,121 +169,73 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
     public async Task<string> RenameUserAsync(string currentUid, string requestedUsername)
     {
         var username = NormalizeUsername(requestedUsername);
-        var current = await GetProfileAsync(currentUid) ?? new UserProfile { Uid = currentUid, DisplayName = "ضيف" };
         if (string.Equals(currentUid, username, StringComparison.OrdinalIgnoreCase)) return username;
+        if (session?.State is AccountState.Taken or AccountState.Locked) throw new FriendException("acc_taken_body");
+        if (!await IsUsernameAvailableAsync(username, currentUid) || await db.GetAsync<string>($"owners/{Key(username)}") is not null)
+            throw new FriendException("settings_username_taken");
 
-        // Reserve the requested name (optimistic concurrency via ETag).
-        var reservationPath = $"usernames/{Key(username)}";
-        var (reservation, etag) = await db.GetWithETagAsync<UsernameReservation>(reservationPath);
-        if (reservation is not null && !string.Equals(reservation.UserKey, currentUid, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("اسم المستخدم مستخدم بالفعل.");
+        // The raw node, so every subtree (days, shopping, photos, ...) is carried over. If it cannot be read, nothing changes.
+        var node = await db.TryGetNodeAsync($"users/{Key(currentUid)}") ?? throw new FriendException("nut_save_error");
+        var profile = await GetProfileAsync(currentUid) ?? throw new FriendException("nut_save_error");
 
-        if (reservation is null)
+        // Everything in one update: the database applies all of it or nothing, so no account is ever half moved.
+        var patch = await MoveNameElsewhereAsync(profile, node, currentUid, username);
+        node["uid"] = username;
+        node["username"] = username;
+        node["displayName"] = username; // the display name mirrors the username
+        patch[$"users/{username}"] = node;
+        patch[$"users/{currentUid}"] = null;
+        patch[$"usernames/{username}"] = new UsernameReservation { UserKey = username };
+        if (!currentUid.StartsWith("guest_", StringComparison.OrdinalIgnoreCase)) patch[$"usernames/{currentUid}"] = null;
+        if (session?.Uid is { } me)
         {
-            if (!await db.TryPutIfMatchAsync(reservationPath, new UsernameReservation { UserKey = username, AuthUid = current.AuthUid }, etag))
-                throw new InvalidOperationException("تم اختيار اسم المستخدم من مستخدم آخر. جرب اسماً آخر.");
+            patch[$"authUsers/{me}"] = username;
+            patch[$"owners/{username}"] = me;
+            patch[$"owners/{currentUid}"] = null;
         }
-
-        // Read the raw node so every child subtree (weeklyPlan, shopping, ...) is
-        // carried over to the new key instead of being dropped. If the read fails
-        // we abort WITHOUT deleting anything — deleting on a failed read is how
-        // weekly plans were previously wiped from the DB.
-        var rawNode = await db.TryGetNodeAsync($"users/{Key(currentUid)}");
-        if (rawNode is null)
-            throw new InvalidOperationException("تعذر قراءة بياناتك الحالية، لذلك لم نغيّر اسم المستخدم ولم نحذف أي شيء. حاول مرة أخرى.");
-
-        // Update friend references across other users (explicit path writes only),
-        // then move the user's own whole node. Each change targets just one field
-        // of a friend's profile so their weeklyPlan / shopping are never touched.
-        // Only people linked to me can hold a reference to my key: friends and pending requests either way.
-        var linked = (current.FriendIds ?? new())
-            .Concat(current.OutgoingFriendRequestIds ?? new())
-            .Concat(current.IncomingFriendRequests?.Keys ?? Enumerable.Empty<string>())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var linkedProfiles = await Task.WhenAll(linked.Select(async key => (key, profile: await ReadProfileAsync(key))));
-        var allProfiles = linkedProfiles.Where(x => x.profile is not null).ToDictionary(x => x.key, x => x.profile!);
-
-        var friendPatches = new Dictionary<string, object?>();
-        foreach (var pair in allProfiles.Where(p => !string.Equals(p.Key, currentUid, StringComparison.OrdinalIgnoreCase)))
-        {
-            var profile = pair.Value;
-            profile.FriendIds ??= new();
-            if (profile.FriendIds.Any(id => string.Equals(id, currentUid, StringComparison.OrdinalIgnoreCase)))
-                friendPatches[$"users/{Key(pair.Key)}/friendIds"] = profile.FriendIds
-                    .Select(id => string.Equals(id, currentUid, StringComparison.OrdinalIgnoreCase) ? username : id)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-            profile.OutgoingFriendRequestIds ??= new();
-            if (profile.OutgoingFriendRequestIds.Any(id => string.Equals(id, currentUid, StringComparison.OrdinalIgnoreCase)))
-                friendPatches[$"users/{Key(pair.Key)}/outgoingFriendRequestIds"] = profile.OutgoingFriendRequestIds
-                    .Select(id => string.Equals(id, currentUid, StringComparison.OrdinalIgnoreCase) ? username : id)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-            profile.IncomingFriendRequests ??= new();
-            if (profile.IncomingFriendRequests.ContainsKey(currentUid))
-            {
-                var request = profile.IncomingFriendRequests[currentUid];
-                request.SenderUid = username;
-                var rebuilt = new Dictionary<string, FriendRequest>(profile.IncomingFriendRequests);
-                rebuilt.Remove(currentUid);
-                rebuilt[username] = request;
-                friendPatches[$"users/{Key(pair.Key)}/incomingFriendRequests"] = rebuilt;
-            }
-        }
-
-        if (friendPatches.Count > 0)
-        {
-            if (!await db.TryPatchAsync("", friendPatches))
-                throw new InvalidOperationException("تعذر حفظ اسم المستخدم. حاول مرة أخرى.");
-        }
-
-        // 2) Copy the entire user node to the new key FIRST, and only delete the
-        // old node after the copy succeeds. This ordering guarantees that a failure
-        // at any point can never leave the user with zero data (worst case is a
-        // duplicate node, which is harmless and can be cleaned up later).
-        JsonObject moved = rawNode;
-        moved["uid"] = username;
-        moved["username"] = username;
-        // The raw node already carries the account link; only overwrite it with a real value.
-        if (!string.IsNullOrWhiteSpace(current.AuthUid)) moved["authUid"] = current.AuthUid;
-        if (!string.IsNullOrWhiteSpace(current.SyncEmail)) moved["syncEmail"] = current.SyncEmail;
-        // Display name mirrors the username (a user no longer shows as "ضيف" guest).
-        moved["displayName"] = username;
-
-        if (!await db.TryPatchAsync("", new Dictionary<string, object?> { [$"users/{Key(username)}"] = moved }))
-            throw new InvalidOperationException("تعذر حفظ اسم المستخدم، ولم تُحذف بياناتك. حاول مرة أخرى.");
-
-        // 3) Now remove the old node and update references.
-        var cleanupPatch = new Dictionary<string, object?>
-        {
-            [$"users/{Key(currentUid)}"] = null,
-            [$"usernames/{Key(username)}"] = new UsernameReservation { UserKey = username, AuthUid = current.AuthUid }
-        };
-        if (!string.IsNullOrWhiteSpace(current.AuthUid)) cleanupPatch[$"authUsers/{Key(current.AuthUid)}"] = username;
-        if (!string.Equals(currentUid, username, StringComparison.OrdinalIgnoreCase) && !currentUid.StartsWith("guest_", StringComparison.OrdinalIgnoreCase))
-            cleanupPatch[$"usernames/{Key(currentUid)}"] = null;
-
-        if (!await db.TryPatchAsync("", cleanupPatch))
-            throw new InvalidOperationException("تم حفظ اسم المستخدم، لكن تعذر إزالة النسخة القديمة. بياناتك سليمة.");
-
+        if (!await db.TryPatchAsync("", patch)) throw new FriendException("nut_save_error");
         return username;
     }
 
-    public async Task<string?> GetDataKeyForAuthUidAsync(string authUid) =>
-        await db.GetAsync<string>($"authUsers/{Key(authUid)}");
-
-    public async Task LinkAuthAccountAsync(string userKey, string authUid, string email)
+    // Where other people's accounts have my name: as a friend, in requests either way, in our chat and in our sync.
+    private async Task<Dictionary<string, object?>> MoveNameElsewhereAsync(UserProfile profile, JsonObject node, string from, string to)
     {
-        var profile = await GetProfileAsync(userKey) ?? throw new InvalidOperationException("تعذر العثور على اسم المستخدم المرتبط بهذا الرابط.");
-        profile.AuthUid = authUid;
-        profile.SyncEmail = email;
-        profile.Username = userKey;
-        profile.DisplayName = userKey; // mirror username instead of showing "ضيف"
-        await CreateProfileAsync(profile);
-        // Best effort, as before: the profile already carries the link.
-        await db.TryPutAsync($"authUsers/{Key(authUid)}", userKey);
-        await db.TryPutAsync($"usernames/{Key(userKey)}", new UsernameReservation { UserKey = userKey, AuthUid = authUid });
+        var moves = new Dictionary<string, object?>();
+        void Move(string branch, object? value)
+        {
+            if (value is null) return;
+            moves[$"{branch}/{to}"] = value;
+            moves[$"{branch}/{from}"] = null;
+        }
+        async Task MoveEntryAsync(string branch) => Move(branch, await TryReadAsync<JsonNode>($"{branch}/{Key(from)}"));
+
+        await Task.WhenAll(profile.FriendIds.SelectMany(f => new[] { $"users/{f}/friends", $"users/{f}/chats", $"users/{f}/chatInbox" })
+            .Concat(profile.IncomingFriendRequests.Keys.Select(f => $"users/{f}/requested")).Select(MoveEntryAsync));
+        foreach (var asked in profile.OutgoingFriendRequestIds)
+            if (await TryReadAsync<FriendRequest>($"users/{asked}/incomingFriendRequests/{Key(from)}") is { } request)
+            {
+                (request.SenderUid, request.SenderDisplayName) = (to, to);
+                Move($"users/{asked}/incomingFriendRequests", request);
+            }
+        // A friend who has not opened the new version yet still has the old list.
+        foreach (var friend in profile.FriendIds)
+            if (await TryReadAsync<List<string>>($"users/{Key(friend)}/{OldFriends}") is { } old && old.Contains(from, StringComparer.OrdinalIgnoreCase))
+                moves[$"users/{friend}/{OldFriends}"] = old.Select(f => string.Equals(f, from, StringComparison.OrdinalIgnoreCase) ? to : f).ToList();
+
+        string Renamed(string name) => name == from ? to : name;
+        if (node["sync"].Deserialize<SyncLink>(Web) is { Partner.Length: > 0 } link)
+        {
+            node["sync"]!["listHost"] = Renamed(link.ListHost);
+            if (await TryReadAsync<SyncLink>($"users/{Key(link.Partner)}/sync") is { } theirs && theirs.Partner == from)
+                moves[$"users/{link.Partner}/sync"] = new SyncLink { Partner = to, ListHost = Renamed(theirs.ListHost), Since = theirs.Since };
+        }
+        if (node["syncOutgoing"] is JsonValue sent && sent.TryGetValue<string>(out var partner)
+            && await TryReadAsync<SyncRequest>($"users/{Key(partner)}/syncRequest") is { } waiting && waiting.From == from)
+            moves[$"users/{partner}/syncRequest"] = new SyncRequest { From = to, FromName = to, SentAtUtc = waiting.SentAtUtc };
+        if (node["syncRequest"].Deserialize<SyncRequest>(Web) is { From.Length: > 0 } incoming
+            && await TryReadAsync<string>($"users/{Key(incoming.From)}/syncOutgoing") == from)
+            moves[$"users/{incoming.From}/syncOutgoing"] = to;
+        return moves;
     }
 
     // Discovery: list registered (named) users so the app can show "other people
@@ -273,152 +260,59 @@ public sealed class FirebaseUserService(FirebaseRest db) : IUserService
         return result.OrderBy(p => p.Username, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    // Recovery for the "cleared browser storage / new device" case: given a
-    // username, return the profile ONLY if a real named account exists under that
-    // key (never a guest id or a stray node whose Username doesn't match the key).
-    public async Task<UserProfile?> GetNamedProfileAsync(string username)
-    {
-        var normalized = NormalizeUsernameForLookup(username);
-        if (normalized is null) return null;
-        var profile = await ReadProfileAsync(normalized);
-        if (profile is null) return null;
-        // Only named accounts are recoverable by username.
-        if (string.IsNullOrWhiteSpace(profile.Username) ||
-            !string.Equals(normalized, profile.Username, StringComparison.OrdinalIgnoreCase))
-            return null;
-        profile.Uid = normalized;
-        NormalizeCollections(profile);
-        return profile;
-    }
+    public async Task<bool> HasPlanAsync(string uid) =>
+        await db.GetAsync<JsonObject>($"users/{Key(uid)}", "shallow=true") is { } node && new[] { "username", "days", "weeklyPlan", "shopping" }.Any(node.ContainsKey);
+
+    public async Task<bool> ExistsAsync(string username) =>
+        await db.GetAsync<UsernameReservation>($"usernames/{Key(username)}") is not null;
 
     public async Task SendFriendRequestAsync(string senderUid, string recipientUid)
     {
         senderUid = senderUid.Trim();
-        recipientUid = recipientUid.Trim();
-        if (string.Equals(senderUid, recipientUid, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("لا يمكنك إضافة نفسك.");
+        recipientUid = recipientUid.Trim().ToLowerInvariant();
+        if (string.Equals(senderUid, recipientUid, StringComparison.OrdinalIgnoreCase)) throw new FriendException("friends_err_self");
+        if (await GetProfileAsync(senderUid) is not { } sender || !HasUsername(sender)) throw new FriendException("friends_err_name_first");
+        if (!InviteLink.IsUsername(recipientUid) || !await ExistsAsync(recipientUid)) throw new FriendException("friends_err_unknown");
+        if (sender.FriendIds.Contains(recipientUid, StringComparer.OrdinalIgnoreCase)) throw new FriendException("friends_err_already");
+        if (sender.OutgoingFriendRequestIds.Contains(recipientUid, StringComparer.OrdinalIgnoreCase)) throw new FriendException("friends_err_sent");
 
-        var sender = await GetProfileAsync(senderUid) ?? throw new InvalidOperationException("اختر اسم مستخدم أولاً من الإعدادات.");
-        if (!HasUsername(sender)) throw new InvalidOperationException("اختر اسم مستخدم أولاً من الإعدادات.");
-        var recipient = await GetProfileAsync(recipientUid)
-            ?? throw new InvalidOperationException("لم نعثر على مستخدم بهذا الاسم.");
-        if (!HasUsername(recipient)) throw new InvalidOperationException("هذا المستخدم لم يجهز اسم مستخدم بعد.");
-        if (recipient.FriendIds?.Contains(senderUid, StringComparer.OrdinalIgnoreCase) == true)
-            throw new InvalidOperationException("أنتم أصدقاء بالفعل.");
-
-        recipient.IncomingFriendRequests ??= new();
-        if (recipient.IncomingFriendRequests.ContainsKey(senderUid))
-            throw new InvalidOperationException("تم إرسال طلب صداقة بالفعل.");
-
-        recipient.IncomingFriendRequests[senderUid] = new FriendRequest
+        await db.PatchAsync("", new Dictionary<string, object?>
         {
-            SenderUid = senderUid,
-            SenderDisplayName = sender.DisplayName ?? senderUid,
-            SentAtUtc = DateTime.UtcNow
-        };
-        sender.OutgoingFriendRequestIds ??= new();
-        if (!sender.OutgoingFriendRequestIds.Contains(recipientUid, StringComparer.OrdinalIgnoreCase)) sender.OutgoingFriendRequestIds.Add(recipientUid);
-
-        var patch = new Dictionary<string, object?>
-        {
-            [$"users/{Key(recipientUid)}/incomingFriendRequests/{Key(senderUid)}"] = recipient.IncomingFriendRequests[senderUid],
-            [$"users/{Key(senderUid)}/outgoingFriendRequestIds"] = sender.OutgoingFriendRequestIds
-        };
-        if (!await db.TryPatchAsync("", patch))
-            throw new InvalidOperationException("تعذر إرسال طلب الصداقة. حاول مرة أخرى.");
+            [$"users/{recipientUid}/incomingFriendRequests/{senderUid}"] = new FriendRequest { SenderUid = senderUid, SenderDisplayName = senderUid, SentAtUtc = DateTime.UtcNow },
+            [$"users/{senderUid}/requested/{recipientUid}"] = true
+        });
     }
 
     public async Task AcceptFriendRequestAsync(string uid, string senderUid)
     {
-        var profile = await GetProfileAsync(uid)
-            ?? throw new InvalidOperationException("تعذر تحميل حسابك.");
-        if (!HasUsername(profile)) throw new InvalidOperationException("اختر اسم مستخدم أولاً من الإعدادات.");
-        profile.IncomingFriendRequests ??= new();
-        if (!profile.IncomingFriendRequests.Remove(senderUid))
-            throw new InvalidOperationException("لم يعد طلب الصداقة متاحاً.");
-
-        var sender = await GetProfileAsync(senderUid)
-            ?? throw new InvalidOperationException("تعذر العثور على هذا المستخدم.");
-        profile.FriendIds ??= new();
-        sender.FriendIds ??= new();
-        if (!profile.FriendIds.Contains(senderUid, StringComparer.OrdinalIgnoreCase)) profile.FriendIds.Add(senderUid);
-        if (!sender.FriendIds.Contains(uid, StringComparer.OrdinalIgnoreCase)) sender.FriendIds.Add(uid);
-        sender.OutgoingFriendRequestIds?.Remove(uid);
-
-        var patch = new Dictionary<string, object?>
-        {
-            [$"users/{Key(uid)}/friendIds"] = profile.FriendIds,
-            [$"users/{Key(uid)}/incomingFriendRequests"] = profile.IncomingFriendRequests,
-            [$"users/{Key(senderUid)}/friendIds"] = sender.FriendIds,
-            [$"users/{Key(senderUid)}/outgoingFriendRequestIds"] = sender.OutgoingFriendRequestIds ?? new()
-        };
-        if (!await db.TryPatchAsync("", patch))
-            throw new InvalidOperationException("تعذر قبول طلب الصداقة. حاول مرة أخرى.");
+        if (await GetProfileAsync(uid) is not { } profile || !HasUsername(profile)) throw new FriendException("friends_err_name_first");
+        if (!profile.IncomingFriendRequests.ContainsKey(senderUid)) throw new FriendException("friends_err_gone");
+        if (!await BecomeFriendsAsync(uid, senderUid, null)) throw new FriendException("friends_err_accept");
     }
 
-    public async Task BecomeFriendsAsync(string uid, string friendUid)
+    public Task<bool> BecomeFriendsAsync(string uid, string friendUid, string? inviteCode) => db.TryPatchAsync("", new Dictionary<string, object?>
     {
-        var mineTask = GetProfileAsync(uid);
-        var theirsTask = GetProfileAsync(friendUid);
-        await Task.WhenAll(mineTask, theirsTask);
-        if (await mineTask is not { } mine || await theirsTask is not { } theirs) throw new InvalidOperationException("One of the two accounts is missing.");
+        [$"users/{uid}/friends/{friendUid}"] = true,
+        [$"users/{uid}/requested/{friendUid}"] = null,
+        [$"users/{uid}/incomingFriendRequests/{friendUid}"] = null,
+        // Their side takes me because they asked me, or because I have the code of their invite link.
+        [$"users/{friendUid}/friends/{uid}"] = string.IsNullOrEmpty(inviteCode) ? true : inviteCode,
+        [$"users/{friendUid}/requested/{uid}"] = null,
+        [$"users/{friendUid}/incomingFriendRequests/{uid}"] = null
+    });
 
-        static List<string> With(List<string>? keys, string key) =>
-            (keys ?? []).Contains(key, StringComparer.OrdinalIgnoreCase) ? keys! : [.. keys ?? [], key];
-        static List<string> Without(List<string>? keys, string key) =>
-            (keys ?? []).Where(k => !string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList();
-
-        await db.PatchAsync("", new Dictionary<string, object?>
-        {
-            [$"users/{uid}/friendIds"] = With(mine.FriendIds, friendUid),
-            [$"users/{uid}/outgoingFriendRequestIds"] = Without(mine.OutgoingFriendRequestIds, friendUid),
-            [$"users/{uid}/incomingFriendRequests/{friendUid}"] = null,
-            [$"users/{friendUid}/friendIds"] = With(theirs.FriendIds, uid),
-            [$"users/{friendUid}/outgoingFriendRequestIds"] = Without(theirs.OutgoingFriendRequestIds, uid),
-            [$"users/{friendUid}/incomingFriendRequests/{uid}"] = null
-        });
-    }
-
-    public async Task DeclineFriendRequestAsync(string uid, string senderUid)
+    public Task DeclineFriendRequestAsync(string uid, string senderUid) => db.PatchAsync("", new Dictionary<string, object?>
     {
-        var profile = await GetProfileAsync(uid)
-            ?? throw new InvalidOperationException("تعذر تحميل حسابك.");
-        profile.IncomingFriendRequests?.Remove(senderUid);
-
-        var patch = new Dictionary<string, object?>
-        {
-            [$"users/{Key(uid)}/incomingFriendRequests"] = profile.IncomingFriendRequests ?? new Dictionary<string, FriendRequest>()
-        };
-        if (!await db.TryPatchAsync("", patch))
-            throw new InvalidOperationException("تعذر رفض طلب الصداقة. حاول مرة أخرى.");
-
-        var sender = await GetProfileAsync(senderUid);
-        if (sender is not null && sender.OutgoingFriendRequestIds?.Remove(uid) == true)
-        {
-            if (!await db.TryPatchAsync("", new Dictionary<string, object?>
-            {
-                [$"users/{Key(senderUid)}/outgoingFriendRequestIds"] = sender.OutgoingFriendRequestIds
-            }))
-                throw new InvalidOperationException("تعذر رفض طلب الصداقة. حاول مرة أخرى.");
-        }
-    }
+        [$"users/{uid}/incomingFriendRequests/{senderUid}"] = null,
+        [$"users/{senderUid}/requested/{uid}"] = null
+    });
 
     private static bool HasUsername(UserProfile profile) => !string.IsNullOrWhiteSpace(profile.Username) && !profile.Uid.StartsWith("guest_", StringComparison.OrdinalIgnoreCase);
-    // Lenient normalization for lookups: returns null (not found) rather than
-    // throwing when the input can't possibly be a valid username.
-    private static string? NormalizeUsernameForLookup(string value)
-    {
-        var username = value.Trim().ToLowerInvariant();
-        if (username.Length is < 3 or > 20 || !username.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
-            return null;
-        return username;
-    }
+
     private static string NormalizeUsername(string value)
     {
         var username = value.Trim().ToLowerInvariant();
-        if (username.Length is < 3 or > 20 || !username.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
-            throw new InvalidOperationException("اسم المستخدم يجب أن يحتوي 3 إلى 20 حرفاً إنجليزياً أو رقماً أو _.");
-        return username;
+        return InviteLink.IsUsername(username) ? username : throw new FriendException("invite_name_rule");
     }
 
     private static void NormalizeCollections(UserProfile profile)

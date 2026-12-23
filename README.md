@@ -63,12 +63,11 @@ A first-time visitor lands directly in Guest Mode with an auto-generated current
 Settings currently contains:
 
 - Current user profile and username (choose / rename a username).
-- Recover a plan by username after cleared browser data / on a new device.
+- Protect the account with an e-mail and password, sign in on another phone, change the e-mail or password.
 - Add-to-home-screen install guide for iPhone/iPad and Android.
 - Shopping list and weekly-plan management from their own tabs.
-- Disabled “coming soon” controls for cross-device sync.
 
-The Settings UI talks to service interfaces rather than Firebase directly. Firebase Authentication / email-link cross-device sync is available but not wired to real credentials yet (`firebase-auth-config.js` must be filled in).
+The Settings UI talks to service interfaces rather than Firebase directly. Accounts are described in [docs/accounts.md](docs/accounts.md).
 
 ## Routes
 
@@ -82,9 +81,8 @@ The Settings UI talks to service interfaces rather than Firebase directly. Fireb
 | `/shopping` | Shopping list by store |
 | `/settings` | Settings / profile |
 | `/settings/install` | Add-to-home-screen guide (Android + iPhone) |
-| `/settings/recover` | Recover a plan by username after cleared browser data / new device |
 | `/friends` | Friends, friend requests, and discovering other app users |
-| `/signin` | Legacy email sign-in page; not used by the normal Guest Mode flow |
+| `/signin` | Protect the account, sign in, ask for a new password |
 
 ## Architecture
 
@@ -96,22 +94,20 @@ MealPlanner.slnx
 
 The app uses Firebase Realtime Database REST services for user data (weekly plan, profile, favorites, shopping) and the global `MealCatalog`. User data is written with merge-safe `PATCH` operations and username renames move the whole user node, so no plan data is lost across updates. The C# meal list is idempotent seed data: missing meals are added to Firebase without overwriting, duplicating, or deleting existing catalog entries.
 
-`database.rules.json` currently allows unrestricted reads and writes for testing. It is not suitable for production until Firebase Authentication and authenticated database rules are added.
+`database.rules.json` says who may read and write what. It is published by hand; see [docs/accounts.md](docs/accounts.md).
 
 ## Requirements
 
 - .NET 10 SDK
 - Firebase Realtime Database for household identity features
 
-## Cross-device sync (email link)
+## Accounts
 
-Users first choose a unique username in **Settings**, then enter their email to receive a passwordless sign-in link. Opening that link on another browser or phone loads the same username-keyed plan and syncs plan changes live.
+Every phone gets a hidden Firebase account on its first start, so guests can use everything without signing up. An e-mail and
+a password (Settings → Protect account) open the same account on another phone. Setting this up in the Firebase console,
+publishing the database rules and helping somebody who is locked out: [docs/accounts.md](docs/accounts.md).
 
-Before testing, add the Web App configuration to `MealPlanner.Web/wwwroot/firebase-auth-config.js`, then in Firebase Console enable **Authentication → Sign-in method → Email/Password** and **Email link (passwordless sign-in)**. Add localhost and the deployed app domains in **Authentication → Settings → Authorized domains**.
-
-The database rules are intentionally still public for testing. Do not use this configuration for a production deployment: public rules allow anyone with the database URL to alter usernames, plans, or friendships.
-
-The Firebase database URL is configured in `MealPlanner.Web/Program.cs`. The catalog seed file is `MealPlanner.Shared/wwwroot/seed/meals_seed.json`.
+The Firebase database URL and the Web API key are configured in `MealPlanner.Web/Program.cs`. The catalog seed file is `MealPlanner.Shared/wwwroot/seed/meals_seed.json`.
 
 ## Run locally
 
