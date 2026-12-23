@@ -24,7 +24,14 @@ public class OfflineMergeTests
     public void Keeps_only_non_private_paths(string path, bool expected) => Assert.Equal(expected, OfflineMerge.MayKeep(path));
 
     [Theory]
-    [InlineData("PATCH", "", """{"users/a/chats/b/1":{"text":"Hi"},"users/b/chatInbox/a/last":{"text":"Hi"}}""", true)]
+    [InlineData("users/a", "", true)]
+    [InlineData("users/a", "?shallow=true", false)]
+    [InlineData("users/a/days", "", false)]
+    [InlineData("usernames/a", "", false)]
+    public void A_whole_account_is_told_from_its_parts(string path, string query, bool expected) => Assert.Equal(expected, OfflineMerge.IsWholeAccount(path, query));
+
+    [Theory]
+    [InlineData("PATCH", "", """{"users/a/chats/b/1":{"text":"Hi"},"users/a/chatInbox/b/sentId":"1","users/b/chatInbox/a/last":{"text":"Hi"}}""", true)]
     [InlineData("PATCH", "", """{"users/a/chats/b/1":{"text":"Hi"},"users/a/friendIds":["b"]}""", false)]
     [InlineData("PATCH", "", """{"users/a":null}""", false)]
     [InlineData("PATCH", "", """{"users/b/chats/a":null}""", false)]
@@ -33,6 +40,27 @@ public class OfflineMergeTests
     [InlineData("PUT", "", """{"users/a/chats/b/1":{"text":"Hi"}}""", false)]
     public void Of_changes_across_accounts_only_chat_messages_wait(string method, string path, string? body, bool expected) =>
         Assert.Equal(expected, OfflineMerge.MayQueueAcross(method, path, body));
+
+    [Theory]
+    [InlineData("users/lena/days/2026-12-23", "users/lena_2/days/2026-12-23")]
+    [InlineData("users/omar/hearts/2026-12-23/m 1/lena", "users/omar/hearts/2026-12-23/m 1/lena_2")]
+    [InlineData("users/omar/chatInbox/lena/readId", "users/omar/chatInbox/lena_2/readId")]
+    [InlineData("users/omar/shopping/lena", "users/omar/shopping/lena")]
+    [InlineData("MealCatalog/lena", "MealCatalog/lena")]
+    public void A_waiting_change_follows_a_new_username(string path, string expected)
+    {
+        static string Url(string p) => $"https://db.example/{string.Join('/', p.Split('/').Select(Uri.EscapeDataString))}.json?print=silent";
+        var write = OfflineMerge.Renamed(new() { Method = "PUT", Path = path, Url = Url(path), Body = "\"lena\"" }, "lena", "lena_2");
+        Assert.Equal((expected, Url(expected), "\"lena\"", "PUT"), (write.Path, write.Url, write.Body, write.Method));
+    }
+
+    [Fact]
+    public void A_waiting_chat_message_follows_a_new_username_on_both_sides()
+    {
+        var write = OfflineMerge.Renamed(new() { Method = "PATCH", Path = "", Url = "https://db.example/.json", Body = """{"users/lena/chats/omar/1":{"text":"lena"},"users/omar/chats/lena/1":{"text":"lena"}}""" }, "lena", "lena_2");
+        Assert.Equal(("", "https://db.example/.json"), (write.Path, write.Url));
+        Assert.Equal("""{"users/lena_2/chats/omar/1":{"text":"lena"},"users/omar/chats/lena_2/1":{"text":"lena"}}""", write.Body);
+    }
 
     [Fact]
     public void A_waiting_chat_message_shows_in_the_chat()

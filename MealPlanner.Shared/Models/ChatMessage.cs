@@ -29,7 +29,10 @@ public sealed class ChatMeal
 /// <summary>What one chat looks like from outside (users/{key}/chatInbox/{friend}): enough to announce a new message.</summary>
 public sealed class ChatThread
 {
+    /// <summary>The friend's last message. Until 4.5 a message of mine was put here as well.</summary>
     public ChatMessage? Last { get; set; }
+    /// <summary>My last message. Only tells a page that is open on another phone of mine that there is something to read.</summary>
+    public string? SentId { get; set; }
     /// <summary>The friend's latest message that was on my screen.</summary>
     public string? ReadId { get; set; }
 }

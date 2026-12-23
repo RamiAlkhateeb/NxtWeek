@@ -58,6 +58,7 @@ public sealed class OfflineHandler(IJSRuntime js, FirebaseOptions options, Offli
     private async Task<HttpResponseMessage> ReadAsync(HttpRequestMessage request, string path, CancellationToken token)
     {
         var key = CachePrefix + path + request.RequestUri!.Query;
+        var keep = !OfflineMerge.IsWholeAccount(path, request.RequestUri.Query);
         var pending = await OutboxAsync();
         if (pending.Count > 0) await FlushAsync(token);
         try
@@ -66,7 +67,7 @@ public sealed class OfflineHandler(IJSRuntime js, FirebaseOptions options, Offli
             if (response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NoContent)
             {
                 var text = await response.Content.ReadAsStringAsync(token);
-                if (text.Length <= MaxCachedChars) await StoreAsync(key, text);
+                if (keep && text.Length <= MaxCachedChars) await StoreAsync(key, text);
                 var waiting = await OutboxAsync();
                 if (waiting.Count > 0) text = Merge(text, path, request.RequestUri.Query, waiting);
                 var copy = Json(text);
@@ -81,6 +82,7 @@ public sealed class OfflineHandler(IJSRuntime js, FirebaseOptions options, Offli
         catch (HttpRequestException) when (!token.IsCancellationRequested)
         {
             Report(true);
+            if (!keep) throw; // never half an account
             var cached = await GetAsync(key) ?? await FromAncestorAsync(path, request.RequestUri.Query);
             var waiting = await OutboxAsync();
             if (cached is null && !waiting.Any(w => Related(w.Path, path))) throw;
@@ -119,7 +121,8 @@ public sealed class OfflineHandler(IJSRuntime js, FirebaseOptions options, Offli
                 try
                 {
                     using var response = await base.SendAsync(Clone(new HttpMethod(next.Method), new Uri(next.Url), next.Body), token);
-                    // A refused write (4xx) would be refused forever; it is dropped rather than block the rest.
+                    // A refused write (4xx) would be refused forever; it is dropped rather than block the rest. While the
+                    // phone's account is locked or needs a sign-in, AuthHandler answers 503 instead, and everything stays.
                     if ((int)response.StatusCode >= 500) { Report(false); return false; }
                 }
                 catch (HttpRequestException)
@@ -132,6 +135,19 @@ public sealed class OfflineHandler(IJSRuntime js, FirebaseOptions options, Offli
             }
             Report(false);
             return true;
+        }
+        finally { gate.Release(); }
+    }
+
+    /// <summary>The account got a new key (AccountSession.MovedFrom): what waits for the old one goes to the new one.</summary>
+    public async Task RenameAsync(string from, string to)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            var list = await OutboxAsync();
+            for (var i = 0; i < list.Count; i++) list[i] = OfflineMerge.Renamed(list[i], from, to);
+            await SaveOutboxAsync();
         }
         finally { gate.Release(); }
     }

@@ -31,7 +31,8 @@ public sealed class ChatService(FirebaseRest db) : IChatService
         return db.PatchAsync("", new Dictionary<string, object?>
         {
             [$"users/{uid}/chats/{friend}/{message.Id}"] = message,
-            [$"users/{uid}/chatInbox/{friend}/last"] = message,
+            // Never my own `last`: a message that waited for a connection would hide what the friend wrote meanwhile.
+            [$"users/{uid}/chatInbox/{friend}/sentId"] = message.Id,
             [$"users/{friend}/chats/{uid}/{message.Id}"] = theirs,
             [$"users/{friend}/chatInbox/{uid}/last"] = theirs
         });

@@ -24,6 +24,9 @@ public sealed class CatalogMemory
     /// <summary>Copies of every remembered meal, or null when nothing is remembered yet.</summary>
     public List<MealCatalogItem>? Snapshot() => meals?.Values.Select(Clone).ToList();
 
+    /// <summary>A copy of one remembered meal.</summary>
+    public MealCatalogItem? Find(string id) => meals?.GetValueOrDefault(id) is { } meal ? Clone(meal) : null;
+
     public void Remember(IEnumerable<MealCatalogItem> all, DateTime nowUtc)
     {
         meals = all.GroupBy(m => m.Id).ToDictionary(g => g.Key, g => Clone(g.First()));

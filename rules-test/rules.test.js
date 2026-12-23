@@ -42,7 +42,7 @@ const world = () => ({
     old_one: { username: "old_one", body: { x: 1 } },
     [guest]: { uid: guest }
   },
-  MealCatalog: { m1: { name: "Soup" } }, MealPhotos: { m1: photo }, PhotoQuota: { rami: { "2026-12-21": 3 } }
+  MealCatalog: { m1: { name: "Soup", createdBy: "", isSeed: true, mealType: "Vegetarian", ingredients: ["water"] }, r1: { name: "Rami's pie", createdBy: "rami", nutrition: { kcal: 500 }, ingredientLines: [{ id: "flour" }], steps: [{ text: "Bake" }], preparationMinutes: 40 } }, MealPhotos: { m1: photo }, PhotoQuota: { rami: { "2026-12-21": 3 } }
 });
 beforeEach(() => seed("", world()));
 
@@ -149,7 +149,7 @@ test("hearts only from friends and only in their own name", async () => {
   await no(ask(OMAR, "PUT", "users/rami/hearts/2026-12-22/m1/omar", "x"));
 });
 
-const send = (from, to, id, message, theirs = message) => ({ [`users/${from}/chats/${to}/${id}`]: { ...message, mine: true }, [`users/${from}/chatInbox/${to}/last`]: { ...message, mine: true }, [`users/${to}/chats/${from}/${id}`]: theirs, [`users/${to}/chatInbox/${from}/last`]: theirs });
+const send = (from, to, id, message, theirs = message) => ({ [`users/${from}/chats/${to}/${id}`]: { ...message, mine: true }, [`users/${from}/chatInbox/${to}/sentId`]: id, [`users/${to}/chats/${from}/${id}`]: theirs, [`users/${to}/chatInbox/${from}/last`]: theirs });
 
 test("chat: friends write to each other, nobody changes or invents a message", async () => {
   const m = { id: "2", text: "Recipe?", sentAtUtc: "x", meal: { mealId: "m1", date: "2026-12-22" } };
@@ -206,7 +206,8 @@ test("a new username takes everything along in one change", async () => {
     "users/sara/chatInbox/rami2": await seen("users/sara/chatInbox/rami"), "users/sara/chatInbox/rami": null,
     "users/sara/sync/partner": "rami2", "users/sara/sync/listHost": "rami2",
     "users/lina/requested/rami2": true, "users/lina/requested/rami": null,
-    "users/lina/incomingFriendRequests/rami2": { senderUid: "rami2", senderDisplayName: "rami2" }, "users/lina/incomingFriendRequests/rami": null
+    "users/lina/incomingFriendRequests/rami2": { senderUid: "rami2", senderDisplayName: "rami2" }, "users/lina/incomingFriendRequests/rami": null,
+    "MealCatalog/r1/createdBy": "rami2"
   };
   await no(ask(RAMI, "PATCH", "", { ...change, "users/sara/chats/rami2": { 1: { id: "1", text: "something else", sentAtUtc: "x", mine: true } } }));
   await no(ask(RAMI, "PATCH", "", Object.fromEntries(Object.entries(change).map(([k, v]) => [k.replaceAll("rami2", "omar"), JSON.parse(JSON.stringify(v).replaceAll("rami2", "omar"))]))));
@@ -218,17 +219,65 @@ test("a new username takes everything along in one change", async () => {
   await yes(ask(SARA, "GET", "users/rami2/days"));
   await yes(ask(SARA, "PUT", "users/rami2/days/2026-12-25", { water: 1 }));
   assert.deepEqual(await seen("users/sara/chats"), { rami2: theirs });
+  await yes(ask(RAMI, "PATCH", "MealCatalog/r1", { name: "Pie" })); // still their meal
 });
 
-test("shared meals: everybody adds and changes, nobody deletes", async () => {
-  await yes(ask(OMAR, "PUT", "MealCatalog/m2", { name: "Bread", isArchived: false }));
-  await yes(ask(OMAR, "PATCH", "MealCatalog/m2", { steps: [{ text: "Bake" }] }));
-  await no(ask(OMAR, "DELETE", "MealCatalog/m1"));
-  await no(ask(OMAR, "DELETE", "MealCatalog"));
-  await no(ask(OMAR, "PUT", "MealCatalog/m2", { name: "x".repeat(201) }));
-  await yes(ask(OMAR, "PUT", "MealPhotos/m2", photo));
+const ADMIN = "uid-admin";
+
+test("shared meals: everybody adds, under their own name", async () => {
+  await yes(ask(OMAR, "PUT", "MealCatalog/m2", { name: "Bread", createdBy: "omar", isArchived: false }));
+  await yes(ask(OMAR, "PATCH", "MealCatalog/m2", { name: "Flatbread", isArchived: true, steps: [{ text: "Bake" }] }));
+  await yes(ask(OMAR, "PATCH", "MealCatalog/m2", { isArchived: false, nutrition: null }));
+  await no(ask(OMAR, "PUT", "MealCatalog/m3", { name: "Rice" }));
+  await no(ask(OMAR, "PUT", "MealCatalog/m3", { name: "Rice", createdBy: "rami" }));
+  await no(ask(OMAR, "PUT", "MealCatalog/m3", { name: "Rice", createdBy: "rami", isSeed: true }));
+  await no(ask(OMAR, "PATCH", "MealCatalog/m2", { createdBy: "rami" }));
+  await no(ask(OMAR, "PUT", "MealCatalog/m2", { name: "x".repeat(201), createdBy: "omar" }));
+  await no(ask(NEW, "PUT", "MealCatalog/m3", { name: "Rice", createdBy: "" })); // a key without an account
+  await no(ask(NEW, "PUT", "MealCatalog/m3", { name: "Rice", isSeed: true, createdBy: "" }));
+});
+
+test("shared meals: the built-in ones come from any phone, and stay as they are", async () => {
+  await yes(ask(OMAR, "PUT", "MealCatalog/m90", { name: "Maqluba", createdBy: "", isSeed: true, ingredients: ["rice"], servingsYield: 1 }));
+  await no(ask(OMAR, "PUT", "MealCatalog/m90", { name: "Maqluba", createdBy: "", isSeed: true, ingredients: ["mud"], servingsYield: 1 }));
+  await no(ask(OMAR, "PUT", "MealCatalog/m90", { name: "Maqluba", createdBy: "omar", isSeed: true }));
+});
+
+test("shared meals: others only fill in what is missing", async () => {
+  for (const change of [{ name: "x" }, { isArchived: true }, { mealType: "Meat" }, { createdBy: "omar" }, { isSeed: false }, { photoUrl: "https://example.com" }, { language: "de" }, { ingredients: ["mud"] }, { ingredients: null }, { tags: ["x"] }, { other: 1 }])
+    await no(ask(OMAR, "PATCH", "MealCatalog/m1", change));
+  await no(ask(OMAR, "PATCH", "MealCatalog/m1", { nutrition: { kcal: 100 }, name: "x" })); // all or nothing
+  await yes(ask(OMAR, "PATCH", "MealCatalog/m1", { nutrition: { kcal: 100 }, ingredientLines: [{ id: "water" }], servingsYield: 4, suitableSlots: ["Dinner"], preparationMinutes: 20 }));
+  await yes(ask(OMAR, "PATCH", "MealCatalog/m1", { steps: [{ text: "Boil" }] }));
+  for (const change of [{ nutrition: { kcal: 1 } }, { nutrition: null }, { "nutrition/kcal": 1 }, { ingredientLines: [{ id: "mud" }] }, { servingsYield: 9 }, { suitableSlots: ["Meal1"] }, { preparationMinutes: 1 }, { steps: [{ text: "x" }] }, { "steps/0/text": "x" }, { "steps/1": { text: "x" } }])
+    await no(ask(OMAR, "PATCH", "MealCatalog/m1", change));
+  for (const change of [{ name: "x" }, { isArchived: true }, { nutrition: { kcal: 1 } }, { steps: null }, { createdBy: "omar" }]) await no(ask(OMAR, "PATCH", "MealCatalog/r1", change));
+  await no(ask(OMAR, "PATCH", "MealCatalog/none", { nutrition: { kcal: 1 } }));
+  await no(ask(NEW, "PATCH", "MealCatalog/m1", { sideDishes: ["x"] }));
+  await no(ask(NEW, "PATCH", "MealCatalog/r1", { suitableSlots: ["Dinner"] }));
+});
+
+test("shared meals: nobody deletes one, and whoever runs Makdous may change any", async () => {
+  for (const uid of [OMAR, RAMI, ADMIN]) for (const path of ["MealCatalog", "MealCatalog/m1", "MealCatalog/r1", "MealPhotos/m1", "MealPhotos"]) await no(ask(uid, "DELETE", path));
+  await no(ask(ADMIN, "PATCH", "MealCatalog/m1", { isArchived: true }));
+  await no(ask(ADMIN, "PUT", "admins/" + ADMIN, true)); // only by hand in the console
+  await seed("admins/" + ADMIN, true);
+  await yes(ask(ADMIN, "PATCH", "MealCatalog/m1", { isArchived: true, nutrition: { kcal: 5 } }));
+  await yes(ask(ADMIN, "PATCH", "MealCatalog/r1", { name: "Pie", nutrition: null }));
+  await yes(ask(ADMIN, "PUT", "MealPhotos/m1", photo + "B"));
+  await yes(ask(ADMIN, "GET", "admins/" + ADMIN));
+  await yes(ask(OMAR, "GET", "admins/" + OMAR)); // nothing there
+  for (const path of ["admins", "admins/" + ADMIN]) await no(ask(OMAR, "GET", path));
+  await no(ask(ADMIN, "GET", "users/rami")); // the meals, not the accounts
+});
+
+test("meal photos: the first one from anybody, a new one from whoever added the meal", async () => {
+  await yes(ask(OMAR, "PUT", "MealPhotos/r1", photo));
+  await no(ask(OMAR, "PUT", "MealPhotos/r1", photo + "B"));
+  await yes(ask(RAMI, "PUT", "MealPhotos/r1", photo + "B"));
+  await no(ask(RAMI, "PUT", "MealPhotos/m1", photo + "B"));
   await no(ask(OMAR, "PUT", "MealPhotos/m2", "https://example.com/x.jpg"));
-  await no(ask(OMAR, "DELETE", "MealPhotos/m1"));
+  await no(ask(NEW, "PUT", "MealPhotos/m2", photo));
 });
 
 test("the photo count only goes up by one, and only one's own", async () => {

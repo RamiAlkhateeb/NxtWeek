@@ -35,7 +35,8 @@
             @Field("carbs", Loc["nut_carbs"], Loc["nut_g"])
             @Field("fat", Loc["nut_fat"], Loc["nut_g"])
             @Field("fibre", Loc["nut_fibre"], Loc["nut_g"])
-            @Field("yield", Loc["nut_yield"], Loc["nut_servings"])
+            @* The servings belong to the amounts: with those in place only who may change the meal sets them. *@
+            @if (mayChange || Meal.IngredientLines.Count == 0) { @Field("yield", Loc["nut_yield"], Loc["nut_servings"]) }
         </div>
 
         @MacroHint()
@@ -76,10 +77,13 @@
     {
         <div class="mk-nut-head">
             <span class="mk-nut-head-title">@Loc["nut_per_serving"] <SourceBadge Source="@Meal.Nutrition.Source" /></span>
-            <button class="mk-btn is-outline is-sm" @onclick="() => StartEdit()">
-                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>
-                @Loc["nut_edit"]
-            </button>
+            @if (mayChange)
+            {
+                <button class="mk-btn is-outline is-sm" @onclick="() => StartEdit()">
+                    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>
+                    @Loc["nut_edit"]
+                </button>
+            }
         </div>
         <NutritionGrid Nutrition="Meal.Nutrition" Yield="Meal.ServingsYield" />
         @if (Meal.Nutrition.IsEstimate) { <EstimateNote Count="IngredientCount" /> }
@@ -94,7 +98,7 @@
     private static readonly string[] Fields = ["kcal", "protein", "carbs", "fat", "fibre", "yield"];
     private readonly Dictionary<string, string> form = Fields.ToDictionary(f => f, _ => "");
     private string? editSource;
-    private bool editing, estimating, saving;
+    private bool editing, estimating, saving, mayChange;
     private string error = "";
     private string? lastMealId;
     private CancellationTokenSource? estimateCts;
@@ -104,7 +108,7 @@
     protected override void OnInitialized() => Loc.OnLanguageChanged += OnLanguageChanged;
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         // A different meal in the same sheet starts from its own view, not a half-done edit.
         if (lastMealId == Meal.Id) return;
@@ -113,6 +117,10 @@
         error = "";
         estimateCts?.Cancel();
         estimating = false;
+        mayChange = false;
+        var (meal, may) = (Meal, false);
+        try { may = await CatalogService.MayChangeAsync(meal); } catch { /* no button then */ }
+        if (lastMealId == meal.Id) mayChange = may;
     }
 
     private void StartEdit(NutritionInfo? values = null)

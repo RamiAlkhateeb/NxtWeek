@@ -77,10 +77,14 @@ public sealed class FirebaseUserService(FirebaseRest db, AccountSession? session
     private static List<string> Names(JsonObject node, string map, string list)
     {
         var names = (node[map] as JsonObject)?.Where(e => e.Value is not null).Select(e => e.Key) ?? [];
-        // Firebase returns a list with holes as an object.
-        var old = node[list] switch { JsonArray a => a.AsEnumerable(), JsonObject o => o.Select(e => e.Value), _ => [] };
-        return names.Concat(old.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : "").Where(s => s.Length > 0))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return names.Concat(OldNames(node[list])).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // Firebase returns a list with holes as an object.
+    private static IEnumerable<string> OldNames(JsonNode? list)
+    {
+        var values = list switch { JsonArray a => a.AsEnumerable(), JsonObject o => o.Select(e => e.Value), _ => [] };
+        return values.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : "").Where(s => s.Length > 0);
     }
 
     public async Task MoveOldFriendListsAsync(UserProfile profile)
@@ -193,11 +197,13 @@ public sealed class FirebaseUserService(FirebaseRest db, AccountSession? session
             patch[$"owners/{username}"] = me;
             patch[$"owners/{currentUid}"] = null;
         }
-        if (!await db.TryPatchAsync("", patch)) throw new FriendException("nut_save_error");
+        Task<bool> SaveAsync() => db.TryPatchAsync("", patch);
+        if (!await (session?.RenameAsync(username, SaveAsync) ?? SaveAsync())) throw new FriendException("nut_save_error");
         return username;
     }
 
-    // Where other people's accounts have my name: as a friend, in requests either way, in our chat and in our sync.
+    // Where my name is outside my account: with other people as a friend, in requests either way, in our chat and in our
+    // sync, and in the library on the meals I added (whoever added a meal may change it, see database.rules.json).
     private async Task<Dictionary<string, object?>> MoveNameElsewhereAsync(UserProfile profile, JsonObject node, string from, string to)
     {
         var moves = new Dictionary<string, object?>();
@@ -217,10 +223,17 @@ public sealed class FirebaseUserService(FirebaseRest db, AccountSession? session
                 (request.SenderUid, request.SenderDisplayName) = (to, to);
                 Move($"users/{asked}/incomingFriendRequests", request);
             }
-        // A friend who has not opened the new version yet still has the old list.
-        foreach (var friend in profile.FriendIds)
-            if (await TryReadAsync<List<string>>($"users/{Key(friend)}/{OldFriends}") is { } old && old.Contains(from, StringComparer.OrdinalIgnoreCase))
-                moves[$"users/{friend}/{OldFriends}"] = old.Select(f => string.Equals(f, from, StringComparison.OrdinalIgnoreCase) ? to : f).ToList();
+        // Somebody who has not opened the new version yet still has the old lists.
+        async Task MoveInOldListAsync(string person, string list)
+        {
+            var old = OldNames(await TryReadAsync<JsonNode>($"users/{Key(person)}/{list}")).ToList();
+            if (old.Contains(from, StringComparer.OrdinalIgnoreCase))
+                moves[$"users/{person}/{list}"] = old.Select(n => string.Equals(n, from, StringComparison.OrdinalIgnoreCase) ? to : n).ToList();
+        }
+        foreach (var friend in profile.FriendIds) await MoveInOldListAsync(friend, OldFriends);
+        foreach (var asking in profile.IncomingFriendRequests.Keys) await MoveInOldListAsync(asking, OldRequested);
+        foreach (var (id, meal) in await db.GetAsync<Dictionary<string, AddedMeal>>("MealCatalog") ?? new())
+            if (meal?.CreatedBy == from) moves[$"MealCatalog/{id}/createdBy"] = to;
 
         string Renamed(string name) => name == from ? to : name;
         if (node["sync"].Deserialize<SyncLink>(Web) is { Partner.Length: > 0 } link)
@@ -306,6 +319,8 @@ public sealed class FirebaseUserService(FirebaseRest db, AccountSession? session
         [$"users/{uid}/incomingFriendRequests/{senderUid}"] = null,
         [$"users/{senderUid}/requested/{uid}"] = null
     });
+
+    private sealed record AddedMeal(string? CreatedBy);
 
     private static bool HasUsername(UserProfile profile) => !string.IsNullOrWhiteSpace(profile.Username) && !profile.Uid.StartsWith("guest_", StringComparison.OrdinalIgnoreCase);
 

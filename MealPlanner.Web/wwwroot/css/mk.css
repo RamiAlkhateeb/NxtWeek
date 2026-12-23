@@ -1946,6 +1946,8 @@ html[lang="ar"] .mk-account-head h1 { line-height: 1.45; }
 .mk-account-more .mk-subtitle { margin: 0; }
 .mk-link-btn.is-quiet { color: var(--mk-muted); }
 .mk-account-new { width: 100%; display: grid; gap: 10px; }
+.mk-account-leave { display: grid; gap: 10px; }
+.mk-account .mk-notice.is-error { line-height: 1.5; }
 .mk-account-new p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--mk-muted); }
 .mk-acc-card .mk-subtitle, .mk-acc-card .mk-notice { margin: 0; }
 .mk-acc-card .mk-set-hint { padding: 0; }

@@ -51,6 +51,8 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         public bool Confirmed { get; set; }
         /// <summary>A new address that waits for its link to be opened.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? NewEmail { get; set; }
+        /// <summary>A username that was being saved. Still there after the answer got lost: the account may have it already.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Renaming { get; set; }
     }
 
     private readonly FirebaseAuth auth = new(http, options);
@@ -60,12 +62,15 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
     private AuthUser? user;
     private Task? loading, starting;
     private Task<string?>? refreshing;
-    private Task<bool>? probing;
+    private Task<bool>? probing, following;
+    private bool renaming;
     private DateTime retryAt;
 
     public AccountState State { get; private set; }
     /// <summary>The database turned this phone away from its own account: nothing works until somebody signs in.</summary>
     public bool MustSignIn { get; private set; }
+    /// <summary>The key this account had until a new username turned out to be saved after all. The app must start again then.</summary>
+    public string? MovedFrom { get; private set; }
     public string? Email => stored?.Email;
     public bool IsConfirmed => stored?.Confirmed == true;
     public string? WaitingEmail => stored?.NewEmail;
@@ -87,15 +92,25 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
 
     private async Task ReadStorageAsync()
     {
-        try { stored = await GetAsync(StorageKey) is { } text ? JsonSerializer.Deserialize<Stored>(text) : null; }
-        catch (JsonException) { stored = null; }
-        if (stored is { RefreshToken.Length: 0 }) stored = null;
+        stored = await ReadSessionAsync();
         var typed = await GetAsync(LegacyEmailKey) ?? "";
         if (stored?.Email is null && typed.Length > 0)
             legacyEmail = await GetAsync(LegacyRawEmailKey) is { Length: > 0 } raw ? raw : typed.Replace("_at_", "@").Replace("_dot_", ".");
         key = await GetAsync(ActiveKey) ?? (typed.Length > 0 ? typed : await GetAsync(GuestKey)) ?? "";
-        if (key.Length == 0) await UseKeyAsync(NewGuestKey());
+        if (key.Length == 0)
+            await AloneAsync("nxtweek.key", async () =>
+            {
+                // Another tab may have made one while this one waited.
+                key = await GetAsync(ActiveKey) ?? "";
+                if (key.Length == 0) await UseKeyAsync(NewGuestKey());
+            });
         if (stored?.Key == key) State = AccountState.Ready;
+    }
+
+    private async Task<Stored?> ReadSessionAsync()
+    {
+        try { return await GetAsync(StorageKey) is { } text && JsonSerializer.Deserialize<Stored>(text) is { RefreshToken.Length: > 0 } read ? read : null; }
+        catch (JsonException) { return null; }
     }
 
     private static string NewGuestKey() => "guest_" + Guid.NewGuid().ToString("N");
@@ -142,8 +157,15 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         retryAt = DateTime.UtcNow + RetryAfter;
         try
         {
-            if (stored is null) await KeepAsync(await auth.CreateHiddenAsync());
-            if (State == AccountState.Unknown) await ClaimAsync();
+            if (State == AccountState.Unknown)
+                await AloneAsync("nxtweek.account", async () =>
+                {
+                    // Two tabs that start together must not make two accounts: the one that waited finds the other's here.
+                    stored = await ReadSessionAsync() ?? stored;
+                    if (stored is null) await KeepAsync(await auth.CreateHiddenAsync());
+                    if (stored!.Key == key) Become(AccountState.Ready);
+                    else await ClaimAsync();
+                });
             // Until the database is protected two old phones could claim the same account in the same moment.
             else if (await GetAsync(ProtectedKey) is null) _ = CheckOwnerAsync();
         }
@@ -191,19 +213,25 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         Changed?.Invoke();
     }
 
-    /// <summary>The database refused a read of <paramref name="path"/>. If it was my own account, somebody has to sign in.</summary>
-    internal async Task RefusedAsync(string path)
+    internal bool IsMine(string path) => path == $"users/{key}" || path.StartsWith($"users/{key}/", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The database refused <paramref name="path"/>. True when the reason is that this phone does not own its account (or
+    /// that cannot be told now): a change has to wait then, until somebody has signed in or the account was unlocked. If it
+    /// was my own account, somebody has to sign in.
+    /// </summary>
+    internal async Task<bool> RefusedAsync(string path)
     {
-        if (MustSignIn || !(path == $"users/{key}" || path.StartsWith($"users/{key}/", StringComparison.Ordinal))) return;
-        try
-        {
-            var owner = await OwnerAsync();
-            if (owner is not null && owner == stored?.Uid) return; // passing trouble, not mine to solve
-            State = owner is null ? AccountState.Locked : AccountState.Taken;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { return; }
+        if (MustSignIn) return true;
+        string? owner;
+        try { owner = await OwnerAsync(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { return true; }
+        if (owner is not null && owner == stored?.Uid) return false; // the account is mine: the rules mean this request
+        if (!IsMine(path)) return true;
+        State = owner is null ? AccountState.Locked : AccountState.Taken;
         MustSignIn = true;
         Changed?.Invoke();
+        return true;
     }
 
     /// <summary>For a phone that was turned away before: whether its account opens again, because it was unlocked meanwhile.</summary>
@@ -257,6 +285,7 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
 
     private async Task<bool> ProbeAsync()
     {
+        await Task.Yield(); // `probing` is set before an answer that says nothing clears it again
         await EnsureAsync();
         if (await GetAsync(ProtectedKey) is null) return await AskWhetherProtectedAsync() == true;
         _ = AskWhetherProtectedAsync(); // for the next start, in case the rules were taken back
@@ -268,11 +297,25 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
     {
         try
         {
-            var closed = await DbAsync(HttpMethod.Get, "owners", query: "shallow=true") is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+            // A key that ran out is refused by an open database too (a phone whose clock is behind finds out this way).
+            if (await OwnersClosedAsync() is not { } closed)
+            {
+                await GetTokenAsync(refresh: true);
+                if (await OwnersClosedAsync() is not { } now) { probing = null; return null; }
+                closed = now;
+            }
             if (closed) await SetAsync(ProtectedKey, "1"); else await RemoveAsync(ProtectedKey);
             return closed;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { probing = null; return null; }
+    }
+
+    // Null when the answer says nothing about the rules: a key that ran out, a server in trouble.
+    private async Task<bool?> OwnersClosedAsync()
+    {
+        using var response = await http.GetAsync(DbUrl("owners", await GetTokenAsync(), "shallow=true"));
+        if (response.IsSuccessStatusCode) return false;
+        return (await response.Content.ReadAsStringAsync()).Contains("Permission denied", StringComparison.OrdinalIgnoreCase) ? true : null;
     }
 
     // ---- E-mail and password ----
@@ -294,8 +337,12 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         catch (AuthException) { /* Settings offers to send it again */ }
     }
 
-    /// <summary>Opens the account of this e-mail on this phone. The app must start again after it (another account's data is in memory).</summary>
-    public async Task SignInAsync(string email, string password)
+    /// <summary>
+    /// Opens the account of this e-mail on this phone. The app must start again after it (another account's data is in memory).
+    /// </summary>
+    /// <param name="mayLeave">Asked when that is another account than the one on this phone; false changes nothing.</param>
+    /// <returns>False when <paramref name="mayLeave"/> said no.</returns>
+    public async Task<bool> SignInAsync(string email, string password, Func<Task<bool>>? mayLeave = null)
     {
         await LoadAsync();
         var keys = await auth.SignInAsync(email, password);
@@ -307,7 +354,11 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
             (_, confirmed) = await auth.LookupAsync(keys.IdToken);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { throw new AuthException(AuthProblem.Offline, ex.Message); }
-        if (account != key) await ForgetDataAsync();
+        if (account != key)
+        {
+            if (mayLeave is not null && !await mayLeave()) return false;
+            await ForgetDataAsync();
+        }
         // An account whose data was never claimed starts empty; the next start claims the new key.
         await UseKeyAsync(string.IsNullOrEmpty(account) ? NewGuestKey() : account);
         stored = new Stored { Key = account ?? "", Email = email, Confirmed = confirmed };
@@ -316,6 +367,7 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         State = string.IsNullOrEmpty(account) ? AccountState.Unknown : AccountState.Ready;
         MustSignIn = false;
         Changed?.Invoke();
+        return true;
     }
 
     public Task SendPasswordResetAsync(string email, string language) => auth.SendPasswordResetAsync(email, language);
@@ -375,8 +427,63 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         await UseKeyAsync(dataKey);
         if (stored is null || State != AccountState.Ready) return;
         stored.Key = dataKey;
+        stored.Renaming = null;
         await SaveAsync();
     }
+
+    // ---- A new username ----
+
+    /// <summary>
+    /// Saves a new username with <paramref name="save"/> and goes on under it. The phone notes what it is trying: when the
+    /// answer gets lost on the way, the account may have moved already, and <c>authUsers/{uid}</c> says so, now or, without
+    /// a connection, before the next request (<see cref="HasMovedAsync"/>).
+    /// </summary>
+    /// <returns>False when the name was not saved. Throws <see cref="HttpRequestException"/> when that is not known.</returns>
+    internal async Task<bool> RenameAsync(string username, Func<Task<bool>> save)
+    {
+        if (stored is null || State != AccountState.Ready) return await save();
+        renaming = true;
+        try
+        {
+            stored.Renaming = username;
+            await SaveAsync();
+            bool saved;
+            try { saved = await save(); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { saved = false; }
+            if (saved || await NameAsync() == username) { await SetActiveDataKeyAsync(username); return true; }
+            stored.Renaming = null;
+            await SaveAsync();
+            return false;
+        }
+        finally { renaming = false; }
+    }
+
+    /// <summary>
+    /// True once a username whose answer got lost turned out to be saved: what the app has in memory is about the old key,
+    /// so nothing more may be read or written with it. Throws <see cref="HttpRequestException"/> while it cannot be asked.
+    /// </summary>
+    internal Task<bool> HasMovedAsync()
+    {
+        if (MovedFrom is not null) return Task.FromResult(true);
+        if (renaming || stored?.Renaming is not { } username) return Task.FromResult(false);
+        return following is { IsCompleted: false } ? following : following = FollowAsync(username);
+    }
+
+    private async Task<bool> FollowAsync(string username)
+    {
+        var from = key;
+        bool moved;
+        try { moved = await NameAsync() == username; }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { return false; }
+        catch (TaskCanceledException ex) { throw new HttpRequestException(ex.Message, ex); } // took too long
+        await SetActiveDataKeyAsync(moved ? username : from);
+        if (!moved) return false;
+        MovedFrom = from;
+        Changed?.Invoke();
+        return true;
+    }
+
+    private Task<string?> NameAsync() => ReadAsync($"authUsers/{FirebaseRest.Key(stored!.Uid)}");
 
     private async Task<string?> FreshAsync()
     {
@@ -393,6 +500,23 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         await RemoveAsync(LegacyRawEmailKey);
     }
 
+    // One tab at a time (nxtweek.turn). Where the browser cannot do that, the work is done all the same.
+    private async Task AloneAsync(string name, Func<Task> work)
+    {
+        IJSObjectReference? turn = null;
+        try { turn = await js.InvokeAsync<IJSObjectReference>("nxtweek.turn", name); }
+        catch (JSException) { }
+        try { await work(); }
+        finally
+        {
+            try
+            {
+                if (turn is not null) { await turn.InvokeVoidAsync("release"); await turn.DisposeAsync(); }
+            }
+            catch (JSException) { }
+        }
+    }
+
     // Everything the phone keeps of an account (nxtweek.forgetAccount): the offline copy, waiting changes, the saved Home.
     private async Task ForgetDataAsync()
     {
@@ -406,10 +530,10 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         return $"{root}/{path}.json{(parts.Count > 0 ? "?" + string.Join('&', parts) : "")}";
     }
 
-    private async Task<HttpStatusCode> DbAsync(HttpMethod method, string path, object? body = null, string? query = null)
+    private async Task<HttpStatusCode> DbAsync(HttpMethod method, string path, object body)
     {
-        using var request = new HttpRequestMessage(method, DbUrl(path, await GetTokenAsync(), query));
-        if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(method, DbUrl(path, await GetTokenAsync()));
+        request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         using var response = await http.SendAsync(request);
         return response.StatusCode;
     }

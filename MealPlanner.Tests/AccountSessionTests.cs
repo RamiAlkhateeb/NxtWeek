@@ -15,6 +15,12 @@ public class AccountSessionTests
     private AccountSession Start(FakeStorage? on = null) => new(cloud.Client(), FakeCloud.Options, on ?? phone);
     private HttpClient App(AccountSession session) => new(new AuthHandler(session, FakeCloud.Options) { InnerHandler = new Pass(cloud) });
 
+    // The whole way of a request, as Program.cs builds it.
+    private OfflineHandler Outbox(AccountSession session, FakeStorage? on = null) =>
+        new(on ?? phone, FakeCloud.Options, new OfflineState()) { InnerHandler = new AuthHandler(session, FakeCloud.Options) { InnerHandler = new Pass(cloud) } };
+
+    private static StringContent Json(string text) => new(text, System.Text.Encoding.UTF8, "application/json");
+
     private sealed class Pass(FakeCloud cloud) : DelegatingHandler(cloud) { protected override void Dispose(bool disposing) { } }
 
     private static FakeStorage Phone(params (string Key, string Value)[] items)
@@ -272,6 +278,86 @@ public class AccountSessionTests
         Assert.Equal((expected, true), (session.State, session.MustSignIn));
     }
 
+    [Theory]
+    [InlineData(null, AccountState.Locked)]
+    [InlineData("another-phone", AccountState.Taken)]
+    public async Task Changes_made_offline_outlast_a_locked_or_taken_account(string? owner, AccountState expected)
+    {
+        phone.Items["nxtweek.activeUserKey"] = "sara";
+        cloud.Offline = true;
+        await new HttpClient(Outbox(Start())).PutAsync("https://db.example/users/sara/days/2026-12-23.json", Json("1"));
+
+        // The rules are published meanwhile, and the phone is not the owner.
+        cloud.Offline = false;
+        cloud.Set("owners/sara", owner);
+        cloud.Refuse = (uid, method, path) => method == "PATCH" || (path.StartsWith("users/sara") && uid != (string?)cloud.At("owners/sara"));
+        var session = Start();
+        var outbox = Outbox(session);
+        await new HttpClient(outbox).GetAsync("https://db.example/users/sara/shopping.json");
+        Assert.Equal((expected, true, 1), (session.State, session.MustSignIn, await outbox.PendingAsync()));
+        Assert.Null(cloud.At("users/sara/days"));
+
+        // Unlocked: the next start claims the account, and what waited is sent.
+        cloud.Set("owners/sara", null);
+        cloud.Refuse = (_, _, _) => false;
+        var again = Start();
+        var sent = Outbox(again);
+        await new HttpClient(sent).GetAsync("https://db.example/users/sara/shopping.json");
+        Assert.Equal((AccountState.Ready, 0, "1"), (again.State, await sent.PendingAsync(), cloud.At("users/sara/days/2026-12-23")?.ToJsonString()));
+    }
+
+    [Fact]
+    public async Task A_change_the_rules_refuse_on_an_account_of_my_own_does_not_block_the_rest()
+    {
+        phone.Items["nxtweek.activeUserKey"] = "sara";
+        await Start().EnsureAsync();
+        cloud.Offline = true;
+        var offline = new HttpClient(Outbox(Start()));
+        await offline.PutAsync("https://db.example/users/omar/hearts/2026-12-23/m1/sara.json", Json("1"));
+        await offline.PutAsync("https://db.example/users/sara/days/2026-12-23.json", Json("2"));
+        cloud.Offline = false;
+        cloud.Refuse = (_, _, path) => path.StartsWith("users/omar");
+        var session = Start();
+        var outbox = Outbox(session);
+        Assert.True(await outbox.FlushAsync());
+        Assert.False(session.MustSignIn);
+        Assert.Equal("2", cloud.At("users/sara/days/2026-12-23")?.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Two_tabs_that_start_together_share_one_account()
+    {
+        var meet = new TaskCompletionSource();
+        cloud.BeforeSignUp = () => meet.Task;
+        var tabs = new[] { Start(), Start() };
+        var starts = tabs.Select(t => t.EnsureAsync()).ToList();
+        await Task.Delay(50);
+        meet.SetResult();
+        await Task.WhenAll(starts).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(cloud.Seen, s => s.Url.Contains("signUp"));
+        Assert.All(tabs, t => Assert.Equal((AccountState.Ready, tabs[0].Uid), (t.State, t.Uid)));
+        var next = Start();
+        await next.EnsureAsync();
+        Assert.Equal((AccountState.Ready, tabs[0].Uid), (next.State, next.Uid));
+    }
+
+    [Fact]
+    public async Task Signing_in_to_another_account_asks_first_and_a_no_changes_nothing()
+    {
+        await Start(new FakeStorage()).ProtectAsync("sara@mail.com", "secret-1", "en");
+        var session = Start();
+        await session.EnsureAsync();
+        phone.Items["nxtweek.offline.outbox"] = "[]";
+        var (uid, before) = (session.Uid, phone.Items.ToDictionary(i => i.Key, i => i.Value));
+        Assert.False(await session.SignInAsync("sara@mail.com", "secret-1", () => Task.FromResult(false)));
+        Assert.Equal((uid, null, AccountState.Ready), (session.Uid, session.Email, session.State));
+        Assert.Equal(before, phone.Items);
+        Assert.True(await session.SignInAsync("sara@mail.com", "secret-1", () => Task.FromResult(true)));
+        Assert.Equal("sara@mail.com", session.Email);
+        // The same account again: nothing is left behind, so nothing is asked.
+        Assert.True(await session.SignInAsync("sara@mail.com", "secret-1", () => throw new InvalidOperationException()));
+    }
+
     [Fact]
     public async Task Being_turned_away_from_a_friends_account_is_no_reason_to_sign_in()
     {
@@ -294,6 +380,36 @@ public class AccountSessionTests
         Assert.True(await Start().IsDatabaseProtectedAsync());
         for (var i = 0; i < 100 && phone.Items.ContainsKey("nxtweek.protected"); i++) await Task.Delay(10);
         Assert.False(await Start().IsDatabaseProtectedAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_key_that_ran_out_says_nothing_about_the_rules(bool closed)
+    {
+        await Start().EnsureAsync();
+        var stored = JsonNode.Parse(phone.Items[AccountSession.StorageKey])!.AsObject();
+        var name = stored.Select(p => p.Key).Single(k => k.Equals("idToken", StringComparison.OrdinalIgnoreCase));
+        stored[name] = ((string)stored[name]!).Split('.')[0] + ".0"; // a phone whose clock is behind still takes it for good
+        phone.Items[AccountSession.StorageKey] = stored.ToJsonString();
+        cloud.Refuse = (_, method, path) => closed && method == "GET" && path == "owners";
+        cloud.Seen.Clear();
+        Assert.Equal(closed, await Start().IsDatabaseProtectedAsync());
+        Assert.Equal(closed, phone.Items.ContainsKey("nxtweek.protected"));
+        Assert.Equal(2, cloud.Seen.Count(s => s.Url.StartsWith("/owners.json"))); // refused, then asked with a new key
+    }
+
+    [Fact]
+    public async Task An_answer_that_is_neither_yes_nor_no_is_not_remembered()
+    {
+        var session = Start();
+        await session.EnsureAsync();
+        cloud.Trouble = path => path == "owners";
+        Assert.False(await session.IsDatabaseProtectedAsync());
+        Assert.False(phone.Items.ContainsKey("nxtweek.protected"));
+        cloud.Trouble = _ => false;
+        cloud.Refuse = (_, method, path) => method == "GET" && path == "owners";
+        Assert.True(await session.IsDatabaseProtectedAsync());
     }
 
     [Theory]

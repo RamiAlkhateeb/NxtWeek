@@ -138,7 +138,7 @@
             {
                 await ReadAsync();
                 // One message is one change there; the messages themselves are read again.
-                watch ??= await Live.WatchAsync($"{ChatService.InboxPath(uid)}/{LiveWatch.Key(Friend)}/last", OnNewsAsync);
+                watch ??= await Live.WatchAsync($"{ChatService.InboxPath(uid)}/{LiveWatch.Key(Friend)}", OnNewsAsync);
                 if (disposed) await watch.DisposeAsync();
             }
         }

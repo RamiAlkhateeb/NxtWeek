@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using MealPlanner.Shared.Models;
+using MealPlanner.Shared.Offline;
 using MealPlanner.Shared.Services;
 
 namespace MealPlanner.Tests;
@@ -156,6 +157,9 @@ public class FriendServiceTests
         cloud.Set("usernames/old_friend/userKey", "old_friend");
         cloud.Set("users/old_friend/friendIds", new JsonArray("sara", "lena"));
         cloud.Set("users/lena/friends/old_friend", true);
+        cloud.Set("users/asking/outgoingFriendRequestIds", new JsonArray("lena", "sara")); // has not opened 4.5 yet
+        cloud.Set("users/lena/incomingFriendRequests/asking/senderUid", "asking");
+        cloud.Set("MealCatalog", new JsonObject { ["m1"] = new JsonObject { ["name"] = "Soup", ["createdBy"] = "" }, ["mine"] = new JsonObject { ["name"] = "Pie", ["createdBy"] = "lena" }, ["omars"] = new JsonObject { ["name"] = "Rice", ["createdBy"] = "omar" } });
 
         var before = cloud.Seen.Count(s => s.Method != "GET");
         Assert.Equal("lena_2", await new FirebaseUserService(db, session).RenameUserAsync("lena", " Lena_2 "));
@@ -174,6 +178,91 @@ public class FriendServiceTests
         Assert.Equal("lena_2", (string?)cloud.At("users/sara/incomingFriendRequests/lena_2/senderUid"));
         Assert.Equal("null", Text("users/sara/incomingFriendRequests/lena"));
         Assert.Equal("""["sara","lena_2"]""", Text("users/old_friend/friendIds"));
+        Assert.Equal("""["lena_2","sara"]""", Text("users/asking/outgoingFriendRequestIds"));
+        Assert.Equal(("", "lena_2", "omar"), ((string?)cloud.At("MealCatalog/m1/createdBy"), (string?)cloud.At("MealCatalog/mine/createdBy"), (string?)cloud.At("MealCatalog/omars/createdBy")));
+    }
+
+    [Fact]
+    public async Task A_new_username_leaves_no_copy_of_the_account_on_the_phone()
+    {
+        cloud.Set("users/lena/body/2026-12-22/weight", 71.5);
+        var phone = new FakeStorage { Items = { ["nxtweek.activeUserKey"] = "lena" } };
+        var app = Open(phone);
+        await app.Session.EnsureAsync();
+        await app.Users.RenameUserAsync("lena", "lena_2");
+        Assert.Equal("71.5", Text("users/lena_2/body/2026-12-22/weight"));
+        Assert.DoesNotContain(phone.Items, i => i.Value.Contains("71.5"));
+        await app.Users.GetProfileAsync("lena_2");
+        Assert.Contains("nxtweek.offline.get:users/lena_2?shallow=true", phone.Items.Keys); // the rest still works offline
+    }
+
+    // The whole way of a request, as Program.cs builds it.
+    private (AccountSession Session, OfflineHandler Outbox, FirebaseUserService Users) Open(FakeStorage phone)
+    {
+        var session = new AccountSession(cloud.Client(), FakeCloud.Options, phone);
+        var outbox = new OfflineHandler(phone, FakeCloud.Options, new OfflineState()) { InnerHandler = new AuthHandler(session, FakeCloud.Options) { InnerHandler = new Pass(cloud) } };
+        return (session, outbox, new FirebaseUserService(new FirebaseRest(new HttpClient(outbox), FakeCloud.Options), session));
+    }
+
+    private sealed class Pass(FakeCloud cloud) : DelegatingHandler(cloud) { protected override void Dispose(bool disposing) { } }
+
+    [Fact]
+    public async Task A_new_username_whose_answer_is_lost_is_found_at_once()
+    {
+        var phone = new FakeStorage { Items = { ["nxtweek.activeUserKey"] = "lena" } };
+        var app = Open(phone);
+        await app.Session.EnsureAsync();
+        cloud.LoseAnswer = (method, path) => method == "PATCH" && path == "";
+        Assert.Equal("lena_2", await app.Users.RenameUserAsync("lena", "lena_2"));
+        Assert.Equal(("lena_2", null), ((await app.Session.GetCurrentUserAsync())!.Uid, app.Session.MovedFrom));
+        Assert.DoesNotContain("Renaming", phone.Items[AccountSession.StorageKey]);
+        Assert.Equal("lena_2", (await app.Users.GetProfileAsync("lena_2"))!.Username);
+    }
+
+    [Fact]
+    public async Task Without_a_connection_the_new_username_is_found_at_the_next_start_and_waiting_changes_follow()
+    {
+        var phone = new FakeStorage { Items = { ["nxtweek.activeUserKey"] = "lena" } };
+        var app = Open(phone);
+        await app.Session.EnsureAsync();
+        cloud.LoseAnswer = (method, path) => (method == "PATCH" && path == "") && (cloud.Offline = true);
+        await Assert.ThrowsAsync<HttpRequestException>(() => app.Users.RenameUserAsync("lena", "lena_2"));
+        await new HttpClient(app.Outbox).PutAsync("https://db.example/users/lena/days/2026-12-23.json", new StringContent("5"));
+        Assert.Equal("lena", (await app.Session.GetCurrentUserAsync())!.Uid);
+
+        cloud.Offline = false;
+        cloud.LoseAnswer = (_, _) => false;
+        var next = Open(phone);
+        var moved = 0;
+        next.Session.Changed += () => moved++;
+        await Assert.ThrowsAsync<HttpRequestException>(() => next.Users.GetProfileAsync("lena"));
+        Assert.Equal((1, "lena", "lena_2"), (moved, next.Session.MovedFrom, (await next.Session.GetCurrentUserAsync())!.Uid));
+        Assert.Equal("null", Text("users/lena")); // nothing was written under the old name
+        await next.Outbox.RenameAsync("lena", "lena_2"); // App.StartAgainAsync
+
+        var restarted = Open(phone);
+        Assert.Equal("lena_2", (await restarted.Users.GetProfileAsync("lena_2"))!.Username);
+        Assert.Equal(("5", "null", null), (Text("users/lena_2/days/2026-12-23"), Text("users/lena"), restarted.Session.MovedFrom));
+    }
+
+    [Fact]
+    public async Task A_new_username_that_never_arrived_leaves_the_old_one()
+    {
+        var phone = new FakeStorage { Items = { ["nxtweek.activeUserKey"] = "lena" } };
+        var app = Open(phone);
+        await app.Session.EnsureAsync();
+        cloud.Refuse = (_, method, path) =>
+        {
+            if (method != "PATCH" || path != "") return false;
+            cloud.Offline = true;
+            throw new HttpRequestException("lost");
+        };
+        await Assert.ThrowsAsync<HttpRequestException>(() => app.Users.RenameUserAsync("lena", "lena_2"));
+        cloud.Offline = false;
+        cloud.Refuse = (_, _, _) => false;
+        Assert.Equal("lena", (await app.Users.GetProfileAsync("lena"))!.Username);
+        Assert.Null(app.Session.MovedFrom);
+        Assert.DoesNotContain("Renaming", phone.Items[AccountSession.StorageKey]);
     }
 
     [Fact]
