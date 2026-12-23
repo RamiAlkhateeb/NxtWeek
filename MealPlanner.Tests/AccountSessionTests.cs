@@ -106,7 +106,7 @@ public class AccountSessionTests
         Assert.Equal(("sara_at_mail_dot_com", false), (user!.Uid, user.IsGuest));
         Assert.Null(session.Email);
         Assert.Equal("Sara@mail.com", session.SuggestedEmail);
-        await session.ProtectAsync("sara@mail.com", "secret-1", "en");
+        await session.ProtectAsync("sara@mail.com", "secret-1");
         Assert.Equal("sara@mail.com", session.Email);
         Assert.DoesNotContain("nxtweek.currentUserEmail", old.Items.Keys);
         Assert.False((await Start(old).GetCurrentUserAsync())!.IsGuest);
@@ -119,11 +119,10 @@ public class AccountSessionTests
         var first = Start();
         await first.EnsureAsync();
         var uid = first.Uid;
-        await first.ProtectAsync("sara@mail.com", "secret-1", "de");
+        await first.ProtectAsync("sara@mail.com", "secret-1");
         Assert.Equal(uid, first.Uid);
         Assert.False((await first.GetCurrentUserAsync())!.IsGuest);
-        Assert.False(first.IsConfirmed);
-        Assert.Contains(cloud.Seen, s => s.Body.Contains("VERIFY_EMAIL"));
+        Assert.DoesNotContain(cloud.Seen, s => s.Url.Contains("sendOobCode")); // no mail to open
 
         var other = Phone(("guestId", "guest_x"), ("offline.get:users/guest_x", "{}"), ("shell", "{}"), ("language", "de"));
         var second = Start(other);
@@ -144,8 +143,8 @@ public class AccountSessionTests
     [Fact]
     public async Task An_email_can_only_protect_one_account()
     {
-        await Start().ProtectAsync("sara@mail.com", "secret-1", "en");
-        var ex = await Assert.ThrowsAsync<AuthException>(() => Start(new FakeStorage()).ProtectAsync("sara@mail.com", "secret-2", "en"));
+        await Start().ProtectAsync("sara@mail.com", "secret-1");
+        var ex = await Assert.ThrowsAsync<AuthException>(() => Start(new FakeStorage()).ProtectAsync("sara@mail.com", "secret-2"));
         Assert.Equal(AuthProblem.EmailTaken, ex.Problem);
     }
 
@@ -157,7 +156,7 @@ public class AccountSessionTests
         await session.EnsureAsync();
         await App(session).GetAsync("https://db.example/MealCatalog.json");
         Assert.DoesNotContain("auth=", cloud.Seen.Last().Url);
-        var ex = await Assert.ThrowsAsync<AuthException>(() => session.ProtectAsync("sara@mail.com", "secret-1", "en"));
+        var ex = await Assert.ThrowsAsync<AuthException>(() => session.ProtectAsync("sara@mail.com", "secret-1"));
         Assert.Equal((AuthProblem.Unavailable, AccountState.Unknown), (ex.Problem, session.State));
     }
 
@@ -166,35 +165,25 @@ public class AccountSessionTests
     {
         cloud.Offline = true;
         var session = Start();
-        var ex = await Assert.ThrowsAsync<AuthException>(() => session.ProtectAsync("sara@mail.com", "secret-1", "en"));
+        var ex = await Assert.ThrowsAsync<AuthException>(() => session.ProtectAsync("sara@mail.com", "secret-1"));
         Assert.Equal(AuthProblem.Offline, ex.Problem);
         Assert.Null(session.Email);
-    }
-
-    [Fact]
-    public async Task Opening_the_link_in_the_email_confirms_it()
-    {
-        var session = Start();
-        await session.ProtectAsync("sara@mail.com", "secret-1", "en");
-        await session.CheckConfirmedAsync();
-        Assert.False(session.IsConfirmed);
-        cloud.Emails["sara@mail.com"] = cloud.Emails["sara@mail.com"] with { Confirmed = true };
-        await session.CheckConfirmedAsync();
-        Assert.True(session.IsConfirmed);
     }
 
     [Fact]
     public async Task A_wrong_address_is_replaced_once_the_new_one_answers()
     {
         var session = Start();
-        await session.ProtectAsync("sarra@mail.com", "secret-1", "en");
+        await session.ProtectAsync("sarra@mail.com", "secret-1");
         await Assert.ThrowsAsync<AuthException>(() => session.ChangeEmailAsync("guess", "sara@mail.com", "en"));
         await session.ChangeEmailAsync("secret-1", "sara@mail.com", "en");
         Assert.Equal(("sarra@mail.com", "sara@mail.com", "sara@mail.com"), (session.Email, session.WaitingEmail, session.SuggestedEmail));
-        cloud.Emails["sara@mail.com"] = cloud.Emails["sarra@mail.com"] with { Confirmed = true };
+        await session.CheckNewEmailAsync(); // the link has not been opened yet
+        Assert.Equal(("sarra@mail.com", "sara@mail.com"), (session.Email, session.WaitingEmail));
+        cloud.Emails["sara@mail.com"] = cloud.Emails["sarra@mail.com"];
         cloud.Emails.Remove("sarra@mail.com");
-        await session.CheckConfirmedAsync();
-        Assert.Equal(("sara@mail.com", null, true), (session.Email, session.WaitingEmail, session.IsConfirmed));
+        await session.CheckNewEmailAsync();
+        Assert.Equal(("sara@mail.com", null), (session.Email, session.WaitingEmail));
     }
 
     [Fact]
@@ -203,7 +192,7 @@ public class AccountSessionTests
         phone.Items["nxtweek.activeUserKey"] = "sara";
         cloud.Set("users/sara/username", "sara");
         var session = Start();
-        await session.ProtectAsync("sara@mail.com", "secret-1", "en");
+        await session.ProtectAsync("sara@mail.com", "secret-1");
         await session.SignOutAsync();
         Assert.Empty(phone.Items);
         Assert.Equal("sara", (string?)cloud.At("users/sara/username"));
@@ -252,7 +241,7 @@ public class AccountSessionTests
     public async Task After_a_new_password_elsewhere_the_phone_has_to_sign_in_and_waiting_changes_stay()
     {
         var first = Start();
-        await first.ProtectAsync("sara@mail.com", "secret-1", "en");
+        await first.ProtectAsync("sara@mail.com", "secret-1");
         SetStored(phone, "ExpiresAtUtc", DateTime.UtcNow.AddMinutes(-1));
         cloud.Revoked.Add(first.Uid!);
         var session = Start();
@@ -344,7 +333,7 @@ public class AccountSessionTests
     [Fact]
     public async Task Signing_in_to_another_account_asks_first_and_a_no_changes_nothing()
     {
-        await Start(new FakeStorage()).ProtectAsync("sara@mail.com", "secret-1", "en");
+        await Start(new FakeStorage()).ProtectAsync("sara@mail.com", "secret-1");
         var session = Start();
         await session.EnsureAsync();
         phone.Items["nxtweek.offline.outbox"] = "[]";

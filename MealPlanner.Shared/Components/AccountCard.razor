@@ -8,8 +8,8 @@
 @inject ToastService Toasts
 @inject Nxt.UI.Ai.AiSettingsService Ai
 
-@* The account in Settings: protect it with an e-mail and password, or, once that is done, confirm or change the e-mail,
-   change the password and sign out. *@
+@* The account in Settings: protect it with an e-mail and password, or, once that is done, change the e-mail or the
+   password and sign out. *@
 <section class="mk-set-card mk-acc-card">
     @if (Session.Email is { } email)
     {
@@ -22,12 +22,7 @@
         </div>
         @if (Session.WaitingEmail is { } waiting)
         {
-            <p class="mk-notice">@Loc.T("acc_confirm", NutFormat.Isolate(waiting))</p>
-        }
-        else if (!Session.IsConfirmed)
-        {
-            <p class="mk-notice">@Loc.T("acc_confirm", NutFormat.Isolate(email))</p>
-            <button type="button" class="mk-btn is-soft is-block" disabled="@busy" @onclick="() => SendAsync(Session.SendConfirmationAsync, Loc[SentKey])">@Loc["acc_send_again"]</button>
+            <p class="mk-notice">@Loc.T("acc_change_waiting", NutFormat.Isolate(waiting))</p>
         }
         <div class="mk-acc-links">
             <button type="button" class="mk-link-btn" @onclick="OpenChange">@Loc["acc_change_email"]</button>
@@ -83,7 +78,7 @@
         Session.Changed += Redraw;
         await Session.GetCurrentUserAsync();
         // The link in the e-mail is opened somewhere else; look whether that has happened.
-        await Session.CheckConfirmedAsync();
+        await Session.CheckNewEmailAsync();
     }
 
     private async Task SendAsync(Func<string, Task> send, string done)

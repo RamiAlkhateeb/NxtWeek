@@ -48,7 +48,6 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         public string RefreshToken { get; set; } = "";
         public DateTime ExpiresAtUtc { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Email { get; set; }
-        public bool Confirmed { get; set; }
         /// <summary>A new address that waits for its link to be opened.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? NewEmail { get; set; }
         /// <summary>A username that was being saved. Still there after the answer got lost: the account may have it already.</summary>
@@ -72,7 +71,6 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
     /// <summary>The key this account had until a new username turned out to be saved after all. The app must start again then.</summary>
     public string? MovedFrom { get; private set; }
     public string? Email => stored?.Email;
-    public bool IsConfirmed => stored?.Confirmed == true;
     public string? WaitingEmail => stored?.NewEmail;
     /// <summary>The address to put into the form.</summary>
     public string SuggestedEmail => stored?.NewEmail ?? stored?.Email ?? legacyEmail;
@@ -320,21 +318,18 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
 
     // ---- E-mail and password ----
 
-    /// <summary>Gives this account an e-mail and password, and sends the e-mail that confirms the address.</summary>
-    public async Task ProtectAsync(string email, string password, string language)
+    /// <summary>Gives this account an e-mail and password. Nobody checks the address, so the page asks once whether it is right.</summary>
+    public async Task ProtectAsync(string email, string password)
     {
         await EnsureAsync();
         if (State is AccountState.Taken or AccountState.Locked or AccountState.Expired) throw new AuthException(AuthProblem.Expired);
         if (State != AccountState.Ready || await FreshAsync() is not { } token) throw new AuthException(auth.IsSetUp ? trouble : AuthProblem.Unavailable);
         await KeepAsync(await auth.ProtectAsync(token, email, password));
         stored!.Email = email;
-        stored.Confirmed = false;
         await SaveAsync();
         await DropLegacyEmailAsync();
         user = null;
         Changed?.Invoke();
-        try { await auth.SendConfirmationAsync(stored.IdToken, language); }
-        catch (AuthException) { /* Settings offers to send it again */ }
     }
 
     /// <summary>
@@ -347,12 +342,7 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         await LoadAsync();
         var keys = await auth.SignInAsync(email, password);
         string? account;
-        bool confirmed;
-        try
-        {
-            account = await ReadAsync($"authUsers/{FirebaseRest.Key(keys.Uid)}", keys.IdToken);
-            (_, confirmed) = await auth.LookupAsync(keys.IdToken);
-        }
+        try { account = await ReadAsync($"authUsers/{FirebaseRest.Key(keys.Uid)}", keys.IdToken); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { throw new AuthException(AuthProblem.Offline, ex.Message); }
         if (account != key)
         {
@@ -361,7 +351,7 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         }
         // An account whose data was never claimed starts empty; the next start claims the new key.
         await UseKeyAsync(string.IsNullOrEmpty(account) ? NewGuestKey() : account);
-        stored = new Stored { Key = account ?? "", Email = email, Confirmed = confirmed };
+        stored = new Stored { Key = account ?? "", Email = email };
         await KeepAsync(keys);
         await DropLegacyEmailAsync();
         State = string.IsNullOrEmpty(account) ? AccountState.Unknown : AccountState.Ready;
@@ -372,22 +362,16 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
 
     public Task SendPasswordResetAsync(string email, string language) => auth.SendPasswordResetAsync(email, language);
 
-    public async Task SendConfirmationAsync(string language)
+    /// <summary>Whether the link to a new address has been opened meanwhile. Quiet when it cannot be asked.</summary>
+    public async Task CheckNewEmailAsync()
     {
-        if (await FreshAsync() is { } token) await auth.SendConfirmationAsync(token, language);
-    }
-
-    /// <summary>Whether the address has been confirmed meanwhile. Quiet when it cannot be asked.</summary>
-    public async Task CheckConfirmedAsync()
-    {
-        if (stored?.Email is null || (stored.Confirmed && stored.NewEmail is null)) return;
+        if (stored?.NewEmail is null) return;
         try
         {
             if (await FreshAsync() is not { } token) return;
-            var (email, confirmed) = await auth.LookupAsync(token);
-            if (stored?.Email is null || (email == stored.Email && confirmed == stored.Confirmed)) return;
-            stored.Confirmed = confirmed;
-            if (!string.IsNullOrEmpty(email)) stored.Email = email;
+            var email = await auth.LookupAsync(token);
+            if (stored?.Email is null || string.IsNullOrEmpty(email) || email == stored.Email) return;
+            stored.Email = email;
             if (string.Equals(stored.Email, stored.NewEmail, StringComparison.OrdinalIgnoreCase)) stored.NewEmail = null;
             await SaveAsync();
             user = null;

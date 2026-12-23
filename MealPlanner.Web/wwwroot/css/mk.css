@@ -1934,6 +1934,10 @@ html:has(.mk-account) { --mk-surface: var(--nxt-card); }
 html[lang="ar"] .mk-account-head h1 { line-height: 1.45; }
 .mk-account-head p { margin: 0; font-size: 16px; line-height: 1.55; color: var(--mk-muted); }
 .mk-account-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.mk-account-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.mk-account-fields[hidden], .mk-account-more[hidden] { display: none; }
+.mk-account-check { display: grid; gap: 6px; padding: 18px 16px; border-radius: 20px; background: var(--nxt-inset); text-align: center; font-size: 15px; line-height: 1.5; }
+.mk-account-check strong { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
 .mk-account-form .mk-input { width: 100%; box-sizing: border-box; }
 .mk-account-form .mk-field .mk-subtitle { font-size: 13.5px; }
 .mk-password { position: relative; display: block; }
