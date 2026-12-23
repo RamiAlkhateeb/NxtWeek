@@ -4,7 +4,7 @@ namespace MealPlanner.Shared.Services;
 
 /// <summary>
 /// Where each tab was left, for as long as the app is open (not saved anywhere): the week Week was showing and the
-/// search and meal type on Meals. Going back to a tab picks up there, as native tab bars do.
+/// search and meal type on Meals. Going back to a tab picks up there, as native tab bars do. Also the name and picture on Home.
 /// </summary>
 public sealed class ViewState
 {
@@ -14,6 +14,20 @@ public sealed class ViewState
     public bool OnWeekTab { get; set; }
     public string MealsSearch { get; set; } = "";
     public MealType? MealsType { get; set; }
+    /// <summary>My username (empty for a guest) and avatar value as last read or chosen, so Home shows them at once on the way back.</summary>
+    public (string? Name, string? Avatar)? Me
+    {
+        get => me;
+        set
+        {
+            if (me == value) return;
+            me = value;
+            MeChanged?.Invoke();
+        }
+    }
+    private (string? Name, string? Avatar)? me;
+    /// <summary>The picture can change while Home is open: Undo stays on screen after leaving Profile.</summary>
+    public event Action? MeChanged;
 
     /// <summary>
     /// Where a meal just planned for <paramref name="day"/> shows: Home when it lists that day (today and the next two)

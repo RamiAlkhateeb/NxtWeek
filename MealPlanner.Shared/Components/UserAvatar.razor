@@ -1,9 +1,10 @@
 @inject IAvatarService AvatarStore
 
-@* The round picture beside a person's name: their photo, the avatar they picked, or the first letter of their name.
-   Decorative, since the name always stands next to it. *@
+@* The round picture beside a person's name: their photo, the avatar they picked, the first letter of their name, or a
+   figure for a guest without a name. Decorative, since the name (or the button's label) always says who it is. *@
 <span class="mk-avatar @Class @(src is null ? "" : "has-pic")" aria-hidden="true">
     @if (src is not null) { <img src="@src" alt="" /> }
+    else if (string.IsNullOrWhiteSpace(Name)) { <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg> }
     else { @Avatars.Initial(Name) }
 </span>
 

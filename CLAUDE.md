@@ -107,12 +107,14 @@ stored under its first name, `PostWorkout`. Fields from before 3.1 (`days/*/type
 `trainingDays`, `overrides/rest` in `nutritionProfile`) are still read but never written; `INutritionStore.GetMealPrefsAsync`
 builds `mealPrefs` from them once. A slot entry is planned, eaten or skipped; skipped counts nowhere.
 
-Four bottom tabs: Home, Week, Meals, Shopping. Settings, Friends, Progress and Month view open from the ⋯ menu on Home (with
-a dot, and a count on the Home tab, for a friend request or a chat with a new message). Which tab a deeper screen belongs to is written twice, in
+Four bottom tabs: Home, Week, Meals, Shopping. Your picture at the start of Home's header (`#home-menu`) opens the menu: Profile,
+then Friends, Progress, Month view and Settings (with a dot on the picture, and a count on the Home tab, for a friend request or
+a chat with a new message). Beside it are the weekday and the date; `ViewState.Me` keeps the name and picture for the session. Which tab a deeper screen belongs to is written twice, in
 `BottomNav.TabChildren` and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
 save for everyone; goal and body data are saved only for a signed-in user, so a guest who declines to sign in
-continues with the default targets. Settings is grouped as You, App and Account.
+continues with the default targets. Settings is grouped as You, App and Account; the picture, body data
+and targets are on Profile (`/settings/profile`), not in Settings.
 
 Home (`/`) and Week (`/week`) are one component, `PlanPage`, so they share data and sheets and switching is instant; it draws
 one or the other from the address (`Nav.LocationChanged`, since the plain `RouteView` keeps the instance). A `Cell` (date
@@ -215,7 +217,7 @@ removes them. Old accounts with several stores see all their items together.
 
 The picture beside a name is `<UserAvatar>`: the person's photo, one of the 20 drawn avatars (`Avatars.All`,
 `wwwroot/img/avatars/{id}.svg`, each with an `avatar_{id}` string; add one by adding all three) or the first letter. It is
-chosen in `AvatarSheet`, opened from the top of Settings and from Friends: camera, a photo from the phone, or an avatar,
+chosen in `AvatarSheet`, opened from the top of Profile and from Friends (a guest without a name shows a figure): camera, a photo from the phone, or an avatar,
 saved at once with Undo. A photo is moved and zoomed under a circle first (`nxtweek.photoCrop`), which also drops its place and
 time. Another person's photo is shown only when it is an embedded JPEG (`Avatars.IsSafePhoto`), never a web address. Friends,
 friend requests and sync show it; "People on Makdous" keeps letters, so nobody's picture is read before they are connected.

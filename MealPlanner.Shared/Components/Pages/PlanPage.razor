@@ -54,12 +54,14 @@
     }
 </Popover>
 
-<Popover IsOpen="showMore" AnchorId="home-more" Label="@Loc["nut_week_more"]" Class="is-menu" OnDismiss="() => showMore = false">
+<Popover IsOpen="showMenu" AnchorId="home-menu" Label="@Loc["home_menu"]" Class="is-menu" OnDismiss="() => showMenu = false">
     <nav class="mk-pop-menu">
-        <a href="friends" @onclick="() => showMore = false">@Loc["nut_friends"]@if (FriendNews > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(FriendNews)</span> }</a>
-        <a href="progress" @onclick="() => showMore = false">@Loc["nut_progress"]</a>
-        <a href="month" @onclick="() => showMore = false">@Loc["nut_month_view"]</a>
-        <a href="settings" @onclick="() => showMore = false">@Loc["settings_title"]</a>
+        <a href="settings/profile" @onclick="() => showMenu = false">@Loc["nut_profile"]</a>
+        <hr />
+        <a href="friends" @onclick="() => showMenu = false">@Loc["nut_friends"]@if (FriendNews > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(FriendNews)</span> }</a>
+        <a href="progress" @onclick="() => showMenu = false">@Loc["nut_progress"]</a>
+        <a href="month" @onclick="() => showMenu = false">@Loc["nut_month_view"]</a>
+        <a href="settings" @onclick="() => showMenu = false">@Loc["settings_title"]</a>
     </nav>
 </Popover>
 
@@ -137,18 +139,19 @@
     // ----- Home: today, tomorrow and the day after -----
 
     private RenderFragment HomeHeader => @<header class="mk-header">
-        <div class="mk-header-row">
+        <div class="mk-header-row is-home">
+            @* Your picture opens the menu: profile, friends, progress, month view and settings. *@
+            <button type="button" id="home-menu" class="mk-me-btn mk-has-dot" aria-haspopup="dialog"
+                    aria-label="@(FriendNews > 0 ? $"{Loc["home_menu"]}. {Loc.T("nut_friends_news", FriendNews)}" : Loc["home_menu"])" @onclick="() => showMenu = true">
+                <UserAvatar User="@uid" Name="@View.Me?.Name" Value="@View.Me?.Avatar" />
+                @if (FriendNews > 0) { <span class="mk-dot" aria-hidden="true"></span> }
+            </button>
             <div class="mk-title-block">
-                <h1 class="mk-title">@Loc["nut_today"]</h1>
-                <p class="mk-subtitle">@DayDate(Today)</p>
+                <h1 class="mk-title">@Loc.GetDayName(Today)</h1>
+                <p class="mk-subtitle">@Loc.T("nut_day_month", Today.Day, Loc.GetMonthName(Today.Month))</p>
             </div>
             <div class="mk-header-actions">
                 @if (!isLoading && !loadError) { @Circle(Today, 34, 5) }
-                <button type="button" id="home-more" class="mk-icon-btn is-plain mk-has-dot" aria-haspopup="dialog"
-                        aria-label="@(FriendNews > 0 ? $"{Loc["nut_week_more"]}. {Loc.T("nut_friends_news", FriendNews)}" : Loc["nut_week_more"])" @onclick="() => showMore = true">
-                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-                    @if (FriendNews > 0) { <span class="mk-dot" aria-hidden="true"></span> }
-                </button>
             </div>
         </div>
         @* One line each, only when they apply: an account that still needs its e-mail, new messages and new hearts from friends, the Sunday review, and the minutes to iftar in Ramadan mode. *@
@@ -570,7 +573,7 @@
     private bool shareNutrition;
     private Timer? clock;
     private DateOnly? reviewMonday;
-    private bool isCopying, showMore;
+    private bool isCopying, showMenu;
     private ElementReference pageRoot;
     private DotNetObjectReference<PlanPage>? self;
     private int dragWatch, pullWatch, swipeWatch;
@@ -664,6 +667,7 @@
     protected override async Task OnInitializedAsync()
     {
         Loc.OnLanguageChanged += HandleLanguageChanged;
+        View.MeChanged += HandleLanguageChanged;
         Nav.LocationChanged += OnLocationChanged;
         SyncTab();
         await Loc.InitializeAsync();
@@ -727,7 +731,7 @@
         var path = Nav.ToBaseRelativePath(e.Location).Split('?', '#')[0].Trim('/');
         if (path.Length > 0 && !path.Equals("week", StringComparison.OrdinalIgnoreCase)) return;   // another page takes over
         SyncTab();
-        (open, add, quick, move, panelDay, showMore, shownHearts) = (null, null, null, null, null, false, null);
+        (open, add, quick, move, panelDay, showMenu, shownHearts) = (null, null, null, null, null, false, null);
         InvokeAsync(StateHasChanged);
     }
 
@@ -740,6 +744,7 @@
             friendRequests = userProfile?.IncomingFriendRequests?.Count ?? 0;
             friendKeys = new(userProfile?.FriendIds ?? [], StringComparer.OrdinalIgnoreCase);
             shareNutrition = userProfile?.ShareNutrition ?? false;
+            View.Me = (userProfile?.Username, userProfile?.Avatar);
         }
         catch { /* offline: the week still loads or shows its error */ }
     }
@@ -1125,7 +1130,7 @@
         try
         {
             await JS.InvokeVoidAsync("nxtweek.shell.hide");
-            if (!loadError && !onWeek && open is null && add is null && move is null && panelDay is null && !showMore)
+            if (!loadError && !onWeek && open is null && add is null && move is null && panelDay is null && !showMenu)
                 await JS.InvokeVoidAsync("nxtweek.shell.save");
         }
         catch { /* no instant start next time */ }
@@ -1255,6 +1260,7 @@
     public async ValueTask DisposeAsync()
     {
         Loc.OnLanguageChanged -= HandleLanguageChanged;
+        View.MeChanged -= HandleLanguageChanged;
         Nav.LocationChanged -= OnLocationChanged;
         Session.Changed -= AccountChanged;
         disposed = true;

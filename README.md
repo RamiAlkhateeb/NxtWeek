@@ -56,7 +56,7 @@ A user node under `users/{key}` is a single RTDB document holding profile fields
 
 ## Username identity
 
-A first-time visitor lands directly in Guest Mode with an auto-generated current week; no username is required. The profile icon in the corner shows a red nudge until the visitor chooses a username (from Settings or the Friends page). Choosing a username replaces the guest ID (the data key is renamed to the username, carrying all stored data with it), which also lets friends find them. Friends discovery lists other registered usernames.
+A first-time visitor lands directly in Guest Mode with an auto-generated current week; no username is required. A username can be chosen in Settings. Choosing a username replaces the guest ID (the data key is renamed to the username, carrying all stored data with it), which also lets friends find them. Friends discovery lists other registered usernames.
 
 ## Settings
 

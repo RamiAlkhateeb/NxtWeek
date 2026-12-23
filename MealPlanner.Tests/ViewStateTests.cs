@@ -18,4 +18,16 @@ public class ViewStateTests
     [Fact]
     public void The_message_travels_with_the_address() =>
         Assert.Equal("/?day=2026-12-22&toast=Added%20to%20Dinner", ViewState.PlanUrl(Today, Today, false, "Added to Dinner"));
+
+    [Fact]
+    public void Home_hears_about_a_new_picture_once()
+    {
+        var (view, heard) = (new ViewState(), 0);
+        view.MeChanged += () => heard++;
+        view.Me = ("lena", "coffee");
+        view.Me = ("lena", "coffee");
+        Assert.Equal(1, heard);
+        view.Me = ("lena", null);
+        Assert.Equal((2, ((string?)"lena", (string?)null)), (heard, view.Me!.Value));
+    }
 }

@@ -6,7 +6,7 @@
 @implements IDisposable
 
 @* A floating glass bar with the four tabs: Home, Week, Meals and Shopping. The page scrolls underneath and shows through;
-   the highlight slides to the open tab. Settings, Friends and Progress open from the menu on Home. *@
+   the highlight slides to the open tab. Profile, Settings, Friends and Progress open from the picture on Home. *@
 @if (!IsHidden())
 {
     var active = Array.FindIndex(Tabs, t => IsActive(t.Path));
