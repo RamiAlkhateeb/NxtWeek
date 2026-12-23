@@ -6,6 +6,8 @@ namespace MealPlanner.Shared.Services;
 public interface IAuthService
 {
     ValueTask<AuthUser?> GetCurrentUserAsync();
+    /// <summary>The Firebase account behind it, which stays the same under a new username. Null while there is none.</summary>
+    string? Uid { get; }
     /// <summary>The key to send along to a service that reads the database for this user; null when there is none.</summary>
     Task<string?> GetTokenAsync();
     /// <summary>The account got another name (a username was chosen); it stays the same account.</summary>

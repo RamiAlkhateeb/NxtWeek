@@ -6,20 +6,43 @@ using Microsoft.JSInterop;
 
 namespace MealPlanner.Tests;
 
-/// <summary>localStorage as a dictionary, and <c>nxtweek.forgetAccount</c> as it is in nxtweek.js.</summary>
+/// <summary>localStorage as a dictionary, and <c>nxtweek.forgetAccount</c>, <c>offlineStore</c> and <c>turn</c> as they are in nxtweek.js.</summary>
 internal sealed class FakeStorage : IJSRuntime
 {
     public Dictionary<string, string> Items { get; } = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> turns = new();
+
+    private sealed class Turn(SemaphoreSlim gate) : IJSObjectReference
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            if (identifier != "release") throw new JSException(identifier);
+            gate.Release();
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private async ValueTask<TValue> TurnAsync<TValue>(string name)
+    {
+        var gate = turns.GetOrAdd(name, _ => new(1, 1));
+        await gate.WaitAsync();
+        return (TValue)(object)new Turn(gate);
+    }
 
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
     {
+        if (identifier == "nxtweek.turn") return TurnAsync<TValue>((string)args![0]!);
         object? result = null;
         switch (identifier)
         {
             case "localStorage.getItem": result = Items.GetValueOrDefault((string)args![0]!); break;
             case "localStorage.setItem": Items[(string)args![0]!] = (string)args[1]!; break;
             case "localStorage.removeItem": Items.Remove((string)args![0]!); break;
-            case "nxtweek.forgetAccount": foreach (var k in Items.Keys.Where(k => k.StartsWith("nxtweek.offline.") || k == "nxtweek.shell").ToList()) Items.Remove(k); break;
+            case "nxtweek.offlineStore": Items[(string)args![1]!] = (string)args[2]!; break;
+            case "nxtweek.forgetAccount": foreach (var k in Items.Keys.Where(k => k.StartsWith("nxtweek.offline.") || k is "nxtweek.shell" or "nxt.ai.key").ToList()) Items.Remove(k); break;
             default: throw new JSException(identifier);
         }
         return ValueTask.FromResult((TValue)result!);
@@ -39,7 +62,13 @@ internal sealed class FakeCloud : HttpMessageHandler
     public Dictionary<string, (string Uid, string Password)> Emails { get; } = new();
     /// <summary>Requests to turn down, by uid (null without a token), method and path.</summary>
     public Func<string?, string, string, bool> Refuse { get; set; } = (_, _, _) => false;
+    /// <summary>Paths the server answers with 503.</summary>
+    public Func<string, bool> Trouble { get; set; } = _ => false;
     public bool Offline { get; set; }
+    /// <summary>Requests (method, path) that arrive and are carried out, but whose answer is lost on the way back.</summary>
+    public Func<string, string, bool> LoseAnswer { get; set; } = (_, _) => false;
+    /// <summary>Awaited before a new account is made, to let two tabs meet there.</summary>
+    public Func<Task> BeforeSignUp { get; set; } = () => Task.CompletedTask;
     public HashSet<string> Revoked { get; } = new();
     /// <summary>What every account request is answered with, such as a sign-in method that is switched off in the console.</summary>
     public string? AccountsOff { get; set; }
@@ -69,7 +98,12 @@ internal sealed class FakeCloud : HttpMessageHandler
         var url = request.RequestUri!;
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(token);
         Seen.Add((request.Method.Method, url.PathAndQuery, body));
-        if (url.Host == "db.example") return Database(request.Method.Method, url, body);
+        if (url.Host == "db.example")
+        {
+            var answer = Database(request.Method.Method, url, body);
+            return LoseAnswer(request.Method.Method, Uri.UnescapeDataString(url.AbsolutePath)[1..^5]) ? throw new HttpRequestException("answer lost") : answer;
+        }
+        if (url.AbsolutePath.EndsWith("accounts:signUp")) await BeforeSignUp();
         if (url.Host.StartsWith("securetoken"))
         {
             var uid = body.Split("refresh_token=").Last();
@@ -111,6 +145,7 @@ internal sealed class FakeCloud : HttpMessageHandler
         var query = url.Query.TrimStart('?').Split('&');
         var token = query.FirstOrDefault(q => q.StartsWith("auth="))?[5..];
         if (token is not null && !token.EndsWith("." + Issued) && token.Split('.')[1] == "0") return Answer(401, """{"error":"Auth token is expired"}""");
+        if (Trouble(path)) return Answer(503, "");
         if (Refuse(token?.Split('.')[0], method, path)) return Answer(401, """{"error":"Permission denied"}""");
         switch (method)
         {

@@ -48,6 +48,17 @@ The deploy workflow only publishes the website, never the rules. Paste them agai
 
 The chat with friends appears by itself on the next start after this (`AccountSession.IsDatabaseProtectedAsync`).
 
+### 4. Make yourself the admin of the shared meals
+
+With the rules in place a meal can be renamed, hidden or changed only by whoever added it, and the built-in meals by nobody.
+Everybody can still add meals and fill in what a meal lacks. To look after all meals and photos yourself:
+
+1. Realtime Database → tab **Data** → `owners` → your username. Copy the value, your **User UID**.
+2. Hover over the root → **+**. Name: `admins`, and below it that UID with the value `true` (not in quotes).
+3. Open Makdous again. Every meal has its "Edit" button now.
+
+A new username does not change the UID. A guest account that is replaced by another account does.
+
 ## Unlocking an account
 
 Two people may need help. Their data is still there.

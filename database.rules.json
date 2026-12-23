@@ -14,6 +14,11 @@
         ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && newData.parent().parent().child('authUsers/' + auth.uid).val() === $key && ($key.matches(/^guest_[0-9a-f]{32}$/) || root.child('claimable/' + $key).val() === true || ($key.matches(/^[a-z0-9_]{3,20}$/) && !root.child('users/' + $key).exists() && !root.child('usernames/' + $key).exists()))) || (data.val() === auth.uid && !newData.exists() && newData.parent().parent().child('authUsers/' + auth.uid).val() !== $key))"
       }
     },
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
     "usernames": {
       ".read": "auth != null",
       "$name": {
@@ -133,14 +138,38 @@
     "MealCatalog": {
       ".read": "auth != null",
       "$id": {
-        ".write": "auth != null && newData.exists()",
-        ".validate": "newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 200"
+        ".write": "auth != null && newData.exists() && (root.child('admins/' + auth.uid).val() === true || (root.child('authUsers/' + auth.uid).exists() && (data.exists() ? data.child('createdBy').val() === root.child('authUsers/' + auth.uid).val() : (newData.child('createdBy').val() === root.child('authUsers/' + auth.uid).val() || newData.child('isSeed').val() === true))))",
+        ".validate": "newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 200",
+        "createdBy": {
+          ".validate": "newData.val() === data.val() || root.child('admins/' + auth.uid).val() === true || newData.val() === newData.parent().parent().parent().child('authUsers/' + auth.uid).val() || (newData.val() === '' && !data.parent().exists() && newData.parent().child('isSeed').val() === true)"
+        },
+        "nutrition": {
+          ".write": "auth != null && root.child('authUsers/' + auth.uid).exists() && data.parent().exists() && !data.exists() && newData.exists()"
+        },
+        "ingredientLines": {
+          ".write": "auth != null && root.child('authUsers/' + auth.uid).exists() && data.parent().exists() && !data.exists() && newData.exists()"
+        },
+        "ingredients": {
+          ".write": "auth != null && root.child('authUsers/' + auth.uid).exists() && data.parent().exists() && !data.exists() && newData.exists()"
+        },
+        "steps": {
+          ".write": "auth != null && root.child('authUsers/' + auth.uid).exists() && data.parent().exists() && !data.exists() && newData.exists()"
+        },
+        "suitableSlots": {
+          ".write": "auth != null && root.child('authUsers/' + auth.uid).exists() && data.parent().exists() && !data.exists() && newData.exists()"
+        },
+        "preparationMinutes": {
+          ".write": "auth != null && root.child('authUsers/' + auth.uid).exists() && data.parent().exists() && (!data.exists() || data.val() === 0) && newData.isNumber()"
+        },
+        "servingsYield": {
+          ".write": "auth != null && root.child('authUsers/' + auth.uid).exists() && data.parent().exists() && !data.parent().child('ingredientLines').exists() && newData.isNumber()"
+        }
       }
     },
     "MealPhotos": {
       ".read": "auth != null",
       "$id": {
-        ".write": "auth != null && newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 600000"
+        ".write": "auth != null && newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 600000 && (root.child('admins/' + auth.uid).val() === true || (root.child('authUsers/' + auth.uid).exists() && (!data.exists() || root.child('MealCatalog/' + $id + '/createdBy').val() === root.child('authUsers/' + auth.uid).val())))"
       }
     },
     "PhotoQuota": {

@@ -82,10 +82,11 @@ nxtweek.theme
 | Friends and people I asked, as maps (`true`, or the invite code that made us friends) | `users/{key}/friends/{friend}`, `users/{key}/requested/{friend}` (`friendIds` and `outgoingFriendRequestIds` are read and moved once) |
 | Whose account it is: Firebase uid to key, and key to uid | `authUsers/{uid}`, `owners/{key}` |
 | Accounts the owner unlocked by hand in the console | `claimable/{key}` |
+| Who may change every shared meal and photo, set by hand in the console | `admins/{uid}` |
 | Code of my invite link, when it was made and when it runs out (`expires`, for the rules) | `users/{key}/invite` |
 | Hearts friends gave to my meals: who and when | `users/{key}/hearts/{yyyy-MM-dd}/{mealId}/{from}` |
 | My copy of every message with a friend (text, time, `mine`, the meal it is about) | `users/{key}/chats/{friend}/{Chats.NewId}` |
-| Last message of each chat and the last one I saw (`readId`) | `users/{key}/chatInbox/{friend}` |
+| The friend's last message of each chat (`last`), the last one of theirs I saw (`readId`) and my last one (`sentId`, only for my other phone) | `users/{key}/chatInbox/{friend}` |
 | Day slots (Meal 1, afternoon snack, dinner, evening snack) and glasses of water (`water`, personal, never mirrored) | `users/{key}/days/{yyyy-MM-dd}` (old `weeklyPlan` entries read as Meal 1) |
 | Meal times, which meals are on, track carbs and fat, Ramadan mode (not health data, guests too) | `users/{key}/mealPrefs` |
 | Body data, goal and target overrides (health data, signed-in only) | `users/{key}/nutritionProfile` |
@@ -158,7 +159,10 @@ one order (`MealFiltering.Recommended`: favourites with a small heart, then most
 nutrition filter, and nutrition is on the meal's own page. Meals in other languages show from one link after the list.
 The details call also fills a missing cooking time. A meal's page has an Edit button (name and type); in its sheet a meal the
 user added (`CreatedBy`) can be deleted and a shared built-in meal hidden, both after a confirmation and with Undo. Both
-only set `IsArchived`, so days that already use the meal keep showing it. "Edit meal" in the slot sheet opens the meal's
+only set `IsArchived`, so days that already use the meal keep showing it. Once the database is protected, what a meal already
+has (name, type, nutrition, steps, photo, hidden) is changed only by whoever added it and by an admin (`admins/{uid}`):
+`IMealCatalogService.MayChangeAsync` decides which buttons show, `database.rules.json` enforces it. Everybody may still
+fill in what a meal lacks, so `UpdateMealAsync` sends only the fields that changed, never the whole meal. "Edit meal" in the slot sheet opens the meal's
 page with its editor (`meal/{id}?edit=1`). After a rename the sheet offers to recalculate: `MealDetailsMapper.ForgetForNewName`
 clears the ingredient lists, cooking time and an estimated nutrition on a fresh copy (typed nutrition stays), then
 `IMealDetailsService.FillMissingAsync` fills them for the new name; a failure changes nothing.
@@ -266,7 +270,7 @@ the account, the username, `owners`, the friends' side, chats, requests and the 
 
 Since 4.5 every phone has a Firebase account without knowing it (anonymous sign-in over REST, `FirebaseAuth`; no SDK).
 `AccountSession` creates it on the first start, claims the account on the phone (`authUsers/{uid}` and `owners/{key}` in one
-patch; the first phone wins) and hands out the token, which `AuthHandler` (under `OfflineHandler`) adds as `auth=` to
+patch; the first phone wins; one tab at a time, `nxtweek.turn`) and hands out the token, which `AuthHandler` (under `OfflineHandler`) adds as `auth=` to
 requests for the database, and only those. The photo worker gets it as `token` and uses it for its own reads.
 "Protect your account" (`SignInPage`, `AccountCard` in Settings) links an e-mail and password to that same account; the
 address stays with Firebase and is never written into the database. Nobody has to confirm it: the page shows it once and asks
@@ -274,14 +278,17 @@ whether it is right, before it is used. Mails are sent only for a new password a
 password; `?mode=signin`, `?return=`, and `?away=1` when the database turned the phone away. States: `Ready`, `Taken`
 (another phone has it), `Locked` (nobody claimed it before the rules were published), `Expired` (new password elsewhere).
 Only a refused read of the phone's own account sets `MustSignIn`, and then every page leads to `/signin`. Sign-in and
-sign-out call `nxtweek.forgetAccount` and start the app again. Without an API key, or with sign-in switched off in the
+sign-out call `nxtweek.forgetAccount` (the Gemini key goes too; both pages say so) and start the app again. Signing in to another account sends what still waits, then
+asks first when this phone's account has no e-mail (nothing opens it again) or changes would be lost. A new username is
+noted in the session while it is saved (`Renaming`): when the answer gets lost, `authUsers/{uid}` says whether the account
+moved, and if so (`MovedFrom`) the app starts again under the new key and the outbox follows (`OfflineMerge.Renamed`). Without an API key, or with sign-in switched off in the
 console, the app works on without a token.
 
 `database.rules.json` is published **by hand** in the console, never by a workflow; the steps, how to undo them and how to
 unlock somebody are in `docs/accounts.md`. Whoever changes what a page reads or writes checks it there and in
 `rules-test/rules.test.js`: an owner reads and writes their node; friends read `days`, `weeklyPlan`, `hearts`,
 `shareNutrition`, `shareStats`, `sharedReview`, `sync` and the photo; the sync partner also writes `days` and the shared
-list; everybody else only sees usernames and the drawn avatar. Hearts, requests and messages can only be written under
+list; everybody else only sees usernames and the drawn avatar. Shared meals are changed by whoever added them. Hearts, requests and messages can only be written under
 one's own name. Writes that touch two accounts go in one patch, and lists that others write are maps, one key per person.
 
 > Running the app locally talks to the **production** database. Seeding in
@@ -329,11 +336,12 @@ Every database request goes through `OfflineHandler` (registered in `Program.cs`
 are remembered in `localStorage` (`nxtweek.offline.get:{path}{query}`) and answered from there when the network fails,
 also from a remembered parent or wider key range; writes that fail for lack of network wait in
 `nxtweek.offline.outbox` and are sent in order before the next write, when the browser is back online, every 20 s and
-on the next start. A write across accounts (a patch on the root) is never queued,
+on the next start. A write the rules refuse is dropped, but while the phone's account is locked, taken or expired
+`AuthHandler` answers 503, so it stays until somebody signs in or the account is unlocked. A write across accounts (a patch on the root) is never queued,
 except a chat message (`OfflineMerge.MayQueueAcross`). Pending writes are laid over cached reads (`OfflineMerge`, pure and tested), so the app shows its own
 offline edits. `OfflineBanner` says when the app is offline and how much is waiting. Health data and photos
 (`body`, `nutritionProfile`, `progressPhotos`, `mealPhotos`, `avatarPhoto`, `MealPhotos`, `PhotoQuota`) are never kept or queued
-(`OfflineMerge.MayKeep`); Home and Week leave the calorie circles empty when the body data cannot be read. The cache is a
+(`OfflineMerge.MayKeep`), nor is a read of a whole account (`IsWholeAccount`, a changed username); Home and Week leave the calorie circles empty when the body data cannot be read. The cache is a
 convenience, never the source of truth.
 
 ## Meal pictures

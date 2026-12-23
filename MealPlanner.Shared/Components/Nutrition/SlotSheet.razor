@@ -1,5 +1,6 @@
 @inject ILocalizationService Loc
 @inject IJSRuntime JS
+@inject IMealCatalogService CatalogService
 
 @* One planned meal, short: its photo, name and three numbers, one main button (mark as eaten; for a coming day, the recipe),
    then Recipe and Change meal. Everything else (servings, meal prep, nutrition, move, copy, edit, remove) is under More
@@ -102,7 +103,7 @@
                     }
                     <button type="button" class="mk-ms-row" @onclick="OnMove"><span>@Loc["nut_move"]</span>@Chevron</button>
                     <button type="button" class="mk-ms-row" @onclick="OnCopy"><span>@Loc["nut_copy_to_day"]</span>@Chevron</button>
-                    @if (HasMeal) { <a class="mk-ms-row" href="@($"{MealUrl}?edit=1")"><span>@Loc["nut_edit_meal"]</span>@Chevron</a> }
+                    @if (HasMeal && mayChange) { <a class="mk-ms-row" href="@($"{MealUrl}?edit=1")"><span>@Loc["nut_edit_meal"]</span>@Chevron</a> }
                     <button type="button" class="mk-ms-row is-danger" @onclick="OnRemove"><span>@Loc["nut_remove"]</span></button>
                 </div>
             }
@@ -140,7 +141,8 @@
 
     private bool showMore, showNutrition, reveal;
     private ElementReference options;
-    private string? shownFor;
+    private string? shownFor, askedFor;
+    private bool mayChange;
 
     // More options starts closed for each meal opened.
     protected override void OnParametersSet()
@@ -149,6 +151,18 @@
         if (key == shownFor) return;
         shownFor = key;
         (showMore, showNutrition) = (false, false);
+    }
+
+    // "Edit meal" only where the meal's page would let me (IMealCatalogService.MayChangeAsync).
+    protected override async Task OnParametersSetAsync()
+    {
+        var meal = IsOpen ? Meal : null;
+        if (meal?.Id == askedFor) return;
+        (askedFor, mayChange) = (meal?.Id, false);
+        if (meal is null) return;
+        var may = false;
+        try { may = await CatalogService.MayChangeAsync(meal); } catch { /* no link then */ }
+        if (askedFor == meal.Id) mayChange = may;
     }
 
     private void ToggleMore() => reveal = showMore = !showMore;

@@ -1,3 +1,6 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using MealPlanner.Shared.Models;
 
 namespace MealPlanner.Shared.Services;
@@ -7,8 +10,9 @@ namespace MealPlanner.Shared.Services;
 /// downloads it, later reads are answered at once (and read again in the background once a few minutes old), and every
 /// write here updates the memory, so pages never wait for the whole catalog twice.
 /// </summary>
-public sealed class FirebaseMealCatalogService(FirebaseRest db) : IMealCatalogService
+public sealed class FirebaseMealCatalogService(FirebaseRest db, IAuthService auth) : IMealCatalogService
 {
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     private const string CatalogPath = "MealCatalog";
     private static string MealPath(string id) => $"{CatalogPath}/{FirebaseRest.Key(id)}";
 
@@ -80,7 +84,48 @@ public sealed class FirebaseMealCatalogService(FirebaseRest db) : IMealCatalogSe
         return meal;
     }
 
-    public Task UpdateMealAsync(MealCatalogItem meal) => UpsertMealAsync(meal);
+    // Of a meal somebody else added the database takes only the fields that were empty, so the rest must not travel along;
+    // and what another phone changed meanwhile stays.
+    public async Task UpdateMealAsync(MealCatalogItem meal)
+    {
+        if (string.IsNullOrWhiteSpace(meal.Id)) throw new ArgumentException("A meal ID is required.", nameof(meal));
+        var before = memory.Find(meal.Id) ?? (await db.GetAsync<MealCatalogItemDto>(MealPath(meal.Id)))?.ToModel(meal.Id);
+        if (before is null) { await UpsertMealAsync(meal); return; }
+        var changes = Changes(before, meal);
+        if (changes.Count == 0) return;
+        await db.PatchAsync(MealPath(meal.Id), changes);
+        memory.Saved(meal);
+    }
+
+    // The fields of the second that differ, as they are stored; null for one that is empty now.
+    private static Dictionary<string, JsonNode?> Changes(MealCatalogItem before, MealCatalogItem after)
+    {
+        static JsonObject Stored(MealCatalogItem meal) => JsonSerializer.SerializeToNode(MealCatalogItemDto.FromModel(meal), Web)!.AsObject();
+        // Firebase does not keep empty lists.
+        static JsonNode? Value(JsonNode? node) => node is JsonArray { Count: 0 } ? null : node;
+        var old = Stored(before);
+        return Stored(after).Where(f => !JsonNode.DeepEquals(Value(f.Value), Value(old[f.Key]))).ToDictionary(f => f.Key, f => Value(f.Value)?.DeepClone());
+    }
+
+    private Task<bool>? admin;
+
+    public async Task<bool> MayChangeAsync(MealCatalogItem meal)
+    {
+        if ((await auth.GetCurrentUserAsync())?.Uid is not { Length: > 0 } user) return false;
+        return meal.CreatedBy == user || !await auth.IsDatabaseProtectedAsync() || await (admin ??= IsAdminAsync());
+    }
+
+    // admins/{uid} is written by hand in the Firebase console (docs/accounts.md).
+    private async Task<bool> IsAdminAsync()
+    {
+        await Task.Yield(); // `admin` is set before a failure clears it again
+        try { return auth.Uid is { } uid && await db.GetAsync<bool?>($"admins/{FirebaseRest.Key(uid)}") == true; }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)) admin = null; // asked again next time
+            return false;
+        }
+    }
 
     public async Task SaveStepsAsync(string mealId, List<RecipeStep> steps)
     {

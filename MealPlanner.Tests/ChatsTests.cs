@@ -83,10 +83,25 @@ public class ChatsTests
         var write = Assert.Single(fake.Writes);
         Assert.Equal(("PATCH", "/.json"), (write.Method, write.Path));
         var body = JsonDocument.Parse(write.Body).RootElement;
-        Assert.Equal([$"users/lena/chats/omar/{message.Id}", "users/lena/chatInbox/omar/last", $"users/omar/chats/lena/{message.Id}", "users/omar/chatInbox/lena/last"], body.EnumerateObject().Select(p => p.Name));
+        Assert.Equal([$"users/lena/chats/omar/{message.Id}", "users/lena/chatInbox/omar/sentId", $"users/omar/chats/lena/{message.Id}", "users/omar/chatInbox/lena/last"], body.EnumerateObject().Select(p => p.Name));
         Assert.True(body.GetProperty($"users/lena/chats/omar/{message.Id}").GetProperty("mine").GetBoolean());
         var theirs = body.GetProperty($"users/omar/chats/lena/{message.Id}");
         Assert.False(theirs.TryGetProperty("mine", out _));
         Assert.Equal("okra", theirs.GetProperty("meal").GetProperty("mealId").GetString());
+    }
+
+    [Fact]
+    public async Task A_message_that_waited_does_not_hide_what_the_friend_wrote_meanwhile()
+    {
+        var cloud = new FakeCloud();
+        var chat = new ChatService(new FirebaseRest(cloud.Client(), FakeCloud.Options));
+        var mine = Chats.New("Yum", null, Now, null);                       // written offline at ten
+        var theirs = Chats.New("Come over?", null, Now.AddHours(1), null);  // arrived at eleven
+        await chat.SendAsync("omar", "lena", theirs);
+        await chat.SendAsync("lena", "omar", mine);                         // sent at twelve
+        Assert.Equal("Come over?", Assert.Single(Chats.Unread(await chat.GetInboxAsync("lena"), ["omar"])).Last.Text);
+        await chat.MarkReadAsync("lena", "omar", theirs.Id);
+        Assert.Empty(Chats.Unread(await chat.GetInboxAsync("lena"), ["omar"]));
+        Assert.Equal("Yum", Assert.Single(Chats.Unread(await chat.GetInboxAsync("omar"), ["lena"])).Last.Text);
     }
 }

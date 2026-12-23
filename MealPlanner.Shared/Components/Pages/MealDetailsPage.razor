@@ -44,7 +44,7 @@
                 <svg viewBox="0 0 24 24" fill="@(isFavorite ? "currentColor" : "none")" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-5-9.5-10A5 5 0 0 1 12 7a5 5 0 0 1 9.5 4C20 16 12 21 12 21z"/></svg>
             </button>
             <div class="mk-hero-photo">
-                @if (!hasOwnPhoto)
+                @if (!hasOwnPhoto && (!hasSharedPhoto || mayChange))
                 {
                     <button class="mk-pill-btn" disabled="@isGenerating" @onclick="GeneratePhotoAsync">
                         @if (isGenerating) { <span class="nxt-dots" aria-hidden="true"><i></i><i></i><i></i></span> @Loc["nut_photo_making"] }
@@ -76,9 +76,12 @@
             <div class="mk-details-titleblock">
                 <div class="mk-details-title-row">
                     <span class="mk-type-label @MealTypeStyle.T(meal.MealType)">@Loc.GetMealTypeName(meal.MealType)</span>
-                    <button type="button" class="mk-pill-btn mk-edit-meal" @onclick="OpenEdit">
-                        <svg class="i" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>@Loc["meal_edit"]
-                    </button>
+                    @if (mayChange)
+                    {
+                        <button type="button" class="mk-pill-btn mk-edit-meal" @onclick="OpenEdit">
+                            <svg class="i" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>@Loc["meal_edit"]
+                        </button>
+                    }
                 </div>
                 <h1 class="mk-details-name">@meal.Name</h1>
             </div>
@@ -108,7 +111,7 @@
             <section class="mk-card mk-details-card mk-steps" aria-labelledby="steps-h">
                 <div class="mk-steps-head">
                     <h2 id="steps-h" class="mk-shop-h">@Loc["nut_steps"]</h2>
-                    @if (meal.Steps.Count > 0) { <button class="mk-link-btn" @onclick="OpenSteps">@Loc["meal_edit"]</button> }
+                    @if (meal.Steps.Count > 0 && mayChange) { <button class="mk-link-btn" @onclick="OpenSteps">@Loc["meal_edit"]</button> }
                 </div>
                 @if (meal.Steps.Count > 0)
                 {
@@ -252,6 +255,8 @@
     private bool isLoading = true;
     private bool isAdding;
     private bool isSavingPhoto, isGenerating, hasSharedPhoto;
+    // What the meal already has can be changed by whoever added it (IMealCatalogService.MayChangeAsync).
+    private bool mayChange;
     private bool showSteps, isFetchingSteps, isSavingSteps;
     private string stepsText = "";
     private string? stepsError;
@@ -324,6 +329,8 @@
             isFavorite = profile?.FavoriteMealIds?.Contains(meal.Id) ?? false;
             try { hasSharedPhoto = await Photos.HasAsync(meal.Id); }
             catch { hasSharedPhoto = false; }
+            try { mayChange = await CatalogService.MayChangeAsync(meal); }
+            catch { mayChange = false; }
 
             var today = DateOnly.FromDateTime(DateTime.Today);
             days = Enumerable.Range(0, 14).Select(i => today.AddDays(i)).ToList();
@@ -342,7 +349,7 @@
             }
             else selectedDay = days.FirstOrDefault(x => EmptySlotsOf(x).Count > 0, today);
         }
-        if (meal is not null && QueryValue("edit=") is not null) OpenEdit();   // "Edit meal" in the plan
+        if (mayChange && QueryValue("edit=") is not null) OpenEdit();   // "Edit meal" in the plan
         isLoading = false;
     }
 

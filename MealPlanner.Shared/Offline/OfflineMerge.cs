@@ -34,6 +34,13 @@ public static class OfflineMerge
     }
 
     /// <summary>
+    /// A read of a whole account (a changed username moves it): its body data and photos come with it, so the answer is not
+    /// kept. A shallow read only says which parts there are.
+    /// </summary>
+    public static bool IsWholeAccount(string path, string query) =>
+        Segments(path) is ["users", _] && !query.Contains("shallow=true", StringComparison.Ordinal);
+
+    /// <summary>
     /// True for a write on the root that may wait for the connection: a chat message, which goes into both people's
     /// accounts. Other changes across accounts (a new username, friends, sync) look at the database first and must not wait.
     /// </summary>
@@ -42,6 +49,32 @@ public static class OfflineMerge
         if (method != "PATCH" || Segments(path).Length > 0 || body is null) return false;
         try { return JsonNode.Parse(body) is JsonObject { Count: > 0 } changes && changes.All(c => Segments(c.Key) is ["users", _, "chats" or "chatInbox", _, _, ..]); }
         catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    /// <summary>
+    /// A waiting change made under the key <paramref name="from"/>, for the same account under <paramref name="to"/>: the
+    /// key itself, and where a friend's account has it (hearts I gave, our chat).
+    /// </summary>
+    public static PendingWrite Renamed(PendingWrite write, string from, string to)
+    {
+        string Path(string path)
+        {
+            var s = Segments(path);
+            if (s.Length < 2 || s[0] != "users") return path;
+            if (s[1] == from) s[1] = to;
+            var friend = s.Length > 3 && s[2] is "chats" or "chatInbox" ? 3 : s.Length == 6 && s[2] == "hearts" ? 5 : -1;
+            if (friend > 0 && s[friend] == from) s[friend] = to;
+            return string.Join('/', s);
+        }
+        var path = Path(write.Path);
+        var url = write.Url;
+        if (path != write.Path && new Uri(url) is var old)
+            url = $"{old.GetLeftPart(UriPartial.Authority)}/{string.Join('/', Segments(path).Select(Uri.EscapeDataString))}.json{old.Query}";
+        var body = write.Body;
+        // A chat message: a patch on the root, with the paths as its keys.
+        if (Segments(write.Path).Length == 0 && body is not null && JsonNode.Parse(body) is JsonObject changes)
+            body = new JsonObject(changes.Select(c => KeyValuePair.Create(Path(c.Key), c.Value?.DeepClone()))).ToJsonString();
+        return new() { Method = write.Method, Path = path, Url = url, Body = body, At = write.At };
     }
 
     /// <summary>The path below the database root for a request URL, unescaped and without ".json".</summary>

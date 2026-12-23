@@ -1,18 +1,22 @@
 @page "/signin"
 @page "/settings/recover"
+@using MealPlanner.Shared.Offline
 @using MealPlanner.Shared.Services
 @implements IDisposable
 @inject AccountSession Session
+@inject OfflineHandler Outbox
 @inject IUserService UserService
 @inject NavigationManager Nav
 @inject ILocalizationService Loc
 @inject IJSRuntime JS
 @inject ToastService Toasts
+@inject Nxt.UI.Ai.AiSettingsService Ai
 
 @* /settings/recover is where a plan was opened by username before 4.5. *@
 @* The three things one does with an e-mail: protect the account of this phone, open one that has an e-mail, and ask for a
    new password. ?mode=signin opens the second, ?return= says where to go afterwards. A phone the database turned away
-   (MustSignIn) lands here too: it reads why, and can sign in or start new. *@
+   (MustSignIn) lands here too: it reads why, and can sign in or start new. Leaving an account that cannot be opened again,
+   or changes that were not sent, is said first and asked. *@
 <div class="mk-page mk-account" dir="@Loc.Direction">
     @if (!TurnedAway)
     {
@@ -59,10 +63,22 @@
                 @if (emailTaken) { <button type="button" class="mk-btn is-soft is-block" @onclick="() => Go(Mode.SignIn)">@Loc["acc_sign_in_instead"]</button> }
             }
             @if (sent) { <div class="mk-notice" role="status">@Loc["acc_reset_sent"]</div> }
-            <button type="submit" class="mk-btn is-lg is-block" disabled="@(busy || !IsFilled)">
-                @Loc[busy ? "loading" : mode switch { Mode.Protect => checking ? "acc_check_yes" : "acc_protect", Mode.SignIn => "nut_sign_in", _ => sent ? "acc_send_again" : "acc_reset_send" }]
-            </button>
-            @if (checking) { <button type="button" class="mk-btn is-soft is-block" disabled="@busy" @onclick="ChangeAddressAsync">@Loc["acc_change_email"]</button> }
+            @if (asksToLeave)
+            {
+                <div class="mk-account-leave" role="alert">
+                    @if (losesPlan) { <div class="mk-notice is-error">@Loc["acc_leave_plan"]</div> }
+                    @if (pending > 0) { <div class="mk-notice is-error">@Loc.T("acc_sign_out_pending", Loc.Num(pending))</div> }
+                </div>
+                @if (losesPlan && CanProtect) { <button type="button" class="mk-btn is-lg is-block" disabled="@busy" @onclick="() => Go(Mode.Protect)">@Loc["acc_leave_protect"]</button> }
+                <button type="button" class="mk-btn is-soft is-block" disabled="@(busy || !IsFilled)" @onclick="LeaveAndSignInAsync">@Loc[busy ? "loading" : "acc_leave_yes"]</button>
+            }
+            else
+            {
+                <button type="submit" class="mk-btn is-lg is-block" disabled="@(busy || !IsFilled)">
+                    @Loc[busy ? "loading" : mode switch { Mode.Protect => checking ? "acc_check_yes" : "acc_protect", Mode.SignIn => "nut_sign_in", _ => sent ? "acc_send_again" : "acc_reset_send" }]
+                </button>
+                @if (checking) { <button type="button" class="mk-btn is-soft is-block" disabled="@busy" @onclick="ChangeAddressAsync">@Loc["acc_change_email"]</button> }
+            }
         </form>
 
         <div class="mk-account-more" hidden="@checking">
@@ -70,7 +86,8 @@
             {
                 @if (Session.State == AccountState.Locked) { <button type="button" class="mk-link-btn" @onclick="() => Nav.NavigateTo(ReturnPath, forceLoad: true, replace: true)">@Loc["nut_retry"]</button> }
                 <button type="button" class="mk-link-btn" @onclick="() => Go(Mode.Reset)">@Loc["acc_forgot"]</button>
-                @if (leavesPlan && !TurnedAway) { <p class="mk-subtitle">@Loc["acc_stays"]</p> }
+                @if (leavesPlan && !TurnedAway && !asksToLeave) { <p class="mk-subtitle">@Loc["acc_stays"]</p> }
+                @if (hasAiKey && !TurnedAway) { <p class="mk-subtitle">@Loc["acc_sign_in_key"]</p> }
             }
             @if (mode == Mode.Reset) { <button type="button" class="mk-link-btn" @onclick="() => Go(Mode.SignIn)">@Loc["acc_back_sign_in"]</button> }
             else if (CanProtect) { <button type="button" class="mk-link-btn" @onclick="() => Go(mode == Mode.Protect ? Mode.SignIn : Mode.Protect)">@Loc[mode == Mode.Protect ? "acc_have" : "acc_have_not"]</button> }
@@ -79,11 +96,12 @@
                 @if (startNew)
                 {
                     <div class="mk-account-new">
-                        <p>@Loc["acc_start_new_body"]</p>
+                        <p>@Loc[Session.Email is null && Session.State != AccountState.Taken ? "acc_start_new_lost" : "acc_start_new_body"]</p>
+                        @if (pending > 0) { <div class="mk-notice is-error">@Loc.T("acc_sign_out_pending", Loc.Num(pending))</div> }
                         <button type="button" class="mk-btn is-soft is-block" disabled="@busy" @onclick="StartNewAsync">@Loc["acc_start_new_yes"]</button>
                     </div>
                 }
-                else { <button type="button" class="mk-link-btn" @onclick="() => startNew = true">@Loc["acc_start_new"]</button> }
+                else { <button type="button" class="mk-link-btn" @onclick="AskStartNewAsync">@Loc["acc_start_new"]</button> }
             }
             else if (mode == Mode.Protect) { <button type="button" class="mk-link-btn is-quiet" @onclick="Leave">@Loc["nut_not_now"]</button> }
         </div>
@@ -103,6 +121,11 @@
     private ElementReference emailInput;
     // Something was planned on this phone that signing in to another account leaves behind.
     private bool leavesPlan;
+    // The Gemini key on this phone goes with the account (nxtweek.forgetAccount).
+    private bool hasAiKey;
+    // Signing in waits for a yes, because of what is lost with it: the way into this phone's account, or changes not sent yet.
+    private bool asksToLeave, mayLeave, losesPlan;
+    private int pending;
 
     // The database refused this phone its account, now or before the app was started again on this page (?away=1).
     private bool TurnedAway => Session.MustSignIn || (QueryValue("away") == "1" && Session.State is AccountState.Taken or AccountState.Locked or AccountState.Expired);
@@ -146,12 +169,13 @@
         email = Session.SuggestedEmail;
         // Turned away before (App.SendToSignIn), and the app was started again here: it may be open by now.
         if (QueryValue("away") == "1" && !Session.MustSignIn && await Session.OpensAsync()) { Leave(); return; }
+        try { hasAiKey = !string.IsNullOrWhiteSpace(await Ai.GetApiKeyAsync()); } catch { /* the note is left out */ }
         if (user is null || TurnedAway || Session.Email is not null) return;
         try { leavesPlan = await UserService.HasPlanAsync(user.Uid); }
         catch { /* the note is left out */ }
     }
 
-    private void Go(Mode next) => (mode, error, emailTaken, sent, checking, password) = (next, "", false, false, false, "");
+    private void Go(Mode next) => (mode, error, emailTaken, sent, checking, asksToLeave, password) = (next, "", false, false, false, false, "");
 
     private async Task ChangeAddressAsync()
     {
@@ -179,7 +203,7 @@
                     Toasts.Show(Loc["acc_protected_toast"]);
                     break;
                 case Mode.SignIn:
-                    await Session.SignInAsync(email, password);
+                    if (!await Session.SignInAsync(email, password, MayLeaveAsync)) { asksToLeave = true; break; }
                     // Another account's plan may be in memory: start again.
                     Nav.NavigateTo(ReturnPath, forceLoad: true, replace: true);
                     return; // still busy until the page is gone
@@ -196,6 +220,45 @@
             emailTaken = ex is AuthException { Problem: AuthProblem.EmailTaken };
         }
         busy = false;
+    }
+
+    // The password was right, and it opens another account than the one on this phone.
+    private async Task<bool> MayLeaveAsync()
+    {
+        pending = await SendWaitingAsync();
+        losesPlan = Session.Email is null && Session.State switch
+        {
+            AccountState.Taken => false, // it is open on the other phone
+            AccountState.Locked => true,
+            _ => await HasPlanAsync()
+        };
+        return mayLeave || (pending == 0 && !losesPlan);
+    }
+
+    private async Task<bool> HasPlanAsync()
+    {
+        try { return await Session.GetCurrentUserAsync() is { } user && await UserService.HasPlanAsync(user.Uid); }
+        catch { return true; } // better asked once too often
+    }
+
+    // What waits for a connection still goes to the account it was made in. Returns how much could not be sent.
+    private async Task<int> SendWaitingAsync()
+    {
+        try { await Outbox.FlushAsync(); } catch { /* counted below */ }
+        return await Outbox.PendingAsync();
+    }
+
+    private async Task LeaveAndSignInAsync()
+    {
+        mayLeave = true;
+        try { await SubmitAsync(); }
+        finally { mayLeave = false; }
+    }
+
+    private async Task AskStartNewAsync()
+    {
+        pending = await Outbox.PendingAsync();
+        startNew = true;
     }
 
     private async Task StartNewAsync()

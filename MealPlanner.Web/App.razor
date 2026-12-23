@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject AccountSession Session
+@inject MealPlanner.Shared.Offline.OfflineHandler Outbox
 @inject IUserService UserService
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -67,7 +68,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        Session.Changed += SendToSignIn;
+        Session.Changed += OnAccountChanged;
         Nav.LocationChanged += OnLocationChanged;
         try
         {
@@ -99,6 +100,24 @@ else
         catch (Exception ex) { Console.WriteLine($"[App] Could not check the profile: {ex.Message}"); }
     }
 
+    private bool restarting;
+
+    private void OnAccountChanged()
+    {
+        if (Session.MovedFrom is { } old) _ = InvokeAsync(() => StartAgainAsync(old));
+        else SendToSignIn();
+    }
+
+    // A new username was saved although its answer got lost: every page still has the old key, so the app starts again.
+    private async Task StartAgainAsync(string old)
+    {
+        if (restarting) return;
+        restarting = true;
+        try { await Outbox.RenameAsync(old, (await Session.GetCurrentUserAsync())!.Uid); }
+        catch (Exception ex) { Console.WriteLine($"[App] Waiting changes could not be moved: {ex.Message}"); }
+        Nav.NavigateTo(Nav.Uri, forceLoad: true);
+    }
+
     // A phone the database turns away from its own account can only do one thing: sign in. Every way out of that page leads back.
     private void SendToSignIn()
     {
@@ -112,7 +131,7 @@ else
 
     public void Dispose()
     {
-        Session.Changed -= SendToSignIn;
+        Session.Changed -= OnAccountChanged;
         Nav.LocationChanged -= OnLocationChanged;
     }
 

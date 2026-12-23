@@ -297,7 +297,7 @@ async function updateServiceWorker() {
   let next = 1;
   window.nxtweek.watch = (dotnetRef, method, address) => {
     const id = next++;
-    const w = { last: undefined, timer: 0, retry: 0, wait: 2000, source: null, done: false };
+    const w = { last: undefined, timer: 0, retry: 0, wait: 2000, source: null, done: false, opened: 0 };
     const fire = () => { clearTimeout(w.timer); w.timer = setTimeout(() => dotnetRef.invokeMethodAsync(method).catch(() => {}), 250); };
     const onPut = e => {
       let msg; try { msg = JSON.parse(e.data); } catch { return; }
@@ -316,9 +316,11 @@ async function updateServiceWorker() {
       clearTimeout(w.retry);
       w.source?.close();
       w.source = null;
+      // The address takes a moment, and the retry and a return to the app can both ask for one: only the last one opens.
+      const mine = ++w.opened;
       let url;
       try { url = await dotnetRef.invokeMethodAsync(address); } catch { return; }
-      if (w.done) return;
+      if (w.done || mine !== w.opened) return;
       let source;
       try { source = w.source = new EventSource(url); } catch { return; /* no streaming: the visibility reload below still works */ }
       const again = () => {
@@ -411,13 +413,29 @@ window.nxtweek.timerDone = () => {
   } catch { }
 };
 
+// One tab at a time: resolves when it is this one's turn, with release() for the next. A tab the phone has put to sleep
+// must not hold up the others, so after a while it goes on without waiting any longer.
+window.nxtweek.turn = name => new Promise(resolve => {
+    const free = { release() { } };
+    if (!navigator.locks) { resolve(free); return; }
+    const patience = new AbortController();
+    const timer = setTimeout(() => patience.abort(), 15000);
+    navigator.locks.request(name, { signal: patience.signal }, () => {
+        clearTimeout(timer);
+        return new Promise(done => resolve({ release: done }));
+    }).catch(() => resolve(free));
+});
+
 // Another account opens on this phone, or this one leaves it: everything kept of it goes, so nobody finds it later.
-// The language, the look and the gesture tips are the phone's own and stay.
+// The language, the look and the gesture tips are the phone's own and stay. The Gemini key is a person's, so it goes.
 window.nxtweek.forgetAccount = () => {
-    const mine = ['nxtweek.shell', 'nxtweek.heartsSeen', 'nxtweek.shopTrip', 'nxtweek.shopCollapsed', 'nxtweek.photoOwnerCode', 'nxtweek.protectSeen'];
+    const mine = ['nxt.ai.key', 'nxtweek.geminiApiKey', 'nxtweek.shell', 'nxtweek.heartsSeen', 'nxtweek.shopTrip', 'nxtweek.shopCollapsed', 'nxtweek.photoOwnerCode', 'nxtweek.protectSeen'];
     for (const key of Object.keys(localStorage))
         if (mine.includes(key) || key.startsWith('nxtweek.offline.')) localStorage.removeItem(key);
 };
+
+// A changed username used to leave a copy of the whole account here, body data included (OfflineMerge.IsWholeAccount).
+try { Object.keys(localStorage).filter(k => /^nxtweek\.offline\.get:users\/[^/?]+$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { }
 
 // Offline reads: remembers a database answer; when storage is full the old answers are dropped and it tries once more.
 window.nxtweek.offlineStore = (prefix, key, text) => {
