@@ -3,6 +3,7 @@
 @inject IJSRuntime JS
 @inject ToastService Toasts
 @inject UndoService Undo
+@inject ViewState View
 @implements IAsyncDisposable
 
 @* Choosing the picture beside your name: the camera, a photo from the phone (both cropped to a circle first), or a
@@ -109,19 +110,25 @@
             var (user, before) = (User, Value);
             var photoBefore = Avatars.IsPhoto(before) ? await AvatarStore.GetPhotoAsync(user, before!) : null;
             var now = await save();
-            await ValueChanged.InvokeAsync(now);
+            await ShowAsync(now);
             var text = Loc[now is null ? "avatar_removed" : "avatar_saved"];
             if (Avatars.IsPhoto(before) && photoBefore is null) Toasts.Show(text); // the old photo could not be read, so there is nothing to put back
             else Undo.Offer(text, async () =>
             {
                 if (photoBefore is null) await AvatarStore.SetAsync(user, before);
                 else before = await AvatarStore.SetPhotoAsync(user, photoBefore);
-                await ValueChanged.InvokeAsync(before);
+                await ShowAsync(before);
             });
             await CloseAsync();
         }
         catch { Toasts.Show(Loc["nut_save_error"], isError: true); }
         finally { busy = false; }
+    }
+
+    private async Task ShowAsync(string? avatar)
+    {
+        View.Me = (View.Me?.Name ?? Name, avatar);
+        await ValueChanged.InvokeAsync(avatar);
     }
 
     private async Task StopCropAsync()

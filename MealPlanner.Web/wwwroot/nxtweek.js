@@ -634,7 +634,8 @@ window.nxtweek.popover = {
             const left = Math.max(edge, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - edge));
             const above = r.bottom + gap + h > floor && r.top - gap - h > edge;
             const top = above ? r.top - gap - h : Math.max(edge, Math.min(r.bottom + gap, floor - h));
-            Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, insetInlineEnd: 'auto', transformOrigin: `${r.left + r.width / 2 - left}px ${above ? '100%' : '0'}` });
+            // right, not inset-inline-end: in Arabic that is the left edge, and would undo it.
+            Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, right: 'auto', transformOrigin: `${r.left + r.width / 2 - left}px ${above ? '100%' : '0'}` });
         }
         panel.classList.add('is-placed');
         panel.focus({ preventScroll: true });
