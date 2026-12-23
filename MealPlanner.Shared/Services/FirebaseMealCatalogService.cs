@@ -107,23 +107,28 @@ public sealed class FirebaseMealCatalogService(FirebaseRest db, IAuthService aut
         return Stored(after).Where(f => !JsonNode.DeepEquals(Value(f.Value), Value(old[f.Key]))).ToDictionary(f => f.Key, f => Value(f.Value)?.DeepClone());
     }
 
-    private Task<bool>? admin;
+    private Task<bool?>? admin;
 
     public async Task<bool> MayChangeAsync(MealCatalogItem meal)
     {
         if ((await auth.GetCurrentUserAsync())?.Uid is not { Length: > 0 } user) return false;
-        return meal.CreatedBy == user || !await auth.IsDatabaseProtectedAsync() || await (admin ??= IsAdminAsync());
+        return meal.CreatedBy == user || !await auth.IsDatabaseProtectedAsync() || await IsAdminAsync();
     }
 
     // admins/{uid} is written by hand in the Firebase console (docs/accounts.md).
     private async Task<bool> IsAdminAsync()
     {
-        await Task.Yield(); // `admin` is set before a failure clears it again
+        if (admin is null or { IsCompletedSuccessfully: true, Result: null }) admin = AskWhetherAdminAsync();
+        return await admin == true;
+    }
+
+    // Null when it could not be asked, which is not kept.
+    private async Task<bool?> AskWhetherAdminAsync()
+    {
         try { return auth.Uid is { } uid && await db.GetAsync<bool?>($"admins/{FirebaseRest.Key(uid)}") == true; }
         catch (HttpRequestException ex)
         {
-            if (ex.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)) admin = null; // asked again next time
-            return false;
+            return ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ? false : null;
         }
     }
 

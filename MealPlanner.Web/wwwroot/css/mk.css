@@ -1756,6 +1756,8 @@ html[lang="ar"] .mk-wk { --day: 56px; }
 .mk-wk-day .mk-cal-caption { font-size: 13px; white-space: nowrap; }
 .mk-wk-day .mk-cal-dial b { font-size: 15px; }
 @media (max-width: 350px) { .mk-wk { --day: 62px; } .mk-wk-head, .mk-wk-day .mk-cal-caption { font-size: 12px; } }
+/* "Abendessen" is as wide as its photo on a narrow phone */
+html[lang="de"] .mk-wk-head { font-size: clamp(11px, 3.4vw, 13px); }
 .mk-wk-day .mk-ptile-name { font-size: 13px; }
 .mk-wk-day.is-past .mk-pic.is-empty { opacity: .55; }
 /* two snacks share a column: two flatter photos, one line each */

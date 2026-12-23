@@ -61,7 +61,8 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
     private AuthUser? user;
     private Task? loading, starting;
     private Task<string?>? refreshing;
-    private Task<bool>? probing, following;
+    private Task<bool>? following;
+    private Task<bool?>? probing;
     private bool renaming;
     private DateTime retryAt;
 
@@ -279,13 +280,17 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
         finally { refreshing = null; }
     }
 
-    public Task<bool> IsDatabaseProtectedAsync() => probing ??= ProbeAsync();
-
-    private async Task<bool> ProbeAsync()
+    public async Task<bool> IsDatabaseProtectedAsync()
     {
-        await Task.Yield(); // `probing` is set before an answer that says nothing clears it again
+        // Asked once; an answer that said nothing (null) is not kept, so the next one who wants to know asks again.
+        if (probing is null or { IsCompletedSuccessfully: true, Result: null }) probing = ProbeAsync();
+        return await probing == true;
+    }
+
+    private async Task<bool?> ProbeAsync()
+    {
         await EnsureAsync();
-        if (await GetAsync(ProtectedKey) is null) return await AskWhetherProtectedAsync() == true;
+        if (await GetAsync(ProtectedKey) is null) return await AskWhetherProtectedAsync();
         _ = AskWhetherProtectedAsync(); // for the next start, in case the rules were taken back
         return true;
     }
@@ -299,13 +304,13 @@ public sealed class AccountSession(HttpClient http, FirebaseOptions options, IJS
             if (await OwnersClosedAsync() is not { } closed)
             {
                 await GetTokenAsync(refresh: true);
-                if (await OwnersClosedAsync() is not { } now) { probing = null; return null; }
+                if (await OwnersClosedAsync() is not { } now) return null;
                 closed = now;
             }
             if (closed) await SetAsync(ProtectedKey, "1"); else await RemoveAsync(ProtectedKey);
             return closed;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { probing = null; return null; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return null; }
     }
 
     // Null when the answer says nothing about the rules: a key that ran out, a server in trouble.
