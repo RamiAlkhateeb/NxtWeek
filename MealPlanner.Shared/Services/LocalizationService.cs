@@ -952,7 +952,10 @@ public class LocalizationService : ILocalizationService
         ["acc_err_unavailable"] = new() { ["ar"] = "تسجيل الدخول غير متاح الآن.", ["en"] = "Signing in isn't available right now.", ["de"] = "Die Anmeldung ist gerade nicht verfügbar." },
         ["acc_card_body"] = new() { ["ar"] = "حسابك على هذا الهاتف فقط. إذا ضاع الهاتف، ضاع الوصول إليه.", ["en"] = "Your account is only on this phone. If the phone is lost, so is the way into it.", ["de"] = "Dein Konto ist nur auf diesem Handy. Ist das Handy weg, kommst du nicht mehr hinein." },
         ["acc_other"] = new() { ["ar"] = "الدخول إلى حساب آخر", ["en"] = "Sign in to another account", ["de"] = "Bei einem anderen Konto anmelden" },
-        ["acc_confirm"] = new() { ["ar"] = "أرسلنا رابطاً إلى {0}. افتحه لتأكيد بريدك.", ["en"] = "We sent a link to {0}. Open it to confirm your email.", ["de"] = "Wir haben einen Link an {0} geschickt. Öffne ihn, um deine E-Mail zu bestätigen." },
+        // {0} = the new address
+        ["acc_change_waiting"] = new() { ["ar"] = "أرسلنا رابطاً إلى {0}. يتغيّر بريدك عند فتحه.", ["en"] = "We sent a link to {0}. Your email changes once you open it.", ["de"] = "Wir haben einen Link an {0} geschickt. Sobald du ihn öffnest, gilt die neue E-Mail." },
+        ["acc_check_email"] = new() { ["ar"] = "بهذا البريد يُفتح حسابك من جديد. هل هو صحيح؟", ["en"] = "You'll sign in with this email. Is it right?", ["de"] = "Damit meldest du dich an. Stimmt die E-Mail?" },
+        ["acc_check_yes"] = new() { ["ar"] = "نعم، حماية الحساب", ["en"] = "Yes, protect account", ["de"] = "Ja, Konto schützen" },
         ["acc_send_again"] = new() { ["ar"] = "إرسال مرة أخرى", ["en"] = "Send again", ["de"] = "Noch einmal senden" },
         ["acc_sent_toast"] = new() { ["ar"] = "تم إرسال الرابط. قد يكون في مجلد الرسائل غير المرغوبة.", ["en"] = "Link sent. It may be in the spam folder.", ["de"] = "Link gesendet. Er kann im Spam-Ordner liegen." },
         ["acc_change_email"] = new() { ["ar"] = "تغيير البريد", ["en"] = "Change email", ["de"] = "E-Mail ändern" },

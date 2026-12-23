@@ -68,18 +68,13 @@ public sealed class FirebaseAuth(HttpClient http, FirebaseOptions options)
         catch (AuthException ex) when (ex.Problem == AuthProblem.WrongPassword) { }
     }
 
-    public Task SendConfirmationAsync(string idToken, string language) =>
-        PostAsync("accounts:sendOobCode", new { requestType = "VERIFY_EMAIL", idToken }, language);
-
     /// <summary>Sends a link to <paramref name="newEmail"/>; opening it makes that the account's e-mail.</summary>
     public Task SendChangeEmailAsync(string idToken, string newEmail, string language) =>
         PostAsync("accounts:sendOobCode", new { requestType = "VERIFY_AND_CHANGE_EMAIL", idToken, newEmail }, language);
 
-    public async Task<(string? Email, bool Confirmed)> LookupAsync(string idToken)
-    {
-        var user = (await PostAsync("accounts:lookup", new { idToken }))["users"] is JsonArray { Count: > 0 } users ? users[0] : null;
-        return (Text(user, "email"), user?["emailVerified"] is JsonValue v && v.TryGetValue<bool>(out var yes) && yes);
-    }
+    /// <summary>The e-mail the account has now.</summary>
+    public async Task<string?> LookupAsync(string idToken) =>
+        (await PostAsync("accounts:lookup", new { idToken }))["users"] is JsonArray { Count: > 0 } users ? Text(users[0], "email") : null;
 
     public async Task<AuthKeys> RefreshAsync(string refreshToken)
     {

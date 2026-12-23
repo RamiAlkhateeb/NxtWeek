@@ -25,23 +25,32 @@
         </div>
 
         <form class="mk-account-form" novalidate @onsubmit="SubmitAsync" @onsubmit:preventDefault>
-            <label class="mk-field">
-                <span class="mk-label">@Loc["signin_email"]</span>
-                <input id="acc-email" name="email" class="mk-input" type="email" dir="ltr" placeholder="name@example.com" autocomplete="username" autocapitalize="none" spellcheck="false"
-                       @bind="email" @bind:event="oninput" disabled="@busy" />
-            </label>
-            @if (mode != Mode.Reset)
+            <div class="mk-account-fields" hidden="@checking">
+                <label class="mk-field">
+                    <span class="mk-label">@Loc["signin_email"]</span>
+                    <input @ref="emailInput" id="acc-email" name="email" class="mk-input" type="email" dir="ltr" placeholder="name@example.com" autocomplete="username" autocapitalize="none" spellcheck="false"
+                           @bind="email" @bind:event="oninput" disabled="@busy" />
+                </label>
+                @if (mode != Mode.Reset)
+                {
+                    <div class="mk-field">
+                        <label class="mk-label" for="acc-password">@Loc["acc_password"]</label>
+                        <span class="mk-password">
+                            <input id="acc-password" name="password" class="mk-input" type="@(showPassword ? "text" : "password")" dir="ltr" autocomplete="@(mode == Mode.Protect ? "new-password" : "current-password")"
+                                   autocapitalize="none" spellcheck="false" aria-describedby="@(mode == Mode.Protect ? "acc-rule" : null)" @bind="password" @bind:event="oninput" disabled="@busy" />
+                            <button type="button" aria-pressed="@(showPassword ? "true" : "false")" aria-label="@Loc["acc_show_password"]" @onclick="() => showPassword = !showPassword">
+                                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>@if (!showPassword) { <path d="M4 4l16 16"/> }</svg>
+                            </button>
+                        </span>
+                        @if (mode == Mode.Protect) { <span id="acc-rule" class="mk-subtitle">@Loc["acc_password_rule"]</span> }
+                    </div>
+                }
+            </div>
+            @if (checking)
             {
-                <div class="mk-field">
-                    <label class="mk-label" for="acc-password">@Loc["acc_password"]</label>
-                    <span class="mk-password">
-                        <input id="acc-password" name="password" class="mk-input" type="@(showPassword ? "text" : "password")" dir="ltr" autocomplete="@(mode == Mode.Protect ? "new-password" : "current-password")"
-                               autocapitalize="none" spellcheck="false" aria-describedby="@(mode == Mode.Protect ? "acc-rule" : null)" @bind="password" @bind:event="oninput" disabled="@busy" />
-                        <button type="button" aria-pressed="@(showPassword ? "true" : "false")" aria-label="@Loc["acc_show_password"]" @onclick="() => showPassword = !showPassword">
-                            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>@if (!showPassword) { <path d="M4 4l16 16"/> }</svg>
-                        </button>
-                    </span>
-                    @if (mode == Mode.Protect) { <span id="acc-rule" class="mk-subtitle">@Loc["acc_password_rule"]</span> }
+                <div class="mk-account-check" role="alert">
+                    <span>@Loc["acc_check_email"]</span>
+                    <strong dir="ltr">@email</strong>
                 </div>
             }
             @if (error.Length > 0)
@@ -51,11 +60,12 @@
             }
             @if (sent) { <div class="mk-notice" role="status">@Loc["acc_reset_sent"]</div> }
             <button type="submit" class="mk-btn is-lg is-block" disabled="@(busy || !IsFilled)">
-                @Loc[busy ? "loading" : mode switch { Mode.Protect => "acc_protect", Mode.SignIn => "nut_sign_in", _ => sent ? "acc_send_again" : "acc_reset_send" }]
+                @Loc[busy ? "loading" : mode switch { Mode.Protect => checking ? "acc_check_yes" : "acc_protect", Mode.SignIn => "nut_sign_in", _ => sent ? "acc_send_again" : "acc_reset_send" }]
             </button>
+            @if (checking) { <button type="button" class="mk-btn is-soft is-block" disabled="@busy" @onclick="ChangeAddressAsync">@Loc["acc_change_email"]</button> }
         </form>
 
-        <div class="mk-account-more">
+        <div class="mk-account-more" hidden="@checking">
             @if (mode == Mode.SignIn)
             {
                 @if (Session.State == AccountState.Locked) { <button type="button" class="mk-link-btn" @onclick="() => Nav.NavigateTo(ReturnPath, forceLoad: true, replace: true)">@Loc["nut_retry"]</button> }
@@ -88,6 +98,9 @@
     private Mode mode;
     private string email = "", password = "", error = "";
     private bool busy, showPassword, emailTaken, sent, startNew;
+    // Nobody checks the address later, so before it is used the page shows it once and asks whether it is right.
+    private bool checking;
+    private ElementReference emailInput;
     // Something was planned on this phone that signing in to another account leaves behind.
     private bool leavesPlan;
 
@@ -138,7 +151,14 @@
         catch { /* the note is left out */ }
     }
 
-    private void Go(Mode next) => (mode, error, emailTaken, sent, password) = (next, "", false, false, "");
+    private void Go(Mode next) => (mode, error, emailTaken, sent, checking, password) = (next, "", false, false, false, "");
+
+    private async Task ChangeAddressAsync()
+    {
+        checking = false;
+        await Task.Yield(); // shown again before it can take the focus
+        try { await emailInput.FocusAsync(); } catch { /* one tap more */ }
+    }
 
     private async Task SubmitAsync()
     {
@@ -147,13 +167,14 @@
         (error, emailTaken, sent) = ("", false, false);
         if (!EmailUtils.IsValid(email)) { error = Loc["signin_invalid_email"]; return; }
         if (mode == Mode.Protect && password.Length < MinPassword) { error = Loc["acc_err_weak"]; return; }
+        if (mode == Mode.Protect && !checking) { checking = true; return; }
         busy = true;
         try
         {
             switch (mode)
             {
                 case Mode.Protect:
-                    await Session.ProtectAsync(email, password, Loc.CurrentLanguage);
+                    await Session.ProtectAsync(email, password);
                     Nav.NavigateTo(ReturnPath, replace: true);
                     Toasts.Show(Loc["acc_protected_toast"]);
                     break;
@@ -171,6 +192,7 @@
         catch (Exception ex)
         {
             error = AuthException.Describe(Loc, ex);
+            checking = false;
             emailTaken = ex is AuthException { Problem: AuthProblem.EmailTaken };
         }
         busy = false;
