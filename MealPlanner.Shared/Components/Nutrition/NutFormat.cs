@@ -31,9 +31,6 @@ public static class NutFormat
     /// </summary>
     public static string Isolate(string signedNumber) => "\u2066" + signedNumber + "\u2069";
 
-    /// <summary>Somebody's words inside a sentence of the app: they keep their own direction.</summary>
-    public static string IsolateText(string text) => "\u2068" + text + "\u2069";
-
     /// <summary>"×1.5" that stays "×1.5" inside right-to-left text.</summary>
     public static string Times(string value) => Isolate("×" + value);
 
