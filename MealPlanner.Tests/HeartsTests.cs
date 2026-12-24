@@ -1,5 +1,4 @@
 using System.Text.Json;
-using MealPlanner.Shared.Models;
 using MealPlanner.Shared.Nutrition;
 using Xunit;
 

@@ -17,8 +17,6 @@ public sealed class CatalogMemory
     private Dictionary<string, MealCatalogItem>? meals;
     private DateTime loadedUtc;
 
-    public bool HasMeals => meals is not null;
-
     public bool IsStale(DateTime nowUtc) => meals is null || nowUtc - loadedUtc >= FreshFor;
 
     /// <summary>Copies of every remembered meal, or null when nothing is remembered yet.</summary>

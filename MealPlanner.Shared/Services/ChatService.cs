@@ -14,6 +14,8 @@ public interface IChatService
     /// <summary>Sends a message made with <see cref="Chats.New"/>.</summary>
     Task SendAsync(string uid, string friend, ChatMessage message);
     Task<Dictionary<string, ChatThread>> GetInboxAsync(string uid);
+    /// <summary>My chats with <paramref name="friends"/>, the latest first, each with its last message.</summary>
+    Task<List<ChatLine>> GetLinesAsync(string uid, IReadOnlyCollection<string> friends);
     Task MarkReadAsync(string uid, string friend, string messageId);
 }
 
@@ -40,6 +42,21 @@ public sealed class ChatService(FirebaseRest db) : IChatService
 
     public async Task<Dictionary<string, ChatThread>> GetInboxAsync(string uid) =>
         await db.GetAsync<Dictionary<string, ChatThread>>(InboxPath(uid)) ?? new();
+
+    public async Task<List<ChatLine>> GetLinesAsync(string uid, IReadOnlyCollection<string> friends)
+    {
+        var inbox = await GetInboxAsync(uid);
+        var mine = await Task.WhenAll(inbox.Where(t => friends.Contains(t.Key, StringComparer.OrdinalIgnoreCase) && Chats.EndsWithMine(t.Value))
+            .Select(async t => (t.Key, Last: await LastAsync(uid, t.Key))));
+        return Chats.Lines(inbox, mine.Where(m => m.Last is not null).ToDictionary(m => m.Key, m => m.Last!), friends);
+    }
+
+    // Offline a chat may not be on the phone; the friend's last message, which is in the inbox, then stands in.
+    private async Task<ChatMessage?> LastAsync(string uid, string friend)
+    {
+        try { return (await GetMessagesAsync(uid, friend, 1)).LastOrDefault(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return null; }
+    }
 
     public Task MarkReadAsync(string uid, string friend, string messageId) =>
         db.PutAsync($"{InboxPath(uid)}/{FirebaseRest.Key(friend)}/readId", messageId);

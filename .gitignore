@@ -61,3 +61,6 @@ nunit-*.xml
 
 # Firebase emulator
 *-debug.log
+
+# Firebase CLI: what it uploaded last
+.firebase/

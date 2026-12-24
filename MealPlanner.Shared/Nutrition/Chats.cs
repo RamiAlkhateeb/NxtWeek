@@ -7,6 +7,9 @@ namespace MealPlanner.Shared.Nutrition;
 /// <summary>A friend's message I have not seen yet.</summary>
 public sealed record UnreadChat(string Friend, ChatMessage Last);
 
+/// <summary>One chat on the Messages page: its last message, whoever wrote it, and whether there is one I have not seen.</summary>
+public sealed record ChatLine(string Friend, ChatMessage Last, bool IsNew);
+
 /// <summary>Rules of the chat between two friends. Pure and tested; IChatService reads and writes.</summary>
 public static class Chats
 {
@@ -65,5 +68,21 @@ public static class Chats
         var known = friends.ToHashSet(StringComparer.OrdinalIgnoreCase);
         return (inbox ?? new Dictionary<string, ChatThread>()).Where(t => known.Contains(t.Key) && IsUnread(t.Value))
             .Select(t => new UnreadChat(t.Key, t.Value.Last!)).OrderByDescending(c => c.Last.SentAtUtc).ToList();
+    }
+
+    /// <summary>True when the last word is mine: the inbox only has the friend's last message.</summary>
+    public static bool EndsWithMine(ChatThread thread) => thread.SentId is { } sent && string.CompareOrdinal(sent, thread.Last?.Id) > 0;
+
+    /// <summary>
+    /// Chats that have a message, the latest first. Only people in <paramref name="friends"/> count. <paramref name="mine"/>
+    /// has the last message of chats that end with one of mine.
+    /// </summary>
+    public static List<ChatLine> Lines(IReadOnlyDictionary<string, ChatThread> inbox, IReadOnlyDictionary<string, ChatMessage> mine, IEnumerable<string> friends)
+    {
+        var known = friends.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return inbox.Where(t => known.Contains(t.Key))
+            .Select(t => (Friend: t.Key, Last: mine.GetValueOrDefault(t.Key) ?? t.Value.Last, IsNew: IsUnread(t.Value)))
+            .Where(c => Clean(c.Last?.Text) is not null)
+            .Select(c => new ChatLine(c.Friend, c.Last!, c.IsNew)).OrderByDescending(c => c.Last.SentAtUtc).ToList();
     }
 }

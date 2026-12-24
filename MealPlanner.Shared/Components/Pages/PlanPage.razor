@@ -58,7 +58,8 @@
     <nav class="mk-pop-menu">
         <a href="settings/profile" @onclick="() => showMenu = false">@Loc["nut_profile"]</a>
         <hr />
-        <a href="friends" @onclick="() => showMenu = false">@Loc["nut_friends"]@if (FriendNews > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(FriendNews)</span> }</a>
+        <a href="friends" @onclick="() => showMenu = false">@Loc["nut_friends"]@if (friendRequests > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(friendRequests)</span> }</a>
+        @if (chatOn) { <a href="chat" @onclick="() => showMenu = false">@Loc["nut_messages"]@if (newChats.Count > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(newChats.Count)</span> }</a> }
         <a href="progress" @onclick="() => showMenu = false">@Loc["nut_progress"]</a>
         <a href="month" @onclick="() => showMenu = false">@Loc["nut_month_view"]</a>
         <a href="settings" @onclick="() => showMenu = false">@Loc["settings_title"]</a>
@@ -140,7 +141,7 @@
 
     private RenderFragment HomeHeader => @<text><header class="mk-header">
         <div class="mk-header-row is-home">
-            @* Your picture opens the menu: profile, friends, progress, month view and settings. *@
+            @* Your picture opens the menu: profile, friends, messages, progress, month view and settings. *@
             <button type="button" id="home-menu" class="mk-me-btn mk-has-dot" aria-haspopup="dialog"
                     aria-label="@(FriendNews > 0 ? $"{Loc["home_menu"]}. {Loc.T("nut_friends_news", FriendNews)}" : Loc["home_menu"])" @onclick="() => showMenu = true">
                 <UserAvatar User="@uid" Name="@View.Me?.Name" Value="@View.Me?.Avatar" />
@@ -197,7 +198,7 @@
             }
             @if (newChats.Count > MaxMessageRows)
             {
-                <a class="mk-home-msg is-more" href="friends"><strong>@Loc.T("nut_chat_many", Loc.Num(newChats.Count))</strong>
+                <a class="mk-home-msg is-more" href="chat"><strong>@Loc.T("nut_chat_many", Loc.Num(newChats.Count))</strong>
                     <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
             }
         }
@@ -448,11 +449,13 @@
     private List<UnreadChat> newChats = new();
     private const int MaxMessageRows = 3;
     private readonly HashSet<string> justCame = new(); // their rows unfold, so the meals do not jump away under a finger
+    private bool chatOn; // I have friends, and nobody else can read along (IAuthService.IsDatabaseProtectedAsync)
     private int FriendNews => friendRequests + newChats.Count;
 
     private async Task LoadChatsAsync()
     {
         if (disposed || friendKeys.Count == 0 || !await Auth.IsDatabaseProtectedAsync()) return;
+        chatOn = true;
         try
         {
             var unread = Chats.Unread(await ChatStore.GetInboxAsync(uid), friendKeys);

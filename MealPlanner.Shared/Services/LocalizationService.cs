@@ -1,7 +1,5 @@
-using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Threading.Tasks;
 using MealPlanner.Shared.Models;
 
@@ -266,7 +264,6 @@ public class LocalizationService : ILocalizationService
         ["meals_save_changes"] = new() { ["ar"] = "حفظ التعديلات", ["en"] = "Save Changes", ["de"] = "Änderungen speichern" },
         ["meals_hide_meal"] = new() { ["ar"] = "إخفاء الوجبة من المكتبة", ["en"] = "Hide meal from library", ["de"] = "Gericht aus der Bibliothek ausblenden" },
         ["meals_meal_updated"] = new() { ["ar"] = "تم حفظ تعديلات الوجبة ✨", ["en"] = "Meal updated successfully ✨", ["de"] = "Gericht aktualisiert ✨" },
-        ["meals_meal_hidden"] = new() { ["ar"] = "تم إخفاء الوجبة من المكتبة.", ["en"] = "Meal hidden from library.", ["de"] = "Gericht wurde ausgeblendet." },
         ["meals_add_to_day"] = new() { ["ar"] = "أضف هذه الوجبة لأي يوم؟", ["en"] = "Add this meal to which day?", ["de"] = "An welchem Tag soll es gekocht werden?" },
         // {0} = meal name, {1} = day name
         ["meals_added_toast"] = new() { ["ar"] = "تمت إضافة {0} إلى {1}", ["en"] = "Added {0} to {1}", ["de"] = "{0} für {1} eingeplant" },
@@ -275,7 +272,6 @@ public class LocalizationService : ILocalizationService
 
         // Meal card / details
         ["meal_ingredients"] = new() { ["ar"] = "المكونات", ["en"] = "Ingredients", ["de"] = "Zutaten" },
-        ["meal_side_dishes"] = new() { ["ar"] = "أطباق جانبية", ["en"] = "Side Dishes", ["de"] = "Beilagen" },
         ["meal_favorite"] = new() { ["ar"] = "المفضلة", ["en"] = "Favorite", ["de"] = "Favorit" },
         ["meal_no_ingredients"] = new() { ["ar"] = "لم يتم تحديد مكونات بعد لهذه الوجبة.", ["en"] = "No ingredients specified yet.", ["de"] = "Für dieses Gericht sind noch keine Zutaten hinterlegt." },
         ["meal_ingredients_hint"] = new() { ["ar"] = "أضف للمشتريات بلمسة", ["en"] = "Add to shopping with a tap", ["de"] = "Mit einem Tipp zum Einkauf" },
@@ -368,17 +364,6 @@ public class LocalizationService : ILocalizationService
         ["friends_discoverable"] = new() { ["ar"] = "أشخاص على مكدوس", ["en"] = "People on Makdous", ["de"] = "Leute bei Makdous" },
 
         // Friends page
-        ["friends_need_username"] = new() { ["ar"] = "اختر اسم مستخدم من الإعدادات أولاً لتتمكن من إرسال أو قبول طلبات الصداقة.", ["en"] = "Choose a username in Settings first so you can send and accept friend requests.", ["de"] = "Wähle zuerst in den Einstellungen einen Benutzernamen, damit du Freundschaftsanfragen senden und annehmen kannst." },
-        ["friends_your_username"] = new() { ["ar"] = "اسم المستخدم الخاص بك", ["en"] = "Your username", ["de"] = "Dein Benutzername" },
-        ["friends_send_request"] = new() { ["ar"] = "إرسال طلب صداقة", ["en"] = "Send friend request", ["de"] = "Freundschaftsanfrage senden" },
-        ["friends_accept"] = new() { ["ar"] = "قبول طلب الصداقة", ["en"] = "Accept friend request", ["de"] = "Anfrage annehmen" },
-        ["friends_decline"] = new() { ["ar"] = "رفض طلب الصداقة", ["en"] = "Decline friend request", ["de"] = "Anfrage ablehnen" },
-        ["friends_empty"] = new() { ["ar"] = "شارك اسم المستخدم أعلاه وابدأ التخطيط مع أصدقائك.", ["en"] = "Share your username above and start planning with your friends.", ["de"] = "Teile deinen Benutzernamen von oben und plane gemeinsam mit deinen Freunden." },
-        ["friends_discover_hint"] = new() { ["ar"] = "أضفهم كأصدقاء وشاهد أسبوعهم مباشرة.", ["en"] = "Add them as friends and see their week right away.", ["de"] = "Füge sie als Freunde hinzu und sieh sofort ihre Woche." },
-        ["friends_request_sent"] = new() { ["ar"] = "تم إرسال طلب الصداقة ✨", ["en"] = "Friend request sent ✨", ["de"] = "Freundschaftsanfrage gesendet ✨" },
-        ["friends_request_sent_to"] = new() { ["ar"] = "تم إرسال طلب الصداقة إلى @{0} ✨", ["en"] = "Friend request sent to @{0} ✨", ["de"] = "Freundschaftsanfrage an @{0} gesendet ✨" },
-        ["friends_now_friends"] = new() { ["ar"] = "صرتما أصدقاء الآن 🎉", ["en"] = "You are friends now 🎉", ["de"] = "Ihr seid jetzt Freunde 🎉" },
-        ["friends_copy_failed"] = new() { ["ar"] = "تعذر النسخ. يمكنك تحديد الاسم ونسخه.", ["en"] = "Couldn't copy. You can select the name and copy it by hand.", ["de"] = "Kopieren fehlgeschlagen. Markiere den Namen und kopiere ihn von Hand." },
 
         // Friend week sync
         // {0} = friend's display name, {1} = the week's date range (e.g. "5 Oct – 11 Oct")
@@ -536,7 +521,6 @@ public class LocalizationService : ILocalizationService
         ["setup_start"] = new() { ["ar"] = "ابدأ التخطيط", ["en"] = "Start planning", ["de"] = "Mit der Planung beginnen" },
         ["setup_guest_note"] = new() { ["ar"] = "لحفظ هذه الأهداف تحتاج إلى حساب. بدون حساب تعمل الأهداف بالقيم الافتراضية.", ["en"] = "Saving these targets needs an account. Without one, the targets use the default values.", ["de"] = "Zum Speichern dieser Ziele brauchst du ein Konto. Ohne Konto gelten die Standardwerte." },
         ["nut_plan_day"] = new() { ["ar"] = "خطّط يومي", ["en"] = "Plan my day", ["de"] = "Meinen Tag planen" },
-        ["nut_eaten_of"] = new() { ["ar"] = "تم تناول {0} من {1} {2}", ["en"] = "{0} / {1} {2} eaten", ["de"] = "{0} / {1} {2} gegessen" },
         ["nut_slot_time"] = new() { ["ar"] = "{0} · {1}", ["en"] = "{0} · {1}", ["de"] = "{0} · {1}" },
         ["nut_eaten_tag"] = new() { ["ar"] = "تم تناولها", ["en"] = "Eaten", ["de"] = "Gegessen" },
         ["nut_change_for"] = new() { ["ar"] = "غيّر وجبة {0}", ["en"] = "Change {0}", ["de"] = "{0} ändern" },
@@ -863,7 +847,7 @@ public class LocalizationService : ILocalizationService
         ["nut_added_by"] = new() { ["ar"] = "إضافة: {0}", ["en"] = "Added by {0}", ["de"] = "Hinzugefügt von {0}" },
         ["nut_added_by_you"] = new() { ["ar"] = "إضافتك", ["en"] = "Added by you", ["de"] = "Von dir hinzugefügt" },
         ["nut_bought_by"] = new() { ["ar"] = "شراء: {0}", ["en"] = "Bought by {0}", ["de"] = "Gekauft von {0}" },
-        ["nut_bought_by_you"] = new() { ["ar"] = "اشتريته أنت", ["en"] = "Bought by you", ["de"] = "Von dir gekauft" },
+        ["nut_bought_by_you"] = new() { ["ar"] = "اشتريته أنت", ["en"] = "Bought by you", ["de"] = "Von dir gekauft" }, // key + "_you" (ShoppingPage.PersonPicture)
         ["nut_bought_today"] = new() { ["ar"] = "مشتريات اليوم ({0})", ["en"] = "Bought today ({0})", ["de"] = "Heute gekauft ({0})" },
         ["nut_heart_give"] = new() { ["ar"] = "أرسل قلباً: {0}", ["en"] = "Give {0} a heart", ["de"] = "{0} ein Herz geben" },
         ["nut_heart_sent"] = new() { ["ar"] = "تم إرسال القلب إلى {0}", ["en"] = "Heart sent to {0}", ["de"] = "Herz an {0} gesendet" },
@@ -902,6 +886,8 @@ public class LocalizationService : ILocalizationService
         ["invite_link_copied"] = new() { ["ar"] = "تم نسخ الرابط.", ["en"] = "Link copied.", ["de"] = "Link kopiert." },
         ["invite_sign_in"] = new() { ["ar"] = "أو سجّل الدخول ببريدك", ["en"] = "Or sign in with your email", ["de"] = "Oder mit deiner E-Mail anmelden" },
         ["nut_comment_on"] = new() { ["ar"] = "تعليق على {0}", ["en"] = "Comment on {0}", ["de"] = "{0} kommentieren" },
+        ["nut_messages"] = new() { ["ar"] = "الرسائل", ["en"] = "Messages", ["de"] = "Nachrichten" },
+        ["nut_chat_start"] = new() { ["ar"] = "ابدأ محادثة", ["en"] = "Start a chat", ["de"] = "Chat beginnen" },
         ["nut_chat_with"] = new() { ["ar"] = "محادثة مع {0}", ["en"] = "Chat with {0}", ["de"] = "Chat mit {0}" },
         ["nut_chat_new_from"] = new() { ["ar"] = "رسالة جديدة من {0}", ["en"] = "New message from {0}", ["de"] = "Neue Nachricht von {0}" },
         ["nut_chat_many"] = new() { ["ar"] = "محادثات فيها رسائل جديدة: {0}", ["en"] = "{0} chats with new messages", ["de"] = "{0} Chats mit neuen Nachrichten" },

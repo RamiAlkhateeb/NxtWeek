@@ -127,7 +127,6 @@ public class DayPlanServiceTests
 
         Assert.Equal(MealSlot.Meal1, await assign.AssignAsync("u", Monday, meal));
         Assert.Equal(MealSlot.Dinner, await assign.AssignAsync("u", Monday, new MealCatalogItem { Id = "b" }));
-        Assert.Null(await assign.FindFreeSlotAsync("u", Monday, new MealCatalogItem { Id = "c" }));
     }
 
     [Fact]

@@ -9,9 +9,6 @@ public interface IMealAssignService
     /// <param name="slot">The slot to fill; when null, the first empty slot the meal suits.</param>
     /// <returns>The slot the meal went into.</returns>
     Task<MealSlot> AssignAsync(string uid, DateOnly date, MealCatalogItem meal, MealSlot? slot = null);
-
-    /// <summary>The empty slot the meal would go into, or null when the day has no empty meal. Saves nothing.</summary>
-    Task<MealSlot?> FindFreeSlotAsync(string uid, DateOnly date, MealCatalogItem meal);
 }
 
 public sealed class MealAssignService(IDayPlanService plan, INutritionStore store) : IMealAssignService
@@ -23,23 +20,11 @@ public sealed class MealAssignService(IDayPlanService plan, INutritionStore stor
         return target;
     }
 
-    public async Task<MealSlot?> FindFreeSlotAsync(string uid, DateOnly date, MealCatalogItem meal)
-    {
-        var (day, prefs) = await LoadAsync(uid, date);
-        return SlotPicker.FreeSlotFor(day, prefs, meal);
-    }
-
     private async Task<MealSlot> PickSlotAsync(string uid, DateOnly date, MealCatalogItem meal)
-    {
-        var (day, prefs) = await LoadAsync(uid, date);
-        return SlotPicker.FirstEmptyFor(day, prefs, meal);
-    }
-
-    private async Task<(PlanDay? Day, MealPrefs Prefs)> LoadAsync(string uid, DateOnly date)
     {
         var prefs = await store.GetMealPrefsAsync(uid);
         var days = await plan.GetDaysAsync(uid, date, date);
         days.TryGetValue(date, out var day);
-        return (day, prefs);
+        return SlotPicker.FirstEmptyFor(day, prefs, meal);
     }
 }

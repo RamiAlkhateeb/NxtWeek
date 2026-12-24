@@ -21,7 +21,7 @@ dotnet test MealPlanner.Tests
 
 There is no npm and no bundler. Nutrition maths (targets, totals, and later suggestions and
 shopping quantities) lives in `MealPlanner.Shared/Nutrition` as pure static code with tests. Bootstrap is vendored under
-`wwwroot/lib` but the app is styled almost entirely by
+`wwwroot/lib` (only `bootstrap.min.css`, the one file the app loads) but the app is styled almost entirely by
 `MealPlanner.Web/wwwroot/css/app.css`.
 
 ## Translation — the one rule that matters
@@ -54,8 +54,7 @@ CSS uses logical alignment (`text-align: start`), never `right`.
 Firebase Realtime Database is the **source of truth**, reached over its REST API
 with an `HttpClient` that carries the account's token (`AuthHandler`, see Accounts). Every service reaches it through `FirebaseRest` (`Key` escapes a path key; `Get`,
 `Put`, `Patch`, `Delete` throw on failure, `Try…` return false or null; multi-path `Patch` on a parent or `""` for changes
-that must happen together; `GetWithETagAsync` / `TryPutIfMatchAsync` for a write that must not overwrite a change made
-meanwhile). Do not build database URLs or call `HttpClient` for the database anywhere else. The offline cache (below) is a convenience only — never treat
+that must happen together). Do not build database URLs or call `HttpClient` for the database anywhere else. The offline cache (below) is a convenience only — never treat
 it as authoritative.
 
 Identity keys in `localStorage` (do **not** rename these; they are live user data):
@@ -108,7 +107,8 @@ stored under its first name, `PostWorkout`. Fields from before 3.1 (`days/*/type
 builds `mealPrefs` from them once. A slot entry is planned, eaten or skipped; skipped counts nowhere.
 
 Four bottom tabs: Home, Week, Meals, Shopping. Your picture at the start of Home's header (`#home-menu`) opens the menu: Profile,
-then Friends, Progress, Month view and Settings (with a dot on the picture, and a count on the Home tab, for a friend request or
+then Friends (with the number of requests), Messages (with the number of new chats; only once the database is protected),
+Progress, Month view and Settings (with a dot on the picture, and a count on the Home tab, for a friend request or
 a chat with a new message). Beside it are the weekday and the date; `ViewState.Me` keeps the name and picture for the session. Which tab a deeper screen belongs to is written twice, in
 `BottomNav.TabChildren` and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
@@ -135,7 +135,7 @@ is on) and water with a glass less or more (`DayStatus.WaterGoal` 8, up to `Wate
 comes from body data: without it (offline) the circle is empty, the line says what was eaten, and the panel only has water.
 New hearts from friends, the Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
 New messages are white rows between the header and the meals (`.mk-home-msgs`: picture, "New message from sara", the text on one line), one per
-friend, each opening its chat; after three, one row leads to Friends. A row that arrives unfolds (`justCame`), so the meals do not jump.
+friend, each opening its chat; after three, one row leads to Messages. A row that arrives unfolds (`justCame`), so the meals do not jump.
 
 Week is a card per day with a photo per meal (`DayStatus.WeekColumns`: a column per main meal, and one column the snacks
 share, split when both are on), the weekday in full and the date inside the day's circle; eaten meals of past days carry a small check. Today is
@@ -230,14 +230,18 @@ puts it in your own plan: the same day as theirs when that is free, else the fir
 next week, with Undo. The cook sees hearts, only from their friends: a line on Home until opened (last look
 in `nxtweek.heartsSeen` on the device), a small heart on the meal's photo, and who sent it in the slot sheet.
 The comment button on a meal opens the chat with that friend (`/chat/{friend}?meal=&day=`, `ChatPage`) with the meal quoted;
-the button on their card opens it without one. Messages are written to both people's accounts in one patch
+the button on their card opens it without one. `/chat` (`ChatsPage`, "Messages" in the menu) lists the chats: one row per
+friend with the last message, whoever wrote it, newest first (`Chats.Lines`; `GetLinesAsync` reads a message of mine only
+where the chat ends with it), a dot on new ones, live, and under them the friends without a chat yet. Going back from a
+chat leads there. Messages are written to both people's accounts in one patch
 (`IChatService.SendAsync`; rules in `Chats`, pure and tested) and say only `mine`, never a name, so `RenameUserAsync` just
 moves the friends' side to the new key. The chat shows only once the database is protected
-(`AccountSession.IsDatabaseProtectedAsync`). Only friends can be written to or are announced: a row on Home, the
-count on the Home tab and a dot on their card, until the chat was on a visible screen. The page is live (`LiveWatch` on the
-chat's `last`), shows the last 50 with "Show earlier messages", and is exactly as tall as what the keyboard and the offline
-banner leave free (`nxtweek.chat`: `--chat-top`, `--chat-h`; the list is `column-reverse`, so it stays at its end). `/chat`
-has no tab bar. Messages are not encrypted, so an empty chat says not to send secrets.
+(`AccountSession.IsDatabaseProtectedAsync`). Only friends can be written to or are announced: a row on Home that opens
+the chat, the count on the Home tab and a dot on their card, until the chat was on a
+visible screen. The page is live (`LiveWatch` on the chat's `last`), shows the last 50 with "Show earlier messages", and is
+exactly as tall as what the keyboard and the offline banner leave free (`nxtweek.chat`: `--chat-top`, `--chat-h`; the list
+is `column-reverse`, so it stays at its end). A chat has no tab bar, the list of chats has one. Messages are not encrypted,
+so an empty chat says not to send secrets.
 "Invite a friend by link" shares `/invite/{username}?c={code}&l={language}` (`InviteLink`, pure and tested; `IInviteService`;
 `InvitePage`). With the code of the inviter's account, valid for 30 days, accepting makes both friends at once
 (`IUserService.BecomeFriendsAsync`; the rules check the code); without it, it sends a normal friend request. Somebody new picks a username on that page

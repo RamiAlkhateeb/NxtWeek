@@ -1,0 +1,151 @@
+@page "/chat"
+@implements IAsyncDisposable
+@inject IAuthService Auth
+@inject IUserService UserService
+@inject IChatService ChatStore
+@inject IAvatarService AvatarStore
+@inject LiveWatch Live
+@inject NavigationManager Nav
+@inject ILocalizationService Loc
+
+@* Messages: every chat with a friend (ChatPage), the latest first, with its last message and a dot when there is a new one,
+   then the friends I have not written with. It opens from the menu on Home, and is live while it is open. *@
+<div class="mk-page" dir="@Loc.Direction">
+    <header class="mk-header">
+        <div class="mk-header-row is-start">
+            <BackButton Fallback="/" />
+            <div class="mk-title-block"><h1 class="mk-title">@Loc["nut_messages"]</h1></div>
+        </div>
+    </header>
+
+    <main class="mk-stack">
+        @if (isLoading)
+        {
+            <NxtSkeleton /><NxtSkeleton />
+        }
+        else if (loadError)
+        {
+            <div class="mk-notice is-error" role="alert">@Loc["nut_load_error"]</div>
+            <button type="button" class="mk-btn is-block" @onclick="LoadAsync">@Loc["nut_retry"]</button>
+        }
+        else if (friends.Count == 0)
+        {
+            <div class="mk-note"><span><b>@Loc["nut_no_friends"]</b> @Loc["friends_empty"]</span></div>
+            <a class="mk-btn is-block" href="friends">@Loc["friends_title"]</a>
+        }
+        else
+        {
+            @if (chats.Count > 0)
+            {
+                <div class="mk-set-card is-flush">
+                    @foreach (var chat in chats)
+                    {
+                        <a class="mk-thread @(chat.IsNew ? "is-new" : "")" href="@Url(chat.Friend)" @key="chat.Friend">
+                            <UserAvatar User="@chat.Friend" Name="@chat.Friend" Value="@avatars.GetValueOrDefault(chat.Friend)" Class="is-ink" />
+                            <span class="mk-thread-copy">
+                                <span>
+                                    <strong><bdi>@chat.Friend</bdi></strong>
+                                    <time datetime="@chat.Last.SentAtUtc.ToString("O")">@When(chat.Last.SentAtUtc)</time>
+                                </span>
+                                <span>
+                                    <span class="mk-thread-last">
+                                        @if (chat.Last.Mine) { <span>@Loc["nut_chat_you"]:</span> }
+                                        <span dir="auto">@chat.Last.Text</span>
+                                    </span>
+                                    @if (chat.IsNew) { <span class="mk-dot" role="img" aria-label="@Loc.T("nut_chat_new_from", NutFormat.Isolate(chat.Friend))"></span> }
+                                </span>
+                            </span>
+                        </a>
+                    }
+                </div>
+            }
+            @if (Others is { Count: > 0 } others)
+            {
+                <div class="mk-section-head"><h2>@Loc["nut_chat_start"]</h2></div>
+                <div class="mk-set-card is-flush">
+                    @foreach (var friend in others)
+                    {
+                        <a class="mk-thread" href="@Url(friend)" @key="friend">
+                            <UserAvatar User="@friend" Name="@friend" Value="@avatars.GetValueOrDefault(friend)" Class="is-ink" />
+                            <span class="mk-thread-copy"><strong><bdi>@friend</bdi></strong></span>
+                        </a>
+                    }
+                </div>
+            }
+        }
+    </main>
+</div>
+
+@code {
+    private string uid = "";
+    private bool isLoading = true, loadError, disposed;
+    private List<string> friends = new();
+    private List<ChatLine> chats = new();
+    private Dictionary<string, string?> avatars = new(StringComparer.OrdinalIgnoreCase);
+    private IAsyncDisposable? watch;
+
+    private List<string> Others => friends.Except(chats.Select(c => c.Friend), StringComparer.OrdinalIgnoreCase).ToList();
+
+    private static string Url(string friend) => $"chat/{Uri.EscapeDataString(friend)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Loc.OnLanguageChanged += OnLanguage;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        (isLoading, loadError) = (true, false);
+        try
+        {
+            var user = await Auth.GetCurrentUserAsync();
+            if (user is null || string.IsNullOrWhiteSpace(user.Uid)) { Nav.NavigateTo("/signin", replace: true); return; }
+            // Without the database rules anybody could read along (IAuthService.IsDatabaseProtectedAsync).
+            if (!await Auth.IsDatabaseProtectedAsync()) { Nav.NavigateTo("/friends", replace: true); return; }
+            uid = user.Uid;
+            friends = (await UserService.GetProfileAsync(uid))?.FriendIds?.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList() ?? new();
+            if (friends.Count == 0) return;
+            var chatsTask = ChatStore.GetLinesAsync(uid, friends);
+            var avatarsTask = Task.WhenAll(friends.Select(async f => (Friend: f, Avatar: await AvatarStore.GetAsync(f))));
+            await Task.WhenAll(chatsTask, avatarsTask);
+            chats = await chatsTask;
+            foreach (var (friend, avatar) in await avatarsTask) avatars[friend] = avatar;
+            watch ??= await Live.WatchAsync(ChatService.InboxPath(uid), OnNewsAsync);
+            if (disposed) await watch.DisposeAsync();
+        }
+        catch { loadError = true; }
+        finally { isLoading = false; }
+    }
+
+    private async Task OnNewsAsync()
+    {
+        if (disposed || isLoading) return;
+        try { chats = await ChatStore.GetLinesAsync(uid, friends); }
+        catch { return; /* the next change, or the next opening, shows it */ }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // The time today, then "Yesterday", the weekday for a week, and the date.
+    private string When(DateTime sentAtUtc)
+    {
+        var at = sentAtUtc.ToLocalTime();
+        var day = DateOnly.FromDateTime(at);
+        return (DateOnly.FromDateTime(DateTime.Now).DayNumber - day.DayNumber) switch
+        {
+            <= 0 => at.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            1 => Loc["nut_yesterday"],
+            < 7 => Loc.GetDayName(day),
+            _ => Loc.T("nut_day_month", day.Day, Loc.GetMonthName(day.Month))
+        };
+    }
+
+    private void OnLanguage() => InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        Loc.OnLanguageChanged -= OnLanguage;
+        if (watch is not null) await watch.DisposeAsync();
+    }
+}
