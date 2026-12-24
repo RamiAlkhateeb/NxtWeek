@@ -109,7 +109,8 @@ builds `mealPrefs` from them once. A slot entry is planned, eaten or skipped; sk
 Four bottom tabs: Home, Week, Meals, Shopping. Your picture at the start of Home's header (`#home-menu`) opens the menu: Profile,
 then Friends (with the number of requests), Messages (with the number of new chats; only once the database is protected),
 Progress, Month view and Settings (with a dot on the picture, and a count on the Home tab, for a friend request or
-a chat with a new message). Beside it are the weekday and the date; `ViewState.Me` keeps the name and picture for the session. Which tab a deeper screen belongs to is written twice, in
+a chat with a new message). Beside it are the weekday and the date; `ViewState.Me` keeps the name and picture for the session. The picture and the
+calorie circle at the other end are raised buttons (`--mk-raised`, flat while pressed or while the menu is open). Which tab a deeper screen belongs to is written twice, in
 `BottomNav.TabChildren` and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
 save for everyone; goal and body data are saved only for a signed-in user, so a guest who declines to sign in
@@ -389,7 +390,8 @@ action per row and no hint lines; deeper screens keep their cards. Home and Week
 meal photos on a grey page (`--mk-board`); a ticked meal is `--mk-eaten`. The tab bar (`.mk-nav`) floats a little above the bottom edge as a rounded glass
 rectangle: blurred, light on its edges, solid when the phone asks for reduced transparency, with a highlight that slides to
 the open tab and a fade (`.mk-nav-fade`) under it. Its height and gap are `--mk-bar-h` and `--mk-bar-gap`; place things above it with
-`--mk-nav-h` plus the safe area. A small panel under the button it belongs to is a `Popover` (`nxtweek.popover`).
+`--mk-nav-h` plus the safe area. The update bar (`NxtVersionBanner`) sits there too and waits while something else needs the
+place (Undo, toasts, "Add to plan", the keyboard, a chat, cooking): add whatever is pinned there to its rule in `mk.css`. A small panel under the button it belongs to is a `Popover` (`nxtweek.popover`).
 
 It should also behave like one (3.22, `nxtweek.js`):
 - **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs and what is left of the day

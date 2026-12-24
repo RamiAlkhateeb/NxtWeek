@@ -42,6 +42,9 @@
     --mk-nav-h: calc(var(--mk-bar-h) + var(--mk-bar-gap) - env(safe-area-inset-bottom, 0px));
     --mk-surface: var(--nxt-page);        /* what the page is painted with; white on Meals and Shopping (.mk-flat), the board on Home and Week (.mk-cards) */
     --mk-board: #f2f2f5;
+    --mk-raised: #fff;
+    --mk-raised-shadow: 0 0 0 .5px rgb(0 0 0 / .08), 0 1px 2px rgb(0 0 0 / .1), 0 5px 14px rgb(0 0 0 / .15);
+    --mk-raised-pressed: 0 0 0 .5px rgb(0 0 0 / .14), 0 1px 2px rgb(0 0 0 / .08);
     --mk-eaten: #178a47;                  /* a ticked meal, and the check on it */
     --mk-on-eaten: #fff;
     --mk-glass: rgb(252 252 254 / .5);
@@ -85,6 +88,9 @@
     --mk-accent-wash-line: rgba(255, 55, 95, .28);
 
     --mk-board: #000;
+    --mk-raised: #2f2f33;
+    --mk-raised-shadow: 0 0 0 1px rgb(255 255 255 / .13), 0 5px 14px rgb(0 0 0 / .6);
+    --mk-raised-pressed: 0 0 0 1px rgb(255 255 255 / .22);
     --mk-eaten: #2fbf5f;
     --mk-on-eaten: #06240f;
 
@@ -128,7 +134,8 @@ html, body { background: var(--nxt-page); }
     color: var(--nxt-text);
     background: var(--nxt-page);
 }
-.mk-page button { min-height: 0; }
+/* :where, so that a height a button sets for itself counts: this only undoes the 44px that app.css gives every button. */
+:where(.mk-page) button { min-height: 0; }
 .mk-page button:not(:disabled), .mk-page [role="button"] { cursor: pointer; }
 .mk-page svg.i, .mk-pop svg.i, .mk-cele svg.i, .mk-nav svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -251,6 +258,13 @@ html, body { background: var(--nxt-page); }
 .mk-nav-item.is-active { color: var(--nxt-text); }
 .mk-nav-item.is-active .mk-nav-icon svg { stroke-width: 2.6; }
 .mk-nav-item:active .mk-nav-icon { transform: scale(.88); }
+/* "A new version is available" (Nxt.UI) sits right above the tab bar, where it covers no header, and under sheets and menus.
+   It waits while something else is pinned to that place, while somebody types or drags a meal, and in a chat or while cooking. */
+body:has(.mk-nav) .nxt-version-banner { z-index: 950; top: auto; bottom: calc(var(--mk-nav-h) + 10px + env(safe-area-inset-bottom)); width: min(calc(100% - 28px), 480px); border-radius: 26px; view-transition-name: mk-update; }
+.nxt-version-banner .nxt-icon-button { width: 44px; height: 44px; }
+::view-transition-group(mk-update) { animation: none; }
+body:has(.mk-undo, .nxt-toast, .mk-details-cta, .mk-month-preview, .mk-ai, .mk-cook, .mk-chat) .nxt-version-banner, .kb-open .nxt-version-banner, .mk-is-dragging .nxt-version-banner { display: none; }
+body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { padding-bottom: calc(var(--mk-nav-h) + 100px + env(safe-area-inset-bottom)); }   /* the end of a page can still be reached */
 .mk-nav-badge {
     position: absolute; top: -4px; inset-inline-start: calc(100% - 7px);
     min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
@@ -973,8 +987,6 @@ html, body { background: var(--nxt-page); }
 .mk-bulk-photos { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--mk-hairline); }
 .mk-bulk-photos > .mk-btn { align-self: flex-start; }
 .mk-bulk-progress { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-/* `.mk-page button { min-height: 0 }` would shrink these below a 44 px touch target. */
-.mk-page .mk-stamp-line, .mk-page .mk-shop-item-name, .mk-page .mk-cele-close { min-height: 44px; }
 
 /* ---- Shopping: stores ---- */
 .mk-shop-list-head { flex-wrap: wrap; }
@@ -1420,8 +1432,10 @@ html[lang="ar"] .mk-flat .mk-title { letter-spacing: 0; line-height: 1.4; }
 .mk-meter.is-water { padding-bottom: 0; }
 .mk-meter.is-water p { margin-bottom: 0; }
 .mk-meter-row { display: flex; align-items: center; gap: 4px; margin-inline: -12px; }
-.mk-pop.is-menu { width: 214px; padding: 8px; }
-.mk-pop-menu a { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 12px; border-radius: 12px; color: inherit; text-decoration: none; font-size: 16px; font-weight: 500; }
+.mk-pop.is-menu { width: 236px; padding: 8px; }
+.mk-pop-menu a { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border-radius: 12px; color: inherit; text-decoration: none; font-size: 16px; font-weight: 500; }
+.mk-pop-menu a > span { flex: 1; min-width: 0; }
+.mk-pop-menu a > svg { flex: none; width: 21px; height: 21px; color: var(--mk-muted); }
 .mk-pop-menu a:active { background: var(--nxt-inset); }
 .mk-pop-menu hr { margin: 4px 12px; border: 0; border-top: 1px solid var(--nxt-border); }
 
@@ -1434,7 +1448,7 @@ html:has(.mk-cards), html:has(.mk-cards) body, .mk-page.mk-flat.mk-cards { backg
 /* Home's header: your picture, which opens the menu, then the day and its calories. */
 .mk-header-row.is-home { gap: 12px; }
 .mk-header-row.is-home .mk-title-block { flex: 1; }
-.mk-header-row.is-home .mk-header-actions { margin-inline-end: -5px; }
+.mk-header-row.is-home .mk-header-actions { margin-inline-end: 0; }
 .mk-cards .mk-header .mk-title { font-size: 20px; }
 /* The weekday is as small as the date under it, and the bar stands clear of what follows. */
 .mk-home .mk-header .mk-title { font-size: 14px; letter-spacing: 0; }
@@ -1442,11 +1456,16 @@ html:has(.mk-cards), html:has(.mk-cards) body, .mk-page.mk-flat.mk-cards { backg
 .mk-home .mk-header-row.is-home { margin-bottom: 22px; }
 .mk-home .mk-header:has(.mk-home-line) { padding-bottom: 14px; }
 .mk-home .mk-header:has(.mk-home-line) .mk-header-row.is-home { margin-bottom: 10px; }
-.mk-me-btn { position: relative; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; font: inherit; color: inherit; cursor: pointer; transition: transform .12s ease; }
-.mk-me-btn:active { transform: scale(.94); }
+/* Both ends of the row are buttons, so both are raised from the page: a rim and a soft shadow that go flat under the finger,
+   and stay flat while the menu is open. */
+.mk-me-btn, .mk-header-row.is-home .mk-cal { flex: none; box-sizing: border-box; width: 48px; height: 48px; padding: 3px; border: 0; border-radius: 50%; background: var(--mk-raised); box-shadow: var(--mk-raised-shadow); transition: transform .12s ease, box-shadow .12s ease; }
+.mk-me-btn:active, .mk-me-btn[aria-expanded="true"], .mk-header-row.is-home .mk-cal:active { transform: scale(.95); box-shadow: var(--mk-raised-pressed); }
+.mk-header-row.is-home .mk-cal:active .mk-cal-dial { transform: none; }
+:root[data-theme="dark"] .mk-header-row.is-home .mk-cal-track { stroke: #505056; }
+.mk-me-btn { position: relative; font: inherit; color: inherit; cursor: pointer; }
 .mk-me-btn .mk-avatar { width: 100%; height: 100%; font-size: 18px; }
-.mk-me-btn .mk-avatar:not(.has-pic) { background: var(--nxt-card); }
-.mk-me-btn .mk-dot { top: 0; inset-inline-end: 0; width: 11px; height: 11px; box-shadow: 0 0 0 2px var(--mk-board); }
+.mk-me-btn .mk-avatar:not(.has-pic) { background: none; }
+.mk-me-btn .mk-dot { top: 0; inset-inline-end: 0; width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--mk-raised); }
 .mk-days { display: grid; gap: 12px; padding: 2px 14px 0; }
 .mk-daycard { min-width: 0; padding: 12px; border-radius: 26px; background: var(--nxt-card); }
 
