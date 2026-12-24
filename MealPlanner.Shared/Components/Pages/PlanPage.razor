@@ -116,7 +116,7 @@
             {
                 var heart = h;
                 <button type="button" @onclick="() => OpenHeart(heart)">
-                    <UserAvatar User="@heart.From" Name="@heart.From" Value="@heartAvatars.GetValueOrDefault(heart.From)" />
+                    <UserAvatar User="@heart.From" Name="@heart.From" Value="@friendAvatars.GetValueOrDefault(heart.From)" />
                     <span class="mk-person-copy">
                         <strong>@(catalog.GetValueOrDefault(heart.MealId)?.Name ?? Loc["nut_unknown_meal"])</strong>
                         <span class="mk-subtitle"><bdi>@heart.From</bdi> · @DayLabelOf(heart.Date)</span>
@@ -138,7 +138,7 @@
 @code {
     // ----- Home: today, tomorrow and the day after -----
 
-    private RenderFragment HomeHeader => @<header class="mk-header">
+    private RenderFragment HomeHeader => @<text><header class="mk-header">
         <div class="mk-header-row is-home">
             @* Your picture opens the menu: profile, friends, progress, month view and settings. *@
             <button type="button" id="home-menu" class="mk-me-btn mk-has-dot" aria-haspopup="dialog"
@@ -154,22 +154,12 @@
                 @if (!isLoading && !loadError) { @Circle(Today, 34, 5) }
             </div>
         </div>
-        @* One line each, only when they apply: an account that still needs its e-mail, new messages and new hearts from friends, the Sunday review, and the minutes to iftar in Ramadan mode. *@
+        @* One line each, only when they apply: an account that still needs its e-mail, new hearts from friends, the Sunday review, and the minutes to iftar in Ramadan mode. *@
         @if (!isLoading && accountLine is { } todo)
         {
             <a class="mk-home-line is-account is-friend" href="@(todo == "acc_line_taken" ? "signin?mode=signin" : "signin")" @onclick="AccountLineOpened">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
                 <span>@Loc[todo]</span>
-                <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
-        }
-        @if (!isLoading && newChats.Count > 0)
-        {
-            var chat = newChats[0];
-            <a class="mk-home-line is-heart is-friend" href="@(newChats.Count == 1 ? $"chat/{Uri.EscapeDataString(chat.Friend)}" : "friends")">
-                <svg class="mk-heart-icon is-chat" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5z"/></svg>
-                <span>@(newChats.Count == 1
-                    ? Loc.T("nut_chat_one", NutFormat.Isolate(chat.Friend), NutFormat.IsolateText(chat.Last.Text))
-                    : Loc.T("nut_chat_many", Loc.Num(newChats.Count)))</span>
                 <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
         }
         @if (!isLoading && newHearts.Count > 0)
@@ -189,7 +179,29 @@
         {
             <p class="mk-home-line">@Loc.T("nut_iftar_in", TimeOf(MealSlot.Dinner), Duration(mins))</p>
         }
-    </header>;
+    </header>
+    @* New messages from friends, between the header and the meals: each opens its chat. *@
+    <div class="mk-home-msgs" aria-live="polite">
+        @if (!isLoading && !loadError)
+        {
+            @foreach (var chat in newChats.Take(MaxMessageRows))
+            {
+                <a @key="chat.Friend" class="mk-home-msg @(justCame.Contains(chat.Friend) ? "is-in" : "")" href="@($"chat/{Uri.EscapeDataString(chat.Friend)}")">
+                    <UserAvatar User="@chat.Friend" Name="@chat.Friend" Value="@friendAvatars.GetValueOrDefault(chat.Friend)" />
+                    <span class="mk-person-copy">
+                        <strong>@Loc.T("nut_chat_new_from", NutFormat.Isolate(chat.Friend))</strong>
+                        <span class="mk-home-msg-text" dir="auto">@chat.Last.Text</span>
+                    </span>
+                    <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                </a>
+            }
+            @if (newChats.Count > MaxMessageRows)
+            {
+                <a class="mk-home-msg is-more" href="friends"><strong>@Loc.T("nut_chat_many", Loc.Num(newChats.Count))</strong>
+                    <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+            }
+        }
+    </div></text>;
 
     private RenderFragment HomeView => __builder =>
     {
@@ -404,7 +416,7 @@
     private const string HeartsSeenKey = "nxtweek.heartsSeen";
     private List<MealHeart> hearts = new(), newHearts = new();
     private List<MealHeart>? shownHearts;
-    private Dictionary<string, string?> heartAvatars = new();
+    private Dictionary<string, string?> friendAvatars = new();
     private HashSet<string> friendKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IAsyncDisposable> friendWatches = new();
 
@@ -434,6 +446,8 @@
 
     // Chats with a message I have not seen; requests and these are what the menu and the tab count.
     private List<UnreadChat> newChats = new();
+    private const int MaxMessageRows = 3;
+    private readonly HashSet<string> justCame = new(); // their rows unfold, so the meals do not jump away under a finger
     private int FriendNews => friendRequests + newChats.Count;
 
     private async Task LoadChatsAsync()
@@ -441,14 +455,26 @@
         if (disposed || friendKeys.Count == 0 || !await Auth.IsDatabaseProtectedAsync()) return;
         try
         {
-            newChats = Chats.Unread(await ChatStore.GetInboxAsync(uid), friendKeys);
+            var unread = Chats.Unread(await ChatStore.GetInboxAsync(uid), friendKeys);
+            await LoadAvatarsAsync(unread.Take(MaxMessageRows).Select(c => c.Friend));
+            var came = unread.Select(c => c.Friend).Except(newChats.Select(c => c.Friend)).ToList();
+            justCame.UnionWith(came);
+            newChats = unread;
             await InvokeAsync(StateHasChanged);
+            await Task.Delay(500);
+            justCame.ExceptWith(came);
         }
         catch { /* shown next time */ }
     }
 
+    private async Task LoadAvatarsAsync(IEnumerable<string> friends)
+    {
+        var unknown = friends.Distinct().Where(k => !friendAvatars.ContainsKey(k)).ToList();
+        foreach (var (key, avatar) in await Task.WhenAll(unknown.Select(async k => (k, await AvatarStore.GetAsync(k))))) friendAvatars[key] = avatar;
+    }
+
     private IReadOnlyList<(string Key, string? Avatar)> HeartsOn(Cell cell) =>
-        hearts.Count == 0 ? [] : Hearts.For(hearts, cell.Date, EntryAt(cell)?.MealId).Select(k => (k, heartAvatars.GetValueOrDefault(k))).ToList();
+        hearts.Count == 0 ? [] : Hearts.For(hearts, cell.Date, EntryAt(cell)?.MealId).Select(k => (k, friendAvatars.GetValueOrDefault(k))).ToList();
 
     // Only hearts of people who are my friends count. They are a bonus: the plan never waits for them.
     private async Task LoadHeartsAsync()
@@ -458,8 +484,7 @@
         {
             var all = await HeartStore.GetAsync(uid, RangeStart, RangeEnd);
             hearts = all.Where(h => friendKeys.Contains(h.From)).ToList();
-            var unknown = hearts.Select(h => h.From).Distinct().Where(k => !heartAvatars.ContainsKey(k)).ToList();
-            foreach (var (key, avatar) in await Task.WhenAll(unknown.Select(async k => (k, await AvatarStore.GetAsync(k))))) heartAvatars[key] = avatar;
+            await LoadAvatarsAsync(hearts.Select(h => h.From));
             DateTime? seen = DateTime.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", HeartsSeenKey), System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at.ToUniversalTime() : null;
             newHearts = Hearts.New(hearts, seen, DateTime.UtcNow);

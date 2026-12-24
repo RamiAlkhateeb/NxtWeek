@@ -133,7 +133,9 @@ still show struck through and ticking makes them eaten). Tomorrow and the day af
 all open `DayPanel` in a `Popover` under what was tapped, with calories, protein (carbs and fat when `mealPrefs.trackMacros`
 is on) and water with a glass less or more (`DayStatus.WaterGoal` 8, up to `WaterMax`; not for future days). What is left
 comes from body data: without it (offline) the circle is empty, the line says what was eaten, and the panel only has water.
-New messages and new hearts from friends, the Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
+New hearts from friends, the Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
+New messages are white rows between the header and the meals (`.mk-home-msgs`: picture, "New message from sara", the text on one line), one per
+friend, each opening its chat; after three, one row leads to Friends. A row that arrives unfolds (`justCame`), so the meals do not jump.
 
 Week is a card per day with a photo per meal (`DayStatus.WeekColumns`: a column per main meal, and one column the snacks
 share, split when both are on), the weekday in full and the date inside the day's circle; eaten meals of past days carry a small check. Today is
@@ -231,7 +233,7 @@ The comment button on a meal opens the chat with that friend (`/chat/{friend}?me
 the button on their card opens it without one. Messages are written to both people's accounts in one patch
 (`IChatService.SendAsync`; rules in `Chats`, pure and tested) and say only `mine`, never a name, so `RenameUserAsync` just
 moves the friends' side to the new key. The chat shows only once the database is protected
-(`AccountSession.IsDatabaseProtectedAsync`). Only friends can be written to or are announced: a line on Home, the
+(`AccountSession.IsDatabaseProtectedAsync`). Only friends can be written to or are announced: a row on Home, the
 count on the Home tab and a dot on their card, until the chat was on a visible screen. The page is live (`LiveWatch` on the
 chat's `last`), shows the last 50 with "Show earlier messages", and is exactly as tall as what the keyboard and the offline
 banner leave free (`nxtweek.chat`: `--chat-top`, `--chat-h`; the list is `column-reverse`, so it stays at its end). `/chat`

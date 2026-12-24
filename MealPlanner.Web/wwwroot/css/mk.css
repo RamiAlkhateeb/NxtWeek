@@ -1651,7 +1651,9 @@ html:has(.mk-cards), html:has(.mk-cards) body, .mk-page.mk-flat.mk-cards { backg
 /* The weekday is as small as the date under it, and the bar stands clear of what follows. */
 .mk-home .mk-header .mk-title { font-size: 14px; letter-spacing: 0; }
 .mk-home .mk-header .mk-subtitle { margin-top: 0; }
-.mk-home .mk-header-row.is-home { margin-bottom: 16px; }
+.mk-home .mk-header-row.is-home { margin-bottom: 22px; }
+.mk-home .mk-header:has(.mk-home-line) { padding-bottom: 14px; }
+.mk-home .mk-header:has(.mk-home-line) .mk-header-row.is-home { margin-bottom: 10px; }
 .mk-me-btn { position: relative; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; font: inherit; color: inherit; cursor: pointer; transition: transform .12s ease; }
 .mk-me-btn:active { transform: scale(.94); }
 .mk-me-btn .mk-avatar { width: 100%; height: 100%; font-size: 18px; }
@@ -1900,7 +1902,25 @@ html[lang="ar"] .mk-invite h1 { line-height: 1.45; }
 .mk-faces .mk-avatar + .mk-avatar { margin-inline-start: -7px; box-shadow: 0 0 0 2px var(--nxt-card); }
 
 /* ----- 4.4: the chat with a friend, from a comment on a meal ----- */
-.mk-heart-icon.is-chat { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* New messages on Home: a white row per friend between the header and the meals */
+.mk-home-msgs { display: grid; margin: 0 14px; }
+.mk-home-msgs:has(a) { margin-bottom: 18px; border-radius: 22px; overflow: hidden; background: var(--nxt-card); }
+.mk-header:not(:has(.mk-home-line)) + .mk-home-msgs:has(a) { margin-top: -10px; } /* as much space above as below */
+.mk-home-msg { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 68px; padding: 10px 14px; box-sizing: border-box; overflow: hidden; color: inherit; text-decoration: none; }
+.mk-home-msg + .mk-home-msg { border-top: 1px solid var(--nxt-border); }
+.mk-home-msg:active { background: var(--nxt-inset); }
+.mk-home-msg:focus-visible { outline-offset: -3px; }
+.mk-home-msg .mk-avatar { flex: none; width: 42px; height: 42px; }
+.mk-home-msg .mk-person-copy { flex: 1; min-width: 0; }
+.mk-home-msg strong, .mk-home-msg-text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mk-home-msg strong { font-size: 15px; font-weight: 700; }
+/* The text runs in its own direction but starts where the line above it starts. */
+.mk-home-msg-text { margin-top: 1px; font-size: 14.5px; color: var(--mk-muted); text-align: -webkit-match-parent; text-align: match-parent; }
+.mk-home-msg > svg { flex: none; width: 17px; height: 17px; color: var(--mk-muted); }
+.mk-home-msg.is-more { justify-content: space-between; min-height: 48px; }
+.mk-home-msg.is-in { animation: mk-msg-in .32s cubic-bezier(.3, .8, .4, 1); }
+@keyframes mk-msg-in { from { min-height: 0; max-height: 0; padding-block: 0; opacity: 0; } to { max-height: 68px; } }
+@media (prefers-reduced-motion: reduce) { .mk-home-msg.is-in { animation: none; } }
 .mk-home-line.is-friend { max-width: 100%; }
 .mk-home-line.is-friend > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mk-home-line.is-friend > svg { flex: none; }
