@@ -58,7 +58,8 @@
     <nav class="mk-pop-menu">
         <a href="settings/profile" @onclick="() => showMenu = false">@Loc["nut_profile"]</a>
         <hr />
-        <a href="friends" @onclick="() => showMenu = false">@Loc["nut_friends"]@if (FriendNews > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(FriendNews)</span> }</a>
+        <a href="friends" @onclick="() => showMenu = false">@Loc["nut_friends"]@if (friendRequests > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(friendRequests)</span> }</a>
+        @if (chatOn) { <a href="chat" @onclick="() => showMenu = false">@Loc["nut_messages"]@if (newChats.Count > 0) { <span class="mk-nav-badge is-inline">@Loc.Num(newChats.Count)</span> }</a> }
         <a href="progress" @onclick="() => showMenu = false">@Loc["nut_progress"]</a>
         <a href="month" @onclick="() => showMenu = false">@Loc["nut_month_view"]</a>
         <a href="settings" @onclick="() => showMenu = false">@Loc["settings_title"]</a>
@@ -140,7 +141,7 @@
 
     private RenderFragment HomeHeader => @<header class="mk-header">
         <div class="mk-header-row is-home">
-            @* Your picture opens the menu: profile, friends, progress, month view and settings. *@
+            @* Your picture opens the menu: profile, friends, messages, progress, month view and settings. *@
             <button type="button" id="home-menu" class="mk-me-btn mk-has-dot" aria-haspopup="dialog"
                     aria-label="@(FriendNews > 0 ? $"{Loc["home_menu"]}. {Loc.T("nut_friends_news", FriendNews)}" : Loc["home_menu"])" @onclick="() => showMenu = true">
                 <UserAvatar User="@uid" Name="@View.Me?.Name" Value="@View.Me?.Avatar" />
@@ -165,7 +166,7 @@
         @if (!isLoading && newChats.Count > 0)
         {
             var chat = newChats[0];
-            <a class="mk-home-line is-heart is-friend" href="@(newChats.Count == 1 ? $"chat/{Uri.EscapeDataString(chat.Friend)}" : "friends")">
+            <a class="mk-home-line is-heart is-friend" href="@(newChats.Count == 1 ? $"chat/{Uri.EscapeDataString(chat.Friend)}" : "chat")">
                 <svg class="mk-heart-icon is-chat" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5z"/></svg>
                 <span>@(newChats.Count == 1
                     ? Loc.T("nut_chat_one", NutFormat.Isolate(chat.Friend), NutFormat.IsolateText(chat.Last.Text))
@@ -434,11 +435,13 @@
 
     // Chats with a message I have not seen; requests and these are what the menu and the tab count.
     private List<UnreadChat> newChats = new();
+    private bool chatOn; // I have friends, and nobody else can read along (IAuthService.IsDatabaseProtectedAsync)
     private int FriendNews => friendRequests + newChats.Count;
 
     private async Task LoadChatsAsync()
     {
         if (disposed || friendKeys.Count == 0 || !await Auth.IsDatabaseProtectedAsync()) return;
+        chatOn = true;
         try
         {
             newChats = Chats.Unread(await ChatStore.GetInboxAsync(uid), friendKeys);

@@ -61,6 +61,29 @@ public class ChatsTests
         Assert.Empty(Chats.Unread(null, ["lena"]));
     }
 
+    [Fact]
+    public async Task Messages_lists_every_chat_with_a_friend_by_its_last_message_whoever_wrote_it()
+    {
+        var cloud = new FakeCloud();
+        var chat = new ChatService(new FirebaseRest(cloud.Client(), FakeCloud.Options));
+        await chat.SendAsync("omar", "lena", Chats.New("Recipe?", null, Now, null));
+        await chat.SendAsync("sara", "lena", Chats.New("Hello", null, Now.AddHours(1), null));
+        await chat.SendAsync("stranger", "lena", Chats.New("Psst", null, Now.AddHours(3), null));
+        await chat.SendAsync("lena", "omar", Chats.New("Tomorrow", null, Now.AddHours(2), null));
+        await chat.SendAsync("lena", "nour", Chats.New("Are you there?", null, Now.AddHours(-1), null));
+        string[] friends = ["Omar", "sara", "nour", "adam"];
+
+        var lines = await chat.GetLinesAsync("lena", friends);
+        Assert.Equal([("omar", "Tomorrow", true), ("sara", "Hello", false), ("nour", "Are you there?", true)], lines.Select(l => (l.Friend, l.Last.Text, l.Last.Mine)));
+        Assert.Equal([true, true, false], lines.Select(l => l.IsNew)); // Omar's question was never on screen
+        // only chats that end with a message of mine need a read of their own
+        Assert.DoesNotContain(cloud.Seen, s => s.Method == "GET" && s.Url.Contains("/chats/sara"));
+
+        // Offline without that chat on the phone: the friend's last message stands in.
+        cloud.Trouble = path => path.StartsWith("users/lena/chats/");
+        Assert.Equal(["sara", "omar"], (await chat.GetLinesAsync("lena", friends)).Select(l => l.Friend));
+    }
+
     private sealed class FakeFirebase(Dictionary<string, string> responses) : HttpMessageHandler
     {
         public List<(string Method, string Path, string Body)> Writes { get; } = new();

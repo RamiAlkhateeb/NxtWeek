@@ -902,6 +902,8 @@ public class LocalizationService : ILocalizationService
         ["invite_link_copied"] = new() { ["ar"] = "تم نسخ الرابط.", ["en"] = "Link copied.", ["de"] = "Link kopiert." },
         ["invite_sign_in"] = new() { ["ar"] = "أو سجّل الدخول ببريدك", ["en"] = "Or sign in with your email", ["de"] = "Oder mit deiner E-Mail anmelden" },
         ["nut_comment_on"] = new() { ["ar"] = "تعليق على {0}", ["en"] = "Comment on {0}", ["de"] = "{0} kommentieren" },
+        ["nut_messages"] = new() { ["ar"] = "الرسائل", ["en"] = "Messages", ["de"] = "Nachrichten" },
+        ["nut_chat_start"] = new() { ["ar"] = "ابدأ محادثة", ["en"] = "Start a chat", ["de"] = "Chat beginnen" },
         ["nut_chat_with"] = new() { ["ar"] = "محادثة مع {0}", ["en"] = "Chat with {0}", ["de"] = "Chat mit {0}" },
         ["nut_chat_new_from"] = new() { ["ar"] = "رسالة جديدة من {0}", ["en"] = "New message from {0}", ["de"] = "Neue Nachricht von {0}" },
         ["nut_chat_one"] = new() { ["ar"] = "{0}: {1}", ["en"] = "{0}: {1}", ["de"] = "{0}: {1}" },

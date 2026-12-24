@@ -1905,6 +1905,20 @@ html[lang="ar"] .mk-invite h1 { line-height: 1.45; }
 .mk-home-line.is-friend > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mk-home-line.is-friend > svg { flex: none; }
 
+/* Messages: a line per chat, then the friends without one */
+.mk-thread { display: flex; align-items: center; gap: 12px; min-height: 64px; box-sizing: border-box; padding: 10px 14px; color: inherit; text-decoration: none; }
+.mk-thread + .mk-thread { border-top: 1px solid var(--nxt-border); }
+.mk-thread:active { background: var(--nxt-inset); }
+.mk-thread-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.mk-thread-copy > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mk-thread strong { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-thread time { flex: none; font-size: 13px; color: var(--mk-muted); font-variant-numeric: tabular-nums; }
+/* "You:" keeps its place; the text beside it has its own direction and is cut at its own end */
+.mk-thread-last { flex: 1; min-width: 0; display: flex; gap: 4px; font-size: 14.5px; color: var(--mk-muted); }
+.mk-thread-last [dir] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-thread .mk-dot { width: 10px; height: 10px; background: var(--nxt-accent); }
+.mk-thread.is-new .mk-thread-last { color: var(--nxt-text); font-weight: 600; }
+
 /* --chat-top and --chat-h: what the keyboard and the offline banner leave free (nxtweek.chat) */
 .mk-page.mk-chat { position: fixed; z-index: 40; inset-inline: 0; top: var(--chat-top, 0px); height: var(--chat-h, 100dvh); min-height: 0; padding: 0; display: flex; flex-direction: column; background: var(--mk-board); }
 .mk-chat-head { flex: none; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 16px 10px; background: var(--nxt-card); box-shadow: 0 1px 0 var(--nxt-border); }
