@@ -1565,8 +1565,9 @@ html:not([lang="ar"]), html:not([lang="ar"]) body { font-family: var(--nxt-font)
     .nxt-composer-mic:hover { color: var(--nxt-text-2); }
     .nxt-icon-button:hover, .nxt-stepper-button:hover:not(:disabled) { background: var(--nxt-inset); color: var(--nxt-text); }
     .nxt-chip:hover { color: var(--nxt-text-2); }
-    .nxt-family-app:hover { background: var(--nxt-inset); }
 }
+/* The shared About card ends with the other Nxt apps; Makdous does not show them. */
+.nxt-family { display: none; }
 
 /* Switches: on iPhone (Safari's native switch) the real iOS switch, with its own haptic; elsewhere the same look drawn here. */
 .mk-switch-input { flex: none; margin-block: 6px; cursor: pointer; }
@@ -1647,6 +1648,10 @@ html:has(.mk-cards), html:has(.mk-cards) body, .mk-page.mk-flat.mk-cards { backg
 .mk-header-row.is-home .mk-title-block { flex: 1; }
 .mk-header-row.is-home .mk-header-actions { margin-inline-end: -5px; }
 .mk-cards .mk-header .mk-title { font-size: 20px; }
+/* The weekday is as small as the date under it, and the bar stands clear of what follows. */
+.mk-home .mk-header .mk-title { font-size: 14px; letter-spacing: 0; }
+.mk-home .mk-header .mk-subtitle { margin-top: 0; }
+.mk-home .mk-header-row.is-home { margin-bottom: 16px; }
 .mk-me-btn { position: relative; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; font: inherit; color: inherit; cursor: pointer; transition: transform .12s ease; }
 .mk-me-btn:active { transform: scale(.94); }
 .mk-me-btn .mk-avatar { width: 100%; height: 100%; font-size: 18px; }
