@@ -12,11 +12,11 @@
 @inject ToastService Toasts
 
 @* The chat with one friend (IChatService, Chats). It opens from a meal of theirs, which the first message then quotes
-   (?meal=&day=), from their card on Friends and from the line on Home. The screen is exactly as tall as what the keyboard
+   (?meal=&day=), from their card on Friends, from Messages (ChatsPage) and from the line on Home. The screen is exactly as tall as what the keyboard
    leaves free (nxtweek.chat), and the list keeps its place at the bottom by itself (column-reverse). *@
 <div class="mk-page mk-chat" dir="@Loc.Direction" @ref="root">
     <header class="mk-chat-head">
-        <BackButton Fallback="/friends" />
+        <BackButton Fallback="/chat" />
         <a class="mk-chat-who" href="@($"friends?open={Uri.EscapeDataString(Friend)}")">
             <UserAvatar User="@Friend" Name="@Friend" Value="@avatar" Class="is-ink" />
             <h1><bdi>@Friend</bdi></h1>

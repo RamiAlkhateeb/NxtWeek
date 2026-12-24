@@ -1,5 +1,3 @@
-using System.Threading.Tasks;
-
 namespace MealPlanner.Shared.Services;
 
 /// <summary>Whose account this phone uses, and the key that proves it (see <see cref="AccountSession"/>).</summary>

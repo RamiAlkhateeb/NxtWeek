@@ -1,7 +1,5 @@
 using System.Text.Json.Nodes;
-using MealPlanner.Shared.Models;
 using MealPlanner.Shared.Services;
-using Xunit;
 
 namespace MealPlanner.Tests;
 

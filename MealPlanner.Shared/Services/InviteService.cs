@@ -1,5 +1,4 @@
 using System.Net;
-using MealPlanner.Shared.Models;
 
 namespace MealPlanner.Shared.Services;
 
