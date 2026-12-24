@@ -1180,9 +1180,12 @@ window.nxtweek.topbar = (() => {
         if (!h1 || !('IntersectionObserver' in window)) return;
         title.textContent = h1.textContent.trim();
         bar.classList.toggle('has-back', !!document.querySelector('#app .mk-page .mk-header .mk-back'));
+        // Gone means above this line. A small title (the weekday on Home) is less than 20 px high, so its top is still on the screen then.
+        const line = 20;
         observer = new IntersectionObserver(([entry]) => {
-            document.documentElement.classList.toggle('mk-topbar-on', !entry.isIntersecting && entry.boundingClientRect.top < 0);
-        }, { rootMargin: '-20px 0px 0px 0px' });
+            const box = entry.boundingClientRect;
+            document.documentElement.classList.toggle('mk-topbar-on', !entry.isIntersecting && box.height > 0 && box.top < line);
+        }, { rootMargin: `-${line}px 0px 0px 0px` });
         observer.observe(h1);
     };
     let pending = 0;
