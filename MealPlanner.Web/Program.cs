@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using MealPlanner.Shared.Services;
 using MealPlanner.Web;
-using Microsoft.Extensions.DependencyInjection;
 using MealPlanner.Web.Services;
 using Nxt.UI;
 

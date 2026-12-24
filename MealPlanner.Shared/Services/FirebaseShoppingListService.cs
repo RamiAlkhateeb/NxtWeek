@@ -38,7 +38,6 @@ internal static class ShoppingPaths
     /// </summary>
     public static string ItemInList(string shopId, string itemId) => $"{shopId}/items/{itemId}";
     public static string Routes(string owner) => $"users/{Key(owner)}/shoppingRoutes";
-    public static string Dismissed(string owner) => $"users/{Key(owner)}/shoppingDismissed";
     public static string History(string owner) => $"users/{Key(owner)}/shoppingHistory";
     public static string Bought(string owner) => $"users/{Key(owner)}/shoppingBought";
     public static string User(string owner) => $"users/{Key(owner)}";
@@ -101,24 +100,18 @@ public sealed class FirebaseShoppingListService(FirebaseRest db, IShoppingListOw
         await db.PatchAsync(ShoppingPaths.Item(await owner.GetAsync(uid), shopId, itemId),
             new { quantity = Math.Max(1, quantity), usedIn, sourceMeal });
 
-    public async Task DeleteItemAsync(string uid, string shopId, string itemId) =>
-        await db.DeleteAsync(ShoppingPaths.Item(await owner.GetAsync(uid), shopId, itemId));
-
-    public async Task RemoveItemsAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items, IReadOnlyDictionary<string, int>? dismiss = null)
+    public async Task RemoveItemsAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items)
     {
-        // One multi-path write on the user: the items go and their dismissals are kept together.
         var update = new Dictionary<string, object?>();
         foreach (var (shopId, itemId) in items) update[$"shopping/{ShoppingPaths.ItemInList(shopId, itemId)}"] = null;
-        foreach (var (key, amount) in dismiss ?? new Dictionary<string, int>()) update[$"shoppingDismissed/{key}"] = amount;
         if (update.Count > 0) await db.PatchAsync(ShoppingPaths.User(await owner.GetAsync(uid)), update);
     }
 
-    public async Task BuyItemsAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items, IReadOnlyDictionary<string, int> dismiss,
+    public async Task BuyItemsAsync(string uid, IEnumerable<(string ShopId, string ItemId)> items,
         IReadOnlyDictionary<string, ShoppingHistoryEntry> history, IReadOnlyDictionary<string, BoughtItem?>? bought = null)
     {
         var update = new Dictionary<string, object?>();
         foreach (var (shopId, itemId) in items) update[$"shopping/{ShoppingPaths.ItemInList(shopId, itemId)}"] = null;
-        foreach (var (key, amount) in dismiss) update[$"shoppingDismissed/{key}"] = amount;
         foreach (var (key, entry) in history) update[$"shoppingHistory/{key}"] = entry;
         foreach (var (id, item) in bought ?? new Dictionary<string, BoughtItem?>()) update[$"shoppingBought/{id}"] = item;
         if (update.Count > 0) await db.PatchAsync(ShoppingPaths.User(await owner.GetAsync(uid)), update);
@@ -138,16 +131,15 @@ public sealed class FirebaseShoppingListService(FirebaseRest db, IShoppingListOw
         // A staple that was never bought gets an entry of its own, so it stays hidden too.
         await db.PatchAsync($"{ShoppingPaths.History(await owner.GetAsync(uid))}/{FirebaseRest.Key(historyKey)}", new { name, hidden = true });
 
-    public async Task ClearAsync(string uid, IReadOnlyDictionary<string, int> dismiss)
+    public async Task ClearAsync(string uid)
     {
         var host = await owner.GetAsync(uid);
         var shops = ShoppingPaths.Read(await db.GetAsync<Dictionary<string, ShoppingShop>>(ShoppingPaths.List(host)));
         var update = shops.Where(s => s.Items.Count > 0).ToDictionary(s => $"shopping/{s.Id}/items", _ => (object?)null);
-        foreach (var (key, amount) in dismiss) update[$"shoppingDismissed/{key}"] = amount;
         if (update.Count > 0) await db.PatchAsync(ShoppingPaths.User(host), update);
     }
 
-    public async Task RestoreItemsAsync(string uid, IEnumerable<(string ShopId, ShoppingItem Item)> items, IEnumerable<string> undismiss,
+    public async Task RestoreItemsAsync(string uid, IEnumerable<(string ShopId, ShoppingItem Item)> items,
         IReadOnlyDictionary<string, ShoppingHistoryEntry?>? history = null)
     {
         var update = new Dictionary<string, object?>();
@@ -156,18 +148,8 @@ public sealed class FirebaseShoppingListService(FirebaseRest db, IShoppingListOw
             update[$"shopping/{ShoppingPaths.ItemInList(shopId, item.Id)}"] = item;
             update[$"shoppingBought/{item.Id}"] = null;
         }
-        foreach (var key in undismiss) update[$"shoppingDismissed/{key}"] = null;
         foreach (var (key, entry) in history ?? new Dictionary<string, ShoppingHistoryEntry?>()) update[$"shoppingHistory/{key}"] = entry;
         if (update.Count > 0) await db.PatchAsync(ShoppingPaths.User(await owner.GetAsync(uid)), update);
-    }
-
-    public async Task<Dictionary<string, int>> GetDismissedAsync(string uid) =>
-        await db.GetAsync<Dictionary<string, int>>(ShoppingPaths.Dismissed(await owner.GetAsync(uid))) ?? new();
-
-    public async Task UndismissAsync(string uid, IEnumerable<string> keys)
-    {
-        var update = keys.Distinct().ToDictionary(k => k, _ => (object?)null);
-        if (update.Count > 0) await db.PatchAsync(ShoppingPaths.Dismissed(await owner.GetAsync(uid)), update);
     }
 }
 

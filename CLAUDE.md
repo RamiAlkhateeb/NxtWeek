@@ -21,7 +21,7 @@ dotnet test MealPlanner.Tests
 
 There is no npm and no bundler. Nutrition maths (targets, totals, and later suggestions and
 shopping quantities) lives in `MealPlanner.Shared/Nutrition` as pure static code with tests. Bootstrap is vendored under
-`wwwroot/lib` but the app is styled almost entirely by
+`wwwroot/lib` (only `bootstrap.min.css`, the one file the app loads) but the app is styled almost entirely by
 `MealPlanner.Web/wwwroot/css/app.css`.
 
 ## Translation — the one rule that matters
@@ -54,8 +54,7 @@ CSS uses logical alignment (`text-align: start`), never `right`.
 Firebase Realtime Database is the **source of truth**, reached over its REST API
 with an `HttpClient` that carries the account's token (`AuthHandler`, see Accounts). Every service reaches it through `FirebaseRest` (`Key` escapes a path key; `Get`,
 `Put`, `Patch`, `Delete` throw on failure, `Try…` return false or null; multi-path `Patch` on a parent or `""` for changes
-that must happen together; `GetWithETagAsync` / `TryPutIfMatchAsync` for a write that must not overwrite a change made
-meanwhile). Do not build database URLs or call `HttpClient` for the database anywhere else. The offline cache (below) is a convenience only — never treat
+that must happen together). Do not build database URLs or call `HttpClient` for the database anywhere else. The offline cache (below) is a convenience only — never treat
 it as authoritative.
 
 Identity keys in `localStorage` (do **not** rename these; they are live user data):

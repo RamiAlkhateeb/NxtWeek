@@ -17,7 +17,6 @@
 @inject ToastService Toasts
 @inject INutritionStore NutritionStore
 @inject IMealImageService MealImages
-@inject IUserService UserService
 @inject LiveWatch Live
 @inject IJSRuntime JS
 @inject UndoService Undo
@@ -903,7 +902,6 @@
     private async Task BuyAsync(ShoppingShop shop, ShoppingItem item)
     {
         _ = BuzzAsync();
-        var dismiss = new Dictionary<string, int>();
         var key = ShoppingHistory.Key(item.Name);
         var before = history.GetValueOrDefault(key);
         var now = DateTime.UtcNow;
@@ -914,8 +912,8 @@
         shop.Items.Remove(item.Id);                                // optimistic: the row goes at once
         if (trip is not null) { trip.Bought.Add(item.Id); _ = SaveTripAsync(); }
         StateHasChanged();
-        if (await ChangeAsync(() => ShoppingListService.BuyItemsAsync(uid, [(shop.Id, item.Id)], dismiss, recorded, purchases)))
-            OfferUndo(Loc.T("nut_item_bought", item.Name), [(shop.Id, item)], dismiss.Keys.ToList(),
+        if (await ChangeAsync(() => ShoppingListService.BuyItemsAsync(uid, [(shop.Id, item.Id)], recorded, purchases)))
+            OfferUndo(Loc.T("nut_item_bought", item.Name), [(shop.Id, item)],
                 new Dictionary<string, ShoppingHistoryEntry?> { [key] = before },
                 () => { if (trip?.Bought.Remove(item.Id) == true) _ = SaveTripAsync(); });
         else if (trip?.Bought.Remove(item.Id) == true) _ = SaveTripAsync();
@@ -932,7 +930,7 @@
                        ?? await Stores.GetOrAddDefaultAsync(uid, Loc["ai_plan_default_shop_name"]);
             await UnfoldAsync([shop.Id]);
             var key = ShoppingHistory.Key(item.Name);
-            await ShoppingListService.RestoreItemsAsync(uid, [(shop.Id, item)], [], new Dictionary<string, ShoppingHistoryEntry?>
+            await ShoppingListService.RestoreItemsAsync(uid, [(shop.Id, item)], new Dictionary<string, ShoppingHistoryEntry?>
                 { [key] = ShoppingHistory.TakeBack(history.GetValueOrDefault(key), purchase.Before, purchase.BoughtAtUtc) });
         });
         if (!ok) return;
@@ -1007,8 +1005,8 @@
     {
         confirmClear = false;
         var removed = AllItems.Select(x => (x.Shop.Id, x.Item)).ToList();
-        if (await ChangeAsync(() => ShoppingListService.ClearAsync(uid, new Dictionary<string, int>())))
-            OfferUndo(Loc["nut_clear_list_done"], removed, []);
+        if (await ChangeAsync(() => ShoppingListService.ClearAsync(uid)))
+            OfferUndo(Loc["nut_clear_list_done"], removed);
     }
 
     private void OpenEdit(ShoppingShop shop, ShoppingItem item)
@@ -1074,16 +1072,16 @@
     private async Task RemoveAsync(ShoppingShop shop, ShoppingItem item)
     {
         if (await ChangeAsync(() => ShoppingListService.RemoveItemsAsync(uid, [(shop.Id, item.Id)])))
-            OfferUndo(Loc.T("nut_item_removed", item.Name), [(shop.Id, item)], []);
+            OfferUndo(Loc.T("nut_item_removed", item.Name), [(shop.Id, item)]);
     }
 
-    private void OfferUndo(string text, List<(string ShopId, ShoppingItem Item)> items, List<string> undismiss,
+    private void OfferUndo(string text, List<(string ShopId, ShoppingItem Item)> items,
         IReadOnlyDictionary<string, ShoppingHistoryEntry?>? historyBefore = null, Action? undone = null)
     {
         Toasts.Hide();
         Undo.Offer(text, async () =>
         {
-            if (!await ChangeAsync(() => ShoppingListService.RestoreItemsAsync(uid, items, undismiss, historyBefore))) throw new InvalidOperationException();
+            if (!await ChangeAsync(() => ShoppingListService.RestoreItemsAsync(uid, items, historyBefore))) throw new InvalidOperationException();
             undone?.Invoke();
             await InvokeAsync(StateHasChanged);
         });

@@ -1,5 +1,3 @@
-using System;
-
 namespace MealPlanner.Shared.Models;
 
 public class WeeklyPlanEntry

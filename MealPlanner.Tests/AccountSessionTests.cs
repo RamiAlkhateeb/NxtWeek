@@ -1,7 +1,5 @@
 using System.Net;
-using System.Text.Json;
 using System.Text.Json.Nodes;
-using MealPlanner.Shared.Models;
 using MealPlanner.Shared.Offline;
 using MealPlanner.Shared.Services;
 

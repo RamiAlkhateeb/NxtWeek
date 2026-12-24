@@ -17,9 +17,6 @@ public sealed class GestureTips(IJSRuntime js)
 
     private HashSet<string>? seen;
 
-    /// <summary>False until the seen list has been read, so no tip flashes for someone who has seen it.</summary>
-    public bool IsLoaded => seen is not null;
-
     public event Action? Changed;
 
     public async Task LoadAsync()
@@ -33,6 +30,7 @@ public sealed class GestureTips(IJSRuntime js)
         catch { seen = new(); }
     }
 
+    /// <summary>False until the seen list has been read, so no tip flashes for someone who has seen it.</summary>
     public bool ShouldShow(string id) => seen is not null && !seen.Contains(id);
 
     /// <summary>The first of <paramref name="ids"/> still to show, or null.</summary>

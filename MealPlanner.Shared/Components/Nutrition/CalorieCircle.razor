@@ -4,7 +4,7 @@
 @if (DialOnly) { @Dial }
 else
 {
-    <button type="button" id="@Id" class="mk-cal @Class" aria-haspopup="dialog" aria-label="@Label" @onclick="OnTap">
+    <button type="button" id="@Id" class="mk-cal" aria-haspopup="dialog" aria-label="@Label" @onclick="OnTap">
         @if (!string.IsNullOrEmpty(Caption)) { <span class="mk-cal-caption" aria-hidden="true">@Caption</span> }
         @Dial
     </button>
@@ -37,7 +37,6 @@ else
     [Parameter] public string? Text { get; set; }
     /// <summary>Above the circle, such as the weekday.</summary>
     [Parameter] public string? Caption { get; set; }
-    [Parameter] public string Class { get; set; } = "";
     [Parameter] public EventCallback OnTap { get; set; }
 
     private string C => N(Size / 2.0);

@@ -162,14 +162,6 @@
     </div>
 </NxtBottomSheet>
 
-<MealIngredientsSheet IsOpen="@(ingredientsMeal is not null)"
-                      MealName="@(ingredientsMeal?.Name ?? "")"
-                      ImageUrl="@(ingredientsMeal is null ? null : MealImages.GetImageUrl(ingredientsMeal))"
-                      MealType="ingredientsMeal?.MealType"
-                      Ingredients="ingredientsMeal?.Ingredients"
-                      SideDishes="ingredientsMeal?.SideDishes"
-                      OnDismiss="() => ingredientsMeal = null" />
-
 @code {
     [SupplyParameterFromQuery(Name = "create")]
     public bool CreateRequested { get; set; }
@@ -205,7 +197,6 @@
     private DayTotals? pickBudget;
     private bool showDayPicker;
     private MealCatalogItem? browseMeal;
-    private MealCatalogItem? ingredientsMeal;
     private string confirmMessage = "";
     private bool showNewMeal;
     private string newMealName = "";

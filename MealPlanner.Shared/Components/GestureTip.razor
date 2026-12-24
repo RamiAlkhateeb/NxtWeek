@@ -18,7 +18,7 @@
 @code {
     [Parameter, EditorRequired] public string Id { get; set; } = "";
     [Parameter, EditorRequired] public string Text { get; set; } = "";
-    /// <summary>"swipe", "hold", "drag" or "tap": which motion the hand shows.</summary>
+    /// <summary>"swipe", "drag" or "tap": which motion the hand shows.</summary>
     [Parameter] public string Kind { get; set; } = "tap";
     [Parameter] public EventCallback OnDismissed { get; set; }
 

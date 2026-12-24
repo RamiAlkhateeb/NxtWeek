@@ -14,7 +14,6 @@
     [Parameter] public EventCallback<int> CurrentChanged { get; set; }
     [Parameter] public string? FinishText { get; set; }
     [Parameter] public bool ShowProgress { get; set; } = true;
-    [Parameter] public string ImagePrefix { get; set; } = "images/";
     [Parameter] public EventCallback OnFinish { get; set; }
 
     protected override void OnInitialized()
@@ -27,9 +26,9 @@
     {
         slides =
         [
-            new(Loc["carousel_step1"], $"{ImagePrefix}step1.jpg", Loc["carousel_step1_alt"], Loc.T("carousel_badge", 1)),
-            new(Loc["carousel_step2"], $"{ImagePrefix}step2.jpg", Loc["carousel_step2_alt"], Loc.T("carousel_badge", 2)),
-            new(Loc["carousel_step3"], $"{ImagePrefix}step3.jpg", Loc["carousel_step3_alt"], Loc.T("carousel_badge", 3))
+            new(Loc["carousel_step1"], "images/step1.jpg", Loc["carousel_step1_alt"], Loc.T("carousel_badge", 1)),
+            new(Loc["carousel_step2"], "images/step2.jpg", Loc["carousel_step2_alt"], Loc.T("carousel_badge", 2)),
+            new(Loc["carousel_step3"], "images/step3.jpg", Loc["carousel_step3_alt"], Loc.T("carousel_badge", 3))
         ];
         InvokeAsync(StateHasChanged);
     }

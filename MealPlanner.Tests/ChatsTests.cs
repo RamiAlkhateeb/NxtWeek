@@ -1,10 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using MealPlanner.Shared.Models;
 using MealPlanner.Shared.Nutrition;
 using MealPlanner.Shared.Services;
-using Xunit;
 
 namespace MealPlanner.Tests;
 
