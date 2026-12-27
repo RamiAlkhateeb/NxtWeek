@@ -1,0 +1,50 @@
+@inject HomeScreen HomeScreen
+@inject NavigationManager Nav
+@inject ILocalizationService Loc
+@implements IDisposable
+
+@* In the layout: the guide to the Home Screen and the steps after signing in. Both close when another page opens. The
+   steps wait while something is being finished (setup, an invitation), and come once that is done. *@
+@if (HomeScreen.IsOpen) { <InstallGuide /> }
+else if (nextAt is not null) { <NextStepsSheet /> }
+
+@code {
+    private string? guideAt, nextAt;
+
+    private string Path => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+
+    private static bool IsBusy(string path) => path is "signin" or "setup" or "welcome" || path.StartsWith("invite/") || path.EndsWith("/cook");
+
+    protected override async Task OnInitializedAsync()
+    {
+        HomeScreen.Changed += Refresh;
+        Nav.LocationChanged += OnLocationChanged;
+        Loc.OnLanguageChanged += Refresh;
+        await HomeScreen.LoadAsync();
+        Look();
+    }
+
+    // Where each one opened, so that it closes on the way to another page.
+    private void Look()
+    {
+        guideAt = HomeScreen.IsOpen ? guideAt ?? Path : null;
+        nextAt = HomeScreen.IsNextOpen && !IsBusy(Path) ? nextAt ?? Path : null;
+    }
+
+    private void Refresh() => InvokeAsync(() => { Look(); StateHasChanged(); });
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var path = Path;
+        if (guideAt is not null && guideAt != path) HomeScreen.Close();
+        if (nextAt is not null && nextAt != path && !IsBusy(path)) HomeScreen.CloseNext();
+        Refresh();
+    }
+
+    public void Dispose()
+    {
+        HomeScreen.Changed -= Refresh;
+        Nav.LocationChanged -= OnLocationChanged;
+        Loc.OnLanguageChanged -= Refresh;
+    }
+}

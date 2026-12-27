@@ -37,6 +37,8 @@ builder.Services.AddScoped<IInviteService, InviteService>();
 builder.Services.AddScoped<IHeartService, HeartService>();
 builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddScoped<GestureTips>();
+builder.Services.AddScoped<Offers>();
+builder.Services.AddScoped<HomeScreen>();
 builder.Services.AddScoped<ViewState>();
 builder.Services.AddScoped<IShoppingListOwner, SyncedListOwner>();
 builder.Services.AddScoped<IShoppingListService, FirebaseShoppingListService>();

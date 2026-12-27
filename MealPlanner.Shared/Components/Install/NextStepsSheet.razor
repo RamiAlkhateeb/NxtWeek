@@ -1,0 +1,29 @@
+@inject HomeScreen HomeScreen
+@inject AccountSession Session
+@inject NavigationManager Nav
+@inject ILocalizationService Loc
+
+@* Right after signing in or protecting the account: what to do next on this device. *@
+<NxtBottomSheet IsOpen="true" CssClass="mk-full-sheet" Title="@Loc["next_title"]" OnDismiss="HomeScreen.CloseNext">
+    <div class="mk-sheet-body mk-inst" dir="@Loc.Direction">
+        @if (Session.Email is { } email) { <p>@Loc.T("next_signed_in", NutFormat.Isolate(email))</p> }
+        <ol class="mk-next">
+            @if (HomeScreen.CanAdd)
+            {
+                <li>
+                    <span>@Loc["next_add"]</span>
+                    @if (HomeScreen.Place == "button") { <button type="button" class="mk-btn" @onclick="HomeScreen.AskAsync">@Loc["inst_install"]</button> }
+                    else { <button type="button" class="mk-btn" @onclick="HomeScreen.OpenAsync">@Loc["inst_show"]</button> }
+                </li>
+                @if (HomeScreen.IsIos)
+                {
+                    <li><span>@Loc["next_open"]</span></li>
+                    <li><span>@Loc["next_again"]</span></li>
+                }
+            }
+            else if (HomeScreen.Place == "installed") { <li data-done><span>@Loc["inst_installed"]</span></li> }
+            @if (!HomeScreen.IsPhone) { <li><span>@Loc.T("next_phone", NutFormat.Isolate(new Uri(Nav.BaseUri).Authority))</span></li> }
+        </ol>
+        <button type="button" class="mk-btn is-lg is-block @(HomeScreen.CanAdd ? "is-soft" : "")" @onclick="HomeScreen.CloseNext">@Loc["nut_tip_ok"]</button>
+    </div>
+</NxtBottomSheet>

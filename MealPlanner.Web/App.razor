@@ -3,9 +3,7 @@
 @inject MealPlanner.Shared.Offline.OfflineHandler Outbox
 @inject IUserService UserService
 @inject NavigationManager Nav
-@inject IJSRuntime JS
 @inject ILocalizationService Loc
-@using MealPlanner.Shared.Components
 @using MealPlanner.Shared.Services
 
 @if (isInitializing)
@@ -29,42 +27,10 @@ else
             </LayoutView>
         </NotFound>
     </Router>
-
-    @if (showFirstLaunchWizard)
-    {
-        <div class="welcome-wizard-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcome-wizard-title">
-            <section class="welcome-wizard" dir="@Loc.Direction">
-                <button class="welcome-wizard-close" @onclick="DismissFirstLaunchWizard" aria-label="@Loc["wizard_close"]">✕</button>
-                <div class="welcome-wizard-head">
-                    <h2 id="welcome-wizard-title">@Loc["wizard_title"]</h2>
-                    <p>@Loc.T("wizard_steps", welcomeSlide + 1)</p>
-                </div>
-
-                <AddToHomeCarousel @bind-Current="welcomeSlide" ShowProgress="false" OnFinish="DismissFirstLaunchWizard" />
-
-                <button class="welcome-wizard-skip" @onclick="DismissFirstLaunchWizard">@Loc["wizard_skip"]</button>
-            </section>
-        </div>
-    }
-
-    @if (showIosInstallGuide && !showFirstLaunchWizard)
-    {
-        <div class="ios-home-guide-backdrop" role="presentation">
-            <section class="ios-home-guide" dir="@Loc.Direction" role="dialog" aria-modal="true" aria-labelledby="ios-home-guide-title">
-                <span class="ios-home-guide-icon" aria-hidden="true">📲</span>
-                <h2 id="ios-home-guide-title">@Loc["ios_guide_title"]</h2>
-                <p>@Loc["ios_guide_desc"]</p>
-                <AddToHomeCarousel ShowProgress="true" FinishText="@Loc["ios_guide_gotit"]" OnFinish="DismissIosInstallGuide" />
-            </section>
-        </div>
-    }
 }
 
 @code {
     private bool isInitializing = true;
-    private bool showIosInstallGuide;
-    private bool showFirstLaunchWizard;
-    private int welcomeSlide;
 
     protected override async Task OnInitializedAsync()
     {
@@ -133,28 +99,5 @@ else
     {
         Session.Changed -= OnAccountChanged;
         Nav.LocationChanged -= OnLocationChanged;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            showFirstLaunchWizard = await JS.InvokeAsync<bool>("nxtweek.shouldShowFirstLaunchWizard");
-            showIosInstallGuide = await JS.InvokeAsync<bool>("nxtweek.shouldShowIosInstallGuide");
-            if (showFirstLaunchWizard || showIosInstallGuide) StateHasChanged();
-        }
-    }
-
-    private async Task DismissFirstLaunchWizard()
-    {
-        showFirstLaunchWizard = false;
-        welcomeSlide = 0;
-        await JS.InvokeVoidAsync("nxtweek.markFirstLaunchWizardSeen");
-    }
-
-    private async Task DismissIosInstallGuide()
-    {
-        showIosInstallGuide = false;
-        await JS.InvokeVoidAsync("nxtweek.markIosInstallGuideSeen");
     }
 }

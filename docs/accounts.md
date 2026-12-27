@@ -7,7 +7,7 @@ How Makdous knows whose data is whose (since 4.5), and the few things that are d
 
 - Every phone gets a hidden Firebase account on its first start. Nobody has to do anything, guests included.
 - The first phone that opens an account with 4.5 or later keeps it.
-- "Protect your account" (Settings, or the line on Home) adds an e-mail and a password. They open the account on another
+- "Protect your account" (Settings, or the card on Home once there is something to lose) adds an e-mail and a password. They open the account on another
   phone. "Forgot password" sends an e-mail.
 - The address does not have to be confirmed. The app shows it once and asks whether it is right; a wrong one can be changed
   in Settings, which sends a link to the new address.

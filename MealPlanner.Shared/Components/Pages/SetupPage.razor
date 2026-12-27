@@ -1,5 +1,6 @@
 @page "/setup"
 @page "/welcome"
+@using System.Text.Json
 @using MealPlanner.Shared.Models
 @using MealPlanner.Shared.Services
 @implements IDisposable
@@ -11,7 +12,7 @@
 
 @* First run (and "Run setup again"): goal, about you, meal times, then the daily targets.
    Meal times are preferences and save for everyone. Goal and body data are health data: they are saved
-   only to a signed-in account, never to this device, so a guest is asked to sign in at the end. *@
+   only to a signed-in account, never to this device, so a guest who entered some is asked for an account at the end. *@
 <div class="mk-page mk-setup" dir="@Loc.Direction">
     <header class="mk-header">
         <div class="mk-header-row is-start">
@@ -26,6 +27,7 @@
     else
     {
         <main class="mk-stack mk-setup-body">
+            @if (step == 0) { <WelcomeCard /> }
             @if (step < 3)
             {
                 <div class="mk-setup-progress" role="progressbar" aria-valuemin="1" aria-valuemax="3" aria-valuenow="@(step + 1)" aria-label="@Loc.T("setup_step_of", step + 1)">
@@ -186,8 +188,12 @@
 
     private async Task StartAsync()
     {
-        // Health data needs an account: a guest is asked to sign in, and nothing is stored if they don't.
-        if (isGuest) { showSignIn = true; return; }
+        // Health data needs an account: a guest who entered some is asked for one, and nothing is stored if they don't.
+        if (isGuest)
+        {
+            if (HasEntered) showSignIn = true; else await ContinueAsGuestAsync();
+            return;
+        }
         busy = true;
         error = "";
         try
@@ -197,6 +203,9 @@
         }
         catch { error = Loc["nut_save_error"]; busy = false; }
     }
+
+    // Something else than what the form starts with.
+    private bool HasEntered => JsonSerializer.Serialize(p) != JsonSerializer.Serialize(new NutritionProfile());
 
     private async Task ContinueAsGuestAsync()
     {

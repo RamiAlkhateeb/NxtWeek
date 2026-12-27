@@ -1,4 +1,5 @@
 @page "/settings"
+@page "/settings/install"
 @using MealPlanner.Shared.Models
 @using MealPlanner.Shared.Services
 @inject IAuthService Auth
@@ -9,6 +10,7 @@
 @inject ToastService Toasts
 @inject INutritionStore NutritionStore
 @inject NavigationManager Nav
+@inject HomeScreen HomeScreen
 @implements IDisposable
 
 @* Three groups: You (meal times, tracking, Ramadan mode), App (language, look, install, Advanced with the
@@ -69,10 +71,10 @@
             </div>
         </section>
 
-        <a class="mk-set-link" href="settings/install">
+        <button type="button" class="mk-set-link" aria-haspopup="dialog" @onclick="HomeScreen.OpenAsync">
             <span class="mk-set-link-copy"><strong>@Loc["settings_install_title"]</strong><span>@Loc["settings_install_desc"]</span></span>
             <svg class="i mk-chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-        </a>
+        </button>
 
         <section class="mk-set-card is-flush">
             <button class="mk-set-toggle" aria-expanded="@showAdvanced" @onclick="() => showAdvanced = !showAdvanced">
@@ -157,6 +159,11 @@
       currentUsername = profile?.Username ?? "";
     }
     catch { /* offline: the cards show the defaults */ }
+  }
+
+  // /settings/install, where the guide had a page of its own before 4.9, opens it here.
+  protected override async Task OnAfterRenderAsync(bool firstRender) {
+    if (firstRender && new Uri(Nav.Uri).AbsolutePath.EndsWith("/settings/install", StringComparison.OrdinalIgnoreCase)) await HomeScreen.OpenAsync();
   }
 
   private async Task SetThemeAsync(string value) {

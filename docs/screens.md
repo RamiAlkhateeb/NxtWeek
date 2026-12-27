@@ -194,7 +194,7 @@ settings shell: a stack of white rounded cards, each with an emoji + title + des
 4. **Appearance** (🌓): segmented control — System · Light · Dark.
 5. **AI Assistant** (✨): Gemini API key (password field) with "get a free key" link, model dropdown with a
    refresh icon button, save button.
-6. **Install on home screen** (📲): link to the illustrated install guide.
+6. **Install on home screen** (📲): opens the Home Screen guide.
 7. **About:** app logo, name, short description, version, developer link, and a "More apps" row of the
    sibling apps with their logos.
 
@@ -202,13 +202,16 @@ settings shell: a stack of white rounded cards, each with an emoji + title + des
 
 ### 2.7 Secondary screens
 
-**Install guide** (`/settings/install`) — header 📲; a 3-step **screenshot carousel** (phone screenshots
-with a step badge and caption "Tap the share button" → "Add to Home Screen" → "Add"), Back/Next buttons and
-"Step 1 of 3" progress; below it a "works on Android and iPhone/iPad" card and a green tip card.
+**Home Screen guide** (a bottom sheet, from Settings, the offer on Home and the steps after signing in): the taps for this
+browser, each with its icon; on iOS 27 a recording with numbered steps below it. Where the browser can install the app
+itself, one "Install" button.
 
-**First-launch install wizard** — modal over the first screen: close ✕, title "Add Makdous to your home
-screen", the same carousel, "Skip setup for now". On iOS Safari a separate smaller sheet shows a looping
-GIF explaining "Share → Add to Home Screen" with Replay / Got it.
+**Offers on Home**: one card below the days, either "Keep Makdous one tap away" (Install / Show me how) or "Keep your plan
+safe" (Protect account, I already have an account), each with "Not now".
+
+**What to do next** (a bottom sheet right after signing in): only the steps that apply to this device.
+
+**First start of the app on an iPhone's Home Screen**: a card on top, "Already have a plan?", with "Sign in".
 
 **Account** (`/signin`) — one form on a plain surface: "Protect your account" (e-mail, password), "Sign in", or "New
 password" (e-mail only). A phone that lost its account reads why and can start new. See `accounts.md`.
@@ -235,7 +238,7 @@ reset page. Safe to ignore when redesigning.
 2. **Inconsistent density:** Week and Friends are dense; Shopping and Settings are airy.
 3. **Illustrations are generic:** all meals of one kind share the same plate image; no photography.
 4. **Too many equally weighted icon buttons** on Week and Meals cards.
-5. **No onboarding/first-run content** beyond the install wizard: an empty new account auto-fills two
+5. **No onboarding/first-run content** beyond the setup: an empty new account auto-fills two
    weeks with random meals, which can feel surprising.
 6. **Month view and meal details are orphaned** — decide whether to bring them back (e.g. a month toggle on Week).
 7. **Emoji + line icons mix** in headers and chips.

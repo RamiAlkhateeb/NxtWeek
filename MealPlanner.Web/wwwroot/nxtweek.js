@@ -1,33 +1,4 @@
 window.nxtweek = {
-  shouldShowIosInstallGuide() {
-    const storageKey = 'nxtweek.iosInstallGuideSeen';
-    const isIos = this.isIosDevice();
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches
-      || window.navigator.standalone === true;
-
-    return isIos && !isStandalone && !this.isInvite() && localStorage.getItem(storageKey) !== 'true';
-  },
-  // Somebody who opens an invitation sees the invitation; how to install waits for the next start.
-  isInvite: () => location.pathname.startsWith('/invite/'),
-  isIosDevice() {
-    const userAgent = navigator.userAgent || '';
-    return /iPad|iPhone|iPod/.test(userAgent)
-      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  },
-  markIosInstallGuideSeen() {
-    localStorage.setItem('nxtweek.iosInstallGuideSeen', 'true');
-  },
-  shouldShowFirstLaunchWizard() {
-    const storageKey = 'nxtweek.firstLaunchWizardSeen';
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches
-      || window.navigator.standalone === true;
-    // Already installed / running as an app: no point showing install steps.
-    if (isStandalone || this.isInvite()) return false;
-    return localStorage.getItem(storageKey) !== 'true';
-  },
-  markFirstLaunchWizardSeen() {
-    localStorage.setItem('nxtweek.firstLaunchWizardSeen', 'true');
-  },
   goBack(fallback) {
     if (window.history.length > 1) window.history.back();
     else window.location.href = fallback || '/';
@@ -93,8 +64,8 @@ window.nxtweek = {
   const vh = () => window.innerHeight;
   const halfH = () => Math.round(vh() * 0.6);
   const fullH = sheet => Math.min(sheet.scrollHeight, Math.round(vh() * 0.9));
-  // The meal panel is short and its main button must show, so it never rests at half height.
-  const restsAtHalf = sheet => sheet.scrollHeight > vh() * 0.75 && !sheet.classList.contains('mk-meal-sheet');
+  // The meal panel is short and its main button must show, and a guide is read as a whole: they never rest at half height.
+  const restsAtHalf = sheet => sheet.scrollHeight > vh() * 0.75 && !sheet.matches('.mk-meal-sheet, .mk-full-sheet');
   const ease = 'cubic-bezier(.2,.9,.3,1)';
   const animate = (sheet, on) => {
     sheet.style.transition = on && !reduce() ? `translate .3s ${ease}, max-height .3s ${ease}` : 'none';
@@ -341,7 +312,7 @@ window.nxtweek.turn = name => new Promise(resolve => {
 // Another account opens on this phone, or this one leaves it: everything kept of it goes, so nobody finds it later.
 // The language, the look and the gesture tips are the phone's own and stay. The Gemini key is a person's, so it goes.
 window.nxtweek.forgetAccount = () => {
-    const mine = ['nxt.ai.key', 'nxtweek.geminiApiKey', 'nxtweek.shell', 'nxtweek.heartsSeen', 'nxtweek.shopTrip', 'nxtweek.shopCollapsed', 'nxtweek.photoOwnerCode', 'nxtweek.protectSeen'];
+    const mine = ['nxt.ai.key', 'nxtweek.geminiApiKey', 'nxtweek.shell', 'nxtweek.heartsSeen', 'nxtweek.shopTrip', 'nxtweek.shopCollapsed', 'nxtweek.photoOwnerCode'];
     for (const key of Object.keys(localStorage))
         if (mine.includes(key) || key.startsWith('nxtweek.offline.')) localStorage.removeItem(key);
 };
@@ -1039,7 +1010,7 @@ window.nxtweek.shell = (() => {
                     const shell = document.querySelector('#app .app-shell');
                     if (!shell || document.querySelector('.nxt-sheet-backdrop, .mk-pop') || !document.querySelector('#app .mk-home')) return;
                     const copy = shell.cloneNode(true);
-                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-friend, .mk-home-msgs, .mk-cal-arc, .mk-drag-ghost')
+                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-friend, .mk-home-msgs, .mk-offer, .mk-welcome, .mk-cal-arc, .mk-drag-ghost')
                         .forEach(n => n.remove());
                     copy.querySelectorAll('.mk-health').forEach(n => { n.textContent = '\u00a0'; });
                     copy.querySelectorAll('img[src^="data:"]').forEach(n => n.removeAttribute('src'));

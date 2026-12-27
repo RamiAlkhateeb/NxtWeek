@@ -159,12 +159,12 @@
                 @if (!isLoading && !loadError) { @Circle(Today, 34, 5) }
             </div>
         </div>
-        @* One line each, only when they apply: an account that still needs its e-mail, new hearts from friends, the Sunday review, and the minutes to iftar in Ramadan mode. *@
-        @if (!isLoading && accountLine is { } todo)
+        @* One line each, only when they apply: an account that another phone took, new hearts from friends, the Sunday review, and the minutes to iftar in Ramadan mode. *@
+        @if (!isLoading && Session.State == AccountState.Taken)
         {
-            <a class="mk-home-line is-account is-friend" href="@(todo == "acc_line_taken" ? "signin?mode=signin" : "signin")" @onclick="AccountLineOpened">
+            <a class="mk-home-line is-account is-friend" href="signin?mode=signin">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-                <span>@Loc[todo]</span>
+                <span>@Loc["acc_line_taken"]</span>
                 <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
         }
         @if (!isLoading && newHearts.Count > 0)
@@ -212,6 +212,7 @@
     {
         var next = held is { } h && h.Date == Today ? h.Slot : DayStatus.NextMeal(days.GetValueOrDefault(Today), prefs);
         <main class="mk-days">
+            <WelcomeCard />
             <section class="mk-daycard" aria-label="@Loc["nut_today"]">
                 @DaySummary("sum-today", true)
                 @foreach (var slot in Slots)
@@ -239,8 +240,12 @@
                     </div>
                 </section>
             }
+            <OfferCard Made="Made" />
         </main>
     };
+
+    // What there is to lose with the phone: meals planned in the weeks on hand, and meals I added.
+    private int Made => days.Values.Sum(d => d.Slots.Values.Count(e => e is not null)) + catalog.Values.Count(m => m.CreatedBy == uid && !m.IsArchived);
 
     // What is left of the day and how many of its meals are eaten; a tap opens the day's panel. What is left comes from body
     // data: the copy of the screen kept for the next start leaves it out (.mk-health, nxtweek.shell), and offline without
@@ -425,30 +430,6 @@
     private HashSet<string> friendKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IAsyncDisposable> friendWatches = new();
 
-    // An account with a name has friends and weeks in it, but without an e-mail it is lost with the phone. Opened once, the
-    // line stays away for a week. An account that another phone took has to be signed in to.
-    private const string ProtectSeenKey = "nxtweek.protectSeen";
-    private string? accountLine;
-
-    private async Task CheckAccountAsync()
-    {
-        try
-        {
-            if (Session.State == AccountState.Taken) accountLine = "acc_line_taken";
-            else if (Session.State == AccountState.Ready && Session.Email is null && !uid.StartsWith("guest_", StringComparison.Ordinal)
-                     && !(DateOnly.TryParseExact(await JS.InvokeAsync<string?>("localStorage.getItem", ProtectSeenKey), "yyyy-MM-dd", out var seen) && Today.DayNumber - seen.DayNumber < 7))
-                accountLine = "acc_line_protect";
-            else accountLine = null;
-            await InvokeAsync(StateHasChanged);
-        }
-        catch { /* Settings says it too */ }
-    }
-
-    private async Task AccountLineOpened()
-    {
-        try { await JS.InvokeVoidAsync("localStorage.setItem", ProtectSeenKey, Today.ToString("yyyy-MM-dd")); } catch { }
-    }
-
     // Chats with a message I have not seen; requests and these are what the menu and the tab count.
     private List<UnreadChat> newChats = new();
     private const int MaxMessageRows = 3;
@@ -500,7 +481,7 @@
         catch { /* shown next time */ }
     }
 
-    private void AccountChanged() => _ = CheckAccountAsync();
+    private void AccountChanged() => InvokeAsync(StateHasChanged);
 
     private async Task WatchFriendsAsync()
     {
@@ -737,7 +718,6 @@
         }
 
         Session.Changed += AccountChanged;
-        _ = CheckAccountAsync();
         _ = LoadHeartsAsync();
         _ = LoadChatsAsync();
         await CheckReviewAsync();

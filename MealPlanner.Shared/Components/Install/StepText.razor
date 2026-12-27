@@ -1,0 +1,6 @@
+@* A step with the names of its buttons in bold. In the text they stand between asterisks. *@
+@foreach (var (part, number) in Text.Split('*').Select((part, number) => (part, number))) { if (number % 2 == 1) { <b>@part</b> } else { @part } }
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+}
