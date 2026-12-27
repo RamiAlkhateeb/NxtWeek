@@ -66,6 +66,9 @@ nxtweek.session        # the phone's Firebase account: uid, tokens, e-mail. Losi
 nxtweek.protected      # the database rules are in place (looked up again at every start)
 nxtweek.language       # "ar" | "en" | "de"
 nxtweek.theme
+nxtweek.installOffer   # first visit, number of no's and the last one, for the offer to add the app to the Home Screen
+nxtweek.accountOffer   # number of no's and the last one, for the offer to protect the account
+nxtweek.offerAnswered  # the day either was answered
 ```
 
 | Data | Path |
@@ -113,8 +116,8 @@ a chat with a new message). Beside it are the weekday and the date; `ViewState.M
 calorie circle at the other end are raised buttons (`--mk-raised`, flat while pressed or while the menu is open). Which tab a deeper screen belongs to is written twice, in
 `BottomNav.TabChildren` and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
-save for everyone; goal and body data are saved only for a signed-in user, so a guest who declines to sign in
-continues with the default targets. Settings is grouped as You, App and Account; the picture, body data
+save for everyone; goal and body data are saved only for a signed-in user. A guest who entered some is asked for an account
+at the end, one who changed nothing is not, and without one the default targets apply. Settings is grouped as You, App and Account; the picture, body data
 and targets are on Profile (`/settings/profile`), not in Settings.
 
 Home (`/`) and Week (`/week`) are one component, `PlanPage`, so they share data and sheets and switching is instant; it draws
@@ -248,7 +251,7 @@ so an empty chat says not to send secrets.
 (`IUserService.BecomeFriendsAsync`; the rules check the code); without it, it sends a normal friend request. Somebody new picks a username on that page
 and goes on to the setup; the link's language counts only on a phone that never chose one. An iPhone opens links in Safari,
 which does not share data with the home-screen app, so the page also offers to copy the link, and the add box on Friends
-takes a pasted one. `/invite` has no tab bar, and the install guides wait for the next start. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
+takes a pasted one. `/invite` has no tab bar, and the steps after signing in wait until it is done. The protein challenge shows when you and a friend both share; each side publishes just its protein-day count
 (`FriendShare.ProteinDays`). Sync (`ISyncService`) links one friend at a time: the one asked accepts after a confirmation, and
 their meals from today on become the requester's (`SyncMerge.Adopt`). From then on `DayPlanService` mirrors every change to a
 catalog meal on a day from today on into the partner's day (`SyncMerge.Mirror`). Servings, eaten, skipped, meal prep,
@@ -281,7 +284,7 @@ Since 4.5 every phone has a Firebase account without knowing it (anonymous sign-
 `AccountSession` creates it on the first start, claims the account on the phone (`authUsers/{uid}` and `owners/{key}` in one
 patch; the first phone wins; one tab at a time, `nxtweek.turn`) and hands out the token, which `AuthHandler` (under `OfflineHandler`) adds as `auth=` to
 requests for the database, and only those. The photo worker gets it as `token` and uses it for its own reads.
-"Protect your account" (`SignInPage`, `AccountCard` in Settings) links an e-mail and password to that same account; the
+"Protect your account" (`SignInPage`; `AccountCard` in Settings, and the offer on Home, see below) links an e-mail and password to that same account; the
 address stays with Firebase and is never written into the database. Nobody has to confirm it: the page shows it once and asks
 whether it is right, before it is used. Mails are sent only for a new password and for a change of address. `/signin` also signs in and sends the mail for a new
 password; `?mode=signin`, `?return=`, and `?away=1` when the database turned the phone away. States: `Ready`, `Taken`
@@ -302,6 +305,33 @@ one's own name. Writes that touch two accounts go in one patch, and lists that o
 
 > Running the app locally talks to the **production** database. Seeding in
 > particular writes new catalog rows to it. Keep that in mind before `dotnet run`.
+
+## The Home Screen and the account: two offers
+
+A new visitor sees neither. `OfferCard`, the last card on Home, shows at most one of them, and which one is decided by pure,
+tested code that gets today's date (`HomeOffers.Pick`, `InstallOffer`, `AccountOffer`; `OfferTests`); `Offers` keeps the
+answers on the device.
+
+- **Home Screen**: on a phone that can add the app and doesn't have it, once something is planned, after signing in, or on
+  another day than the first visit. After "Not now" once more after 7 days, then never.
+- **Account** (the same "Protect your account" as in Settings): without an e-mail, with three meals planned or added, or one
+  and another day. After "Not now" once more after 14 days, then never.
+- After an answer the other one waits for the next day. When both are due, an iPhone gets the account first, because the app
+  on its Home Screen has its own storage and starts empty; everything else gets the Home Screen first. A card that is
+  showing is not swapped for the other. Who used the app before 4.9 is no new visitor, and closing the old guide or
+  opening the old line on Home was a first no (`HomeOffers.Begin`).
+
+Nothing about installing or accounts opens by itself, with one exception: right after signing in or protecting the account,
+`NextStepsSheet` lists what is left to do on this device, or stays away when there is nothing. It waits while `/setup` or
+an invitation is being finished. `WelcomeCard` is on top of the setup and Home in the app on an iPhone's Home Screen while
+it is signed out and empty, until "Not now".
+
+There is one guide, `InstallGuide` (opened from the offer, the steps and Settings; `/settings/install` opens it too). `wwwroot/install.js`
+(`nxtweekInstall`, in `<head>`, since the browser may hand over its install question before the app starts) says which
+browser this is (`HomeScreen.Place`): Safari 27 (lines icon), 26 (three dots), older (Share), iPad, Chrome or another browser
+on iOS, a page opened inside another app, or a browser that can ask itself. That question may only be asked straight from a tap
+(`HomeScreen.AskAsync`), and once. Only Safari 27 has a recording (`install/iphone.mp4`, `iphone.jpg`, `InstallFilm`): when it
+changes, change the seconds in `InstallFilm.Steps` too. `HomeScreenHost` in the layout shows the guide and the steps.
 
 ## Meal details
 
@@ -426,7 +456,7 @@ It should also behave like one (3.22, `nxtweek.js`):
   get it from a click listener, and swipes from `swipeRows`' touchend.
 
 The 2.0 redesign (see `docs/REDESIGN.md`) lives in `MealPlanner.Web/wwwroot/css/mk.css` (`mk-*` classes, loaded after `app.css`); new UI should use those
-classes. `app.css` only keeps what the remaining legacy pages (install) still use.
+classes. `app.css` only keeps the colour tokens and what is shared by every page.
 
 Originally styled to match the sibling `../Syrian-Radio` *player* (its light theme, not its
 dark Ninar page): light grey page (`#f7f7f9`), white cards with ~28px radius,

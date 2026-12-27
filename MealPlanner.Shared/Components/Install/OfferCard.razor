@@ -1,0 +1,76 @@
+@inject Offers Offers
+@inject HomeScreen HomeScreen
+@inject AccountSession Session
+@inject ToastService Toasts
+@inject ILocalizationService Loc
+@implements IDisposable
+
+@* Offers to protect the account, or to put the app on the phone's Home Screen; when, is in HomeOffers. It is below
+   everything else on Home, so nothing moves when it comes. *@
+@switch (Offer)
+{
+    case HomeOffer.HomeScreen:
+        <section class="mk-daycard mk-offer" aria-labelledby="offer-title">
+            <img src="icon-192.png" alt="" width="44" height="44" />
+            <div>
+                <h2 id="offer-title">@Loc["offer_install_title"]</h2>
+                <p>@Loc["offer_install_text"]</p>
+            </div>
+            <div class="mk-offer-actions">
+                @if (HomeScreen.Place == "button") { <button type="button" class="mk-btn" @onclick="HomeScreen.AskAsync">@Loc["inst_install"]</button> }
+                else { <button type="button" class="mk-btn" aria-haspopup="dialog" @onclick="HomeScreen.OpenAsync">@Loc["inst_show"]</button> }
+                <button type="button" class="mk-link-btn is-quiet" @onclick="@(() => LaterAsync(Offers.RefuseInstallAsync, "offer_install_later"))">@Loc["nut_not_now"]</button>
+            </div>
+        </section>
+        break;
+    case HomeOffer.Account:
+        <section class="mk-daycard mk-offer" aria-labelledby="offer-title">
+            <span class="mk-offer-icon"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+            <div>
+                <h2 id="offer-title">@Loc["offer_account_title"]</h2>
+                <p>@Loc["offer_account_text"]</p>
+            </div>
+            <div class="mk-offer-actions">
+                <a class="mk-btn" href="signin">@Loc["acc_protect"]</a>
+                <button type="button" class="mk-link-btn is-quiet" @onclick="@(() => LaterAsync(Offers.RefuseAccountAsync, "offer_account_later"))">@Loc["nut_not_now"]</button>
+                <a class="mk-link-btn" href="signin?mode=signin">@Loc["acc_have"]</a>
+            </div>
+        </section>
+        break;
+}
+
+@code {
+    /// <summary>How many meals somebody has planned or added.</summary>
+    [Parameter] public int Made { get; set; }
+
+    /// <summary>Until it is known whether this phone has its account, the card would come and go.</summary>
+    private bool ready;
+
+    // An account that somebody has to sign in to first (Taken, Locked, Expired) has a line of its own at the top.
+    private HomeOffer Offer => ready && Session.State is AccountState.Ready or AccountState.Unknown
+        ? Offers.Next(HomeScreen.CanAdd, HomeScreen.IsIos, Session.State == AccountState.Ready, Session.Email is not null, Made)
+        : HomeOffer.None;
+
+    protected override async Task OnInitializedAsync()
+    {
+        HomeScreen.Changed += Refresh;
+        Session.Changed += Refresh;
+        await HomeScreen.LoadAsync();
+        await Session.EnsureAsync();
+        ready = true;
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private async Task LaterAsync(Func<Task> refuse, string note)
+    {
+        await refuse();
+        Toasts.Show(Loc[note]);
+    }
+
+    public void Dispose()
+    {
+        HomeScreen.Changed -= Refresh;
+        Session.Changed -= Refresh;
+    }
+}

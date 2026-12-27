@@ -10,6 +10,7 @@
 @inject ILocalizationService Loc
 @inject ToastService Toasts
 @inject Nxt.UI.Ai.AiSettingsService Ai
+@inject HomeScreen HomeScreen
 
 @* /settings/recover is where a plan was opened by username before 4.5. *@
 @* The three things one does with an e-mail: protect the account of this phone, open one that has an e-mail, and ask for a
@@ -200,9 +201,11 @@
                     await Session.ProtectAsync(email, password);
                     Nav.NavigateTo(ReturnPath, replace: true);
                     Toasts.Show(Loc["acc_protected_toast"]);
+                    await HomeScreen.SignedInAsync(restarts: false);
                     break;
                 case Mode.SignIn:
                     if (!await Session.SignInAsync(email, password, MayLeaveAsync)) { asksToLeave = true; break; }
+                    await HomeScreen.SignedInAsync(restarts: true);
                     // Another account's plan may be in memory: start again.
                     Nav.NavigateTo(ReturnPath, forceLoad: true, replace: true);
                     return; // still busy until the page is gone

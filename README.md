@@ -64,7 +64,7 @@ Settings currently contains:
 
 - Current user profile and username (choose / rename a username).
 - Protect the account with an e-mail and password, sign in on another phone, change the e-mail or password.
-- Add-to-home-screen install guide for iPhone/iPad and Android.
+- Add the app to the Home Screen: a guide for each browser on iPhone and iPad, the browser's own question on Android.
 - Shopping list and weekly-plan management from their own tabs.
 
 The Settings UI talks to service interfaces rather than Firebase directly. Accounts are described in [docs/accounts.md](docs/accounts.md).
@@ -80,7 +80,7 @@ The Settings UI talks to service interfaces rather than Firebase directly. Accou
 | `/meal/{mealId}/cook` | Cooking mode |
 | `/shopping` | Shopping list by store |
 | `/settings` | Settings / profile |
-| `/settings/install` | Add-to-home-screen guide (Android + iPhone) |
+| `/settings/install` | Settings with the Home Screen guide open |
 | `/friends` | Friends, friend requests, and discovering other app users |
 | `/signin` | Protect the account, sign in, ask for a new password |
 

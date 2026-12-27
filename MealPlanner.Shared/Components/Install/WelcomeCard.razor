@@ -1,0 +1,30 @@
+@inject HomeScreen HomeScreen
+@inject AccountSession Session
+@inject IUserService UserService
+@inject ILocalizationService Loc
+
+@* The first start of the app on an iPhone's Home Screen. It doesn't share its storage with Safari, so a plan made there
+   seems to be gone; signing in brings it back. *@
+@if (asks && HomeScreen.IsNew)
+{
+    <section class="mk-daycard mk-welcome" aria-labelledby="welcome-title">
+        <h2 id="welcome-title">@Loc["welc_title"]</h2>
+        <p>@Loc["welc_text"]</p>
+        <div class="mk-offer-actions">
+            <a class="mk-btn" href="signin?mode=signin">@Loc["nut_sign_in"]</a>
+            <button type="button" class="mk-link-btn is-quiet" @onclick="HomeScreen.WelcomedAsync">@Loc["nut_not_now"]</button>
+        </div>
+    </section>
+}
+
+@code {
+    private bool asks;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await HomeScreen.LoadAsync();
+        if (HomeScreen.Place != "app" || !HomeScreen.IsIos || !HomeScreen.IsNew) return;
+        try { asks = await Session.GetCurrentUserAsync() is { } user && Session.Email is null && !await UserService.HasPlanAsync(user.Uid); }
+        catch { /* offline there is nothing to sign in to */ }
+    }
+}
