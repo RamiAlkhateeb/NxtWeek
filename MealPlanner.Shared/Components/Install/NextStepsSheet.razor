@@ -2,6 +2,7 @@
 @inject AccountSession Session
 @inject NavigationManager Nav
 @inject ILocalizationService Loc
+@implements IDisposable
 
 @* Right after signing in or protecting the account: what to do next on this device. *@
 <NxtBottomSheet IsOpen="true" CssClass="mk-full-sheet" Title="@Loc["next_title"]" OnDismiss="HomeScreen.CloseNext">
@@ -26,3 +27,10 @@
         <button type="button" class="mk-btn is-lg is-block @(HomeScreen.CanAdd ? "is-soft" : "")" @onclick="HomeScreen.CloseNext">@Loc["nut_tip_ok"]</button>
     </div>
 </NxtBottomSheet>
+
+@code {
+    // On Android this changes while the steps are open: the app was just added, or the browser can ask again.
+    protected override void OnInitialized() => HomeScreen.Changed += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => HomeScreen.Changed -= Refresh;
+}

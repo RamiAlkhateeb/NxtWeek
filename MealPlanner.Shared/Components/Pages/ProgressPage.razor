@@ -54,7 +54,7 @@
                     <div class="mk-stat-row">
                         <NxtStatTile IsText="true" Label="@Loc["nut_avg7"]" Value="@(now is { } n ? Loc.Dec1(n) : lastKg is { } l ? Loc.Dec1(l) : "–")" Unit="@Loc["nut_kg"]" />
                         <NxtStatTile IsText="true" Label="@Loc["nut_change_week"]" Value="@(now is { } a && before is { } b ? Signed(a - b) : "–")" Unit="@Loc["nut_kg"]"
-                                  Colour="@(now is not null && before is not null ? "var(--mk-ok-ink)" : "var(--mk-muted)")" />
+                                  Color="@(now is not null && before is not null ? "var(--mk-ok-ink)" : "var(--mk-muted)")" />
                     </div>
 
                     <section class="mk-card mk-chart-card">

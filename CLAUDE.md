@@ -331,7 +331,8 @@ drawn by the library's `NxtInstallGuide`. The library's `nxt-install.js` (`nxtIn
 browser this is (`HomeScreen.Place`): Safari 27 (lines icon), 26 (three dots), older (Share), iPad, Chrome or another browser
 on iOS, a page opened inside another app, or a browser that can ask itself. That question may only be asked straight from a tap
 (`HomeScreen.AskAsync`), and once. Only Safari 27 has a recording (`install/iphone.mp4`, `iphone.jpg`): when it
-changes, change the seconds in `InstallGuide` (`FilmTimes`) too. `HomeScreenHost` in the layout shows the guide and the steps.
+changes, change the seconds in `InstallGuide` (`FilmTimes`) too. `HomeScreenHost` in the layout shows the guide and the steps;
+both follow `HomeScreen.Changed`, since what the browser can do may change while they are open.
 
 ## Meal details
 

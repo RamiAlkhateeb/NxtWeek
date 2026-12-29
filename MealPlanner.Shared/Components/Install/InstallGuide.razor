@@ -2,6 +2,7 @@
 @inject AccountSession Session
 @inject IUserService UserService
 @inject ILocalizationService Loc
+@implements IDisposable
 
 @* The one guide: how to put the app on the Home Screen in this browser, or the browser's own question where it has one. The steps
    and their pictures are NxtInstallGuide's; the words are the inst_ texts. *@
@@ -28,7 +29,12 @@
     // The app on an iPhone's Home Screen starts empty, so what was planned here needs the account.
     protected override async Task OnInitializedAsync()
     {
+        HomeScreen.Changed += Refresh;
         try { hasPlan = HomeScreen.IsIos && await Session.GetCurrentUserAsync() is { } user && await UserService.HasPlanAsync(user.Uid); }
         catch { /* the note is left out */ }
     }
+
+    // On Android the browser may say that it can install while the guide is already open.
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => HomeScreen.Changed -= Refresh;
 }
