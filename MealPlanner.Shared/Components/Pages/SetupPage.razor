@@ -65,13 +65,7 @@
                 case 1:
                     <h2 class="mk-setup-title" tabindex="-1">@Loc["setup_about_q"]</h2>
                     <p class="mk-subtitle">@Loc["setup_about_body"]</p>
-                    <div class="mk-seg is-inset" role="group" aria-label="@Loc["nut_sex"]">
-                        @foreach (var sex in new[] { Sex.Male, Sex.Female })
-                        {
-                            var v = sex;
-                            <button type="button" class="@(p.Sex == v ? "is-active" : "")" aria-pressed="@(p.Sex == v ? "true" : "false")" @onclick="() => p.Sex = v">@(v == Sex.Male ? Loc["nut_male"] : Loc["nut_female"])</button>
-                        }
-                    </div>
+                    <NxtSegmented TValue="Sex" Label="@Loc["nut_sex"]" @bind-Value="p.Sex" Options="@([(Sex.Male, Loc["nut_male"]), (Sex.Female, Loc["nut_female"])])" />
                     <div class="mk-nut-form is-three">
                         <label class="mk-field">
                             <span class="mk-label">@Loc["nut_weight"]</span>

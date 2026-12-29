@@ -52,21 +52,15 @@
                     var before = WeightTrend.SevenDayAverage(logs, Today.AddDays(-7));
                     var lastKg = logs.LastOrDefault(l => l.Kg is not null)?.Kg;
                     <div class="mk-stat-row">
-                        <StatTile Label="@Loc["nut_avg7"]" Value="@(now is { } n ? Loc.Dec1(n) : lastKg is { } l ? Loc.Dec1(l) : "–")" Unit="@Loc["nut_kg"]" />
-                        <StatTile Label="@Loc["nut_change_week"]" Value="@(now is { } a && before is { } b ? Signed(a - b) : "–")" Unit="@Loc["nut_kg"]"
-                                  Colour="@(now is not null && before is not null ? "var(--mk-ok-ink)" : "var(--mk-muted)")" />
+                        <NxtStatTile IsText="true" Label="@Loc["nut_avg7"]" Value="@(now is { } n ? Loc.Dec1(n) : lastKg is { } l ? Loc.Dec1(l) : "–")" Unit="@Loc["nut_kg"]" />
+                        <NxtStatTile IsText="true" Label="@Loc["nut_change_week"]" Value="@(now is { } a && before is { } b ? Signed(a - b) : "–")" Unit="@Loc["nut_kg"]"
+                                  Color="@(now is not null && before is not null ? "var(--mk-ok-ink)" : "var(--mk-muted)")" />
                     </div>
 
                     <section class="mk-card mk-chart-card">
                         <div class="mk-chart-controls">
-                            <div class="mk-seg is-inset" role="group" aria-label="@Loc["nut_weight_tab"]">
-                                <button type="button" class="@(waist ? "" : "is-active")" aria-pressed="@(waist ? "false" : "true")" @onclick="() => waist = false">@Loc["nut_weight_tab"]</button>
-                                <button type="button" class="@(waist ? "is-active" : "")" aria-pressed="@(waist ? "true" : "false")" @onclick="() => waist = true">@Loc["nut_waist"]</button>
-                            </div>
-                            <div class="mk-seg is-inset" role="group">
-                                <button type="button" class="@(range == 14 ? "is-active" : "")" aria-pressed="@(range == 14 ? "true" : "false")" @onclick="() => range = 14">@Loc["nut_range_2"]</button>
-                                <button type="button" class="@(range == 28 ? "is-active" : "")" aria-pressed="@(range == 28 ? "true" : "false")" @onclick="() => range = 28">@Loc["nut_range_4"]</button>
-                            </div>
+                            <NxtSegmented TValue="bool" Label="@Loc["nut_weight_tab"]" @bind-Value="waist" Options="@([(false, Loc["nut_weight_tab"]), (true, Loc["nut_waist"])])" />
+                            <NxtSegmented TValue="int" @bind-Value="range" Options="@([(14, Loc["nut_range_2"]), (28, Loc["nut_range_4"])])" />
                         </div>
                         @if (waist)
                         {
@@ -222,22 +216,19 @@
         var monday = lastWeek ? ThisMonday.AddDays(-7) : ThisMonday;
         var s = WeeklySummary.For(monday, lastWeek ? ThisMonday : Today, days, profile, id => catalog.GetValueOrDefault(id)?.Nutrition, prefs);
         var period = s.Days.Count(d => d != SummaryDay.Future);
-            <div class="mk-seg is-inset" role="group">
-                <button type="button" class="@(sumLast ? "is-active" : "")" aria-pressed="@(sumLast ? "true" : "false")" @onclick="() => sumLast = true">@Loc["nut_last_week"]</button>
-                <button type="button" class="@(sumLast ? "" : "is-active")" aria-pressed="@(sumLast ? "false" : "true")" @onclick="() => sumLast = false">@Loc["nut_this_week"]</button>
-            </div>
+            <NxtSegmented TValue="bool" @bind-Value="sumLast" Options="@([(true, Loc["nut_last_week"]), (false, Loc["nut_this_week"])])" />
             <div class="mk-stat-row">
-                <StatTile Label="@Loc["nut_avg_kcal"]" Value="@(s.LoggedDays > 0 ? Loc.Num(s.AverageKcal) : "–")" Unit="@Loc["nut_kcal"]">
+                <NxtStatTile IsText="true" Label="@Loc["nut_avg_kcal"]" Value="@(s.LoggedDays > 0 ? Loc.Num(s.AverageKcal) : "–")" Unit="@Loc["nut_kcal"]">
                     @if (s.LoggedDays > 0)
                     {
                         <span class="mk-stat-sub">@Loc.T("nut_target", Loc.Num(s.AverageTargetKcal))</span>
                         <MacroBar Eaten="s.AverageKcal" Target="Math.Max(s.AverageKcal, s.AverageTargetKcal)" Thin="true" />
                     }
-                </StatTile>
-                <StatTile Label="@Loc["nut_avg_protein"]" Value="@(s.LoggedDays > 0 ? Loc.Num(s.AverageProtein) : "–")" Unit="@Loc["nut_g"]">
+                </NxtStatTile>
+                <NxtStatTile IsText="true" Label="@Loc["nut_avg_protein"]" Value="@(s.LoggedDays > 0 ? Loc.Num(s.AverageProtein) : "–")" Unit="@Loc["nut_g"]">
                     <span class="mk-stat-sub">@Loc.T("nut_target", Loc.Num(s.ProteinTarget))</span>
                     @if (s.LoggedDays > 0) { <MacroBar Eaten="s.AverageProtein" Target="Math.Max(s.AverageProtein, s.ProteinTarget)" Colour="var(--mk-pro)" Thin="true" /> }
-                </StatTile>
+                </NxtStatTile>
             </div>
 
             <section class="mk-card mk-sum-card">

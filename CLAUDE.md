@@ -114,7 +114,7 @@ then Friends (with the number of requests), Messages (with the number of new cha
 Progress, Month view and Settings (with a dot on the picture, and a count on the Home tab, for a friend request or
 a chat with a new message). Beside it are the weekday and the date; `ViewState.Me` keeps the name and picture for the session. The picture and the
 calorie circle at the other end are raised buttons (`--mk-raised`, flat while pressed or while the menu is open). Which tab a deeper screen belongs to is written twice, in
-`BottomNav.TabChildren` and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
+`BottomNav` (`NxtNavTab.Children`) and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
 save for everyone; goal and body data are saved only for a signed-in user. A guest who entered some is asked for an account
 at the end, one who changed nothing is not, and without one the default targets apply. Settings is grouped as You, App and Account; the picture, body data
@@ -134,7 +134,7 @@ only answer (there is no "Did you eat this?"; the slot sheet has the same one, n
 still show struck through and ticking makes them eaten). Tomorrow and the day after are a card of photos each
 (`EntryPicture`: photo or drawing, a bolt for a quick add, a dashed box with a plus for an empty place). The small circle
 (`CalorieCircle`, arcs from `DayStatus.RingArcs`: eaten solid, planned faint), the line of what is left and a day's heading
-all open `DayPanel` in a `Popover` under what was tapped, with calories, protein (carbs and fat when `mealPrefs.trackMacros`
+all open `DayPanel` in an `NxtPopover` under what was tapped, with calories, protein (carbs and fat when `mealPrefs.trackMacros`
 is on) and water with a glass less or more (`DayStatus.WaterGoal` 8, up to `WaterMax`; not for future days). What is left
 comes from body data: without it (offline) the circle is empty, the line says what was eaten, and the panel only has water.
 New hearts from friends, the Sunday review and the Ramadan iftar countdown are one text line each under the date, only when they apply.
@@ -326,12 +326,13 @@ Nothing about installing or accounts opens by itself, with one exception: right 
 an invitation is being finished. `WelcomeCard` is on top of the setup and Home in the app on an iPhone's Home Screen while
 it is signed out and empty, until "Not now".
 
-There is one guide, `InstallGuide` (opened from the offer, the steps and Settings; `/settings/install` opens it too). `wwwroot/install.js`
-(`nxtweekInstall`, in `<head>`, since the browser may hand over its install question before the app starts) says which
+There is one guide, `InstallGuide` (opened from the offer, the steps and Settings; `/settings/install` opens it too),
+drawn by the library's `NxtInstallGuide`. The library's `nxt-install.js` (`nxtInstall`, in `<head>`, since the browser may hand over its install question before the app starts) says which
 browser this is (`HomeScreen.Place`): Safari 27 (lines icon), 26 (three dots), older (Share), iPad, Chrome or another browser
 on iOS, a page opened inside another app, or a browser that can ask itself. That question may only be asked straight from a tap
-(`HomeScreen.AskAsync`), and once. Only Safari 27 has a recording (`install/iphone.mp4`, `iphone.jpg`, `InstallFilm`): when it
-changes, change the seconds in `InstallFilm.Steps` too. `HomeScreenHost` in the layout shows the guide and the steps.
+(`HomeScreen.AskAsync`), and once. Only Safari 27 has a recording (`install/iphone.mp4`, `iphone.jpg`): when it
+changes, change the seconds in `InstallGuide` (`FilmTimes`) too. `HomeScreenHost` in the layout shows the guide and the steps;
+both follow `HomeScreen.Changed`, since what the browser can do may change while they are open.
 
 ## Meal details
 
@@ -417,11 +418,15 @@ aside and Undo, toasts and sheets sit on the keyboard. The manifest has Today, S
 
 Since 4.0 it is minimal: Meals and Shopping are plain surfaces (`mk-flat`, `--nxt-card`) with thin lines instead of cards, one
 action per row and no hint lines; deeper screens keep their cards. Home and Week (`mk-cards`, since 4.1) are white cards of
-meal photos on a grey page (`--mk-board`); a ticked meal is `--mk-eaten`. The tab bar (`.mk-nav`) floats a little above the bottom edge as a rounded glass
+meal photos on a grey page (`--mk-board`); a ticked meal is `--mk-eaten`. The tab bar (`NxtBottomNav`) floats a little above the bottom edge as a rounded glass
 rectangle: blurred, light on its edges, solid when the phone asks for reduced transparency, with a highlight that slides to
-the open tab and a fade (`.mk-nav-fade`) under it. Its height and gap are `--mk-bar-h` and `--mk-bar-gap`; place things above it with
+the open tab and a fade under it. Its height and gap are `--mk-bar-h` and `--mk-bar-gap`; place things above it with
 `--mk-nav-h` plus the safe area. The update bar (`NxtVersionBanner`) sits there too and waits while something else needs the
-place (Undo, toasts, "Add to plan", the keyboard, a chat, cooking): add whatever is pinned there to its rule in `mk.css`. A small panel under the button it belongs to is a `Popover` (`nxtweek.popover`).
+place (Undo, toasts, "Add to plan", the keyboard, a chat, cooking): add whatever is pinned there to its rule in `mk.css`. A small panel under the button it belongs to is an `NxtPopover` (`nxtOverlay`).
+
+What every app of the family has comes from `lib/Nxt.UI`: tab bar, profile button, menu, sheets, choices (`NxtSegmented`), switches
+(`NxtToggle`), round buttons (`NxtIconButton`), number tiles, toast and Undo. Their colours and sizes here are the `--nxt-*` variables at
+the top of `mk.css`; do not build a second one in this repository.
 
 It should also behave like one (3.22, `nxtweek.js`):
 - **Instant start.** Home saves a copy of its screen (`nxtweek.shell`; the calorie arcs and what is left of the day

@@ -72,9 +72,9 @@
             {
                 <div class="mk-chat-quote">
                     @Quote(q, link: false)
-                    <button type="button" class="mk-icon-btn is-plain" aria-label="@Loc["nut_chat_unquote"]" @onclick="() => quoted = null">
+                    <NxtIconButton CssClass="is-plain" Label="@Loc["nut_chat_unquote"]" OnClick="() => quoted = null">
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-                    </button>
+                    </NxtIconButton>
                 </div>
             }
             <div class="mk-chat-row">

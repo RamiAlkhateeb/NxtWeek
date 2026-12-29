@@ -2,28 +2,35 @@
 @inject AccountSession Session
 @inject NavigationManager Nav
 @inject ILocalizationService Loc
+@implements IDisposable
 
 @* Right after signing in or protecting the account: what to do next on this device. *@
 <NxtBottomSheet IsOpen="true" CssClass="mk-full-sheet" Title="@Loc["next_title"]" OnDismiss="HomeScreen.CloseNext">
-    <div class="mk-sheet-body mk-inst" dir="@Loc.Direction">
+    <div class="mk-sheet-body mk-next" dir="@Loc.Direction">
         @if (Session.Email is { } email) { <p>@Loc.T("next_signed_in", NutFormat.Isolate(email))</p> }
-        <ol class="mk-next">
+        <NxtSteps>
             @if (HomeScreen.CanAdd)
             {
-                <li>
-                    <span>@Loc["next_add"]</span>
+                <NxtStep Text="@Loc["next_add"]">
                     @if (HomeScreen.Place == "button") { <button type="button" class="mk-btn" @onclick="HomeScreen.AskAsync">@Loc["inst_install"]</button> }
                     else { <button type="button" class="mk-btn" @onclick="HomeScreen.OpenAsync">@Loc["inst_show"]</button> }
-                </li>
+                </NxtStep>
                 @if (HomeScreen.IsIos)
                 {
-                    <li><span>@Loc["next_open"]</span></li>
-                    <li><span>@Loc["next_again"]</span></li>
+                    <NxtStep Text="@Loc["next_open"]" />
+                    <NxtStep Text="@Loc["next_again"]" />
                 }
             }
-            else if (HomeScreen.Place == "installed") { <li data-done><span>@Loc["inst_installed"]</span></li> }
-            @if (!HomeScreen.IsPhone) { <li><span>@Loc.T("next_phone", NutFormat.Isolate(new Uri(Nav.BaseUri).Authority))</span></li> }
-        </ol>
+            else if (HomeScreen.Place == "installed") { <NxtStep Done="true" Text="@Loc["inst_installed"]" /> }
+            @if (!HomeScreen.IsPhone) { <NxtStep Text="@Loc.T("next_phone", NutFormat.Isolate(new Uri(Nav.BaseUri).Authority))" /> }
+        </NxtSteps>
         <button type="button" class="mk-btn is-lg is-block @(HomeScreen.CanAdd ? "is-soft" : "")" @onclick="HomeScreen.CloseNext">@Loc["nut_tip_ok"]</button>
     </div>
 </NxtBottomSheet>
+
+@code {
+    // On Android this changes while the steps are open: the app was just added, or the browser can ask again.
+    protected override void OnInitialized() => HomeScreen.Changed += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => HomeScreen.Changed -= Refresh;
+}

@@ -48,9 +48,9 @@
                 }
             </div>
             @* Share, Add store and the clearing actions live in one menu. *@
-            <button class="mk-icon-btn is-plain mk-shop-menu-btn" aria-label="@Loc["nut_shop_menu"]" aria-haspopup="dialog" disabled="@isLoading" @onclick="() => showMenu = true">
+            <NxtIconButton CssClass="is-plain mk-shop-menu-btn" Label="@Loc["nut_shop_menu"]" aria-haspopup="dialog" Disabled="@isLoading" OnClick="() => showMenu = true">
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-            </button>
+            </NxtIconButton>
         </div>
     </header>
 
@@ -213,9 +213,9 @@
                                 <span class="mk-subtitle">@(open.Count == 1 ? Loc["nut_aisle_item_one"] : Loc.T("nut_aisle_items", Loc.Num(open.Count)))</span>
                                 <svg class="i mk-store-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                             </button>
-                            <button type="button" class="mk-icon-btn is-plain is-muted" aria-label="@Loc.T("nut_slot_entry", Loc["shopping_store_options"], sh.Name)" @onclick="() => OpenStoreMenu(sh)">
+                            <NxtIconButton CssClass="is-plain is-muted" Label="@Loc.T("nut_slot_entry", Loc["shopping_store_options"], sh.Name)" OnClick="() => OpenStoreMenu(sh)">
                                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-                            </button>
+                            </NxtIconButton>
                         </div>
                         @if (!folded)
                         {
@@ -454,13 +454,8 @@
             </div>
             <div class="mk-sheet-group">
                 <span class="mk-sheet-row-copy"><span class="mk-sheet-row-title">@Loc["nut_prep"]</span><span class="mk-sheet-row-hint">@Loc["nut_prep_hint"]</span></span>
-                <div class="mk-seg is-inset" role="group" aria-label="@Loc["nut_prep"]">
-                    @foreach (var n in new[] { 1, 2, 3 })
-                    {
-                        var batches = n;
-                        <button type="button" class="@(entry.Entry.PrepBatches == batches ? "is-active" : "")" aria-pressed="@(entry.Entry.PrepBatches == batches ? "true" : "false")" @onclick="() => UpdatePlannedAsync(entry, e => e.PrepBatches = batches)">@(batches == 1 ? Loc["nut_off"] : NutFormat.Times(batches.ToString()))</button>
-                    }
-                </div>
+                <NxtSegmented TValue="int" Label="@Loc["nut_prep"]" Value="@entry.Entry.PrepBatches" ValueChanged="batches => UpdatePlannedAsync(entry, e => e.PrepBatches = batches)"
+                              Options="@([(1, Loc["nut_off"]), (2, NutFormat.Times("2")), (3, NutFormat.Times("3"))])" />
             </div>
             @{ var count = ShoppingAggregator.Merge([entry]).Count; }
             @if (count > 0)

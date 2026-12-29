@@ -3,7 +3,7 @@ using Microsoft.JSInterop;
 namespace MealPlanner.Shared.Services;
 
 /// <summary>
-/// Puts the app on the phone's Home Screen: how it is done in this browser (install.js), and whether the guide or the
+/// Puts the app on the phone's Home Screen: how it is done in this browser (nxt-install.js), and whether the guide or the
 /// steps after signing in are open. HomeScreenHost in the layout shows those two.
 /// </summary>
 public sealed class HomeScreen(IJSRuntime js, Offers offers) : IDisposable
@@ -19,7 +19,7 @@ public sealed class HomeScreen(IJSRuntime js, Offers offers) : IDisposable
     private Where where = new("none", false, false, false, false);
     private DateTime nextUntil;
 
-    /// <summary>What install.js knows about this browser.</summary>
+    /// <summary>What nxt-install.js knows about this browser.</summary>
     public sealed record Where(string Place, bool Ios, bool Phone, bool Mirrored, bool Known);
 
     public event Action? Changed;
@@ -53,7 +53,7 @@ public sealed class HomeScreen(IJSRuntime js, Offers offers) : IDisposable
         {
             IsNew = await js.InvokeAsync<string?>("localStorage.getItem", WelcomeKey) is null;
             self = DotNetObjectReference.Create(this);
-            where = await js.InvokeAsync<Where>("nxtweekInstall.watch", self);
+            where = await js.InvokeAsync<Where>("nxtInstall.watch", self);
         }
         catch (JSException) { /* Settings then says to look in the browser's menu */ }
         await offers.LoadAsync(where.Known);
@@ -118,7 +118,7 @@ public sealed class HomeScreen(IJSRuntime js, Offers offers) : IDisposable
     /// <summary>Asks the browser's own question. Call it straight from a tap. A no counts as an answer to the offer too.</summary>
     public async Task AskAsync()
     {
-        switch (await js.InvokeAsync<string>("nxtweekInstall.ask"))
+        switch (await js.InvokeAsync<string>("nxtInstall.ask"))
         {
             case "dismissed": await offers.RefuseInstallAsync(); break;
             case "accepted": await offers.AnswerAsync(); break;

@@ -10,32 +10,23 @@
 @switch (Offer)
 {
     case HomeOffer.HomeScreen:
-        <section class="mk-daycard mk-offer" aria-labelledby="offer-title">
-            <img src="icon-192.png" alt="" width="44" height="44" />
-            <div>
-                <h2 id="offer-title">@Loc["offer_install_title"]</h2>
-                <p>@Loc["offer_install_text"]</p>
-            </div>
-            <div class="mk-offer-actions">
+        <NxtOfferCard TitleId="offer-title" Image="icon-192.png" Title="@Loc["offer_install_title"]" Text="@Loc["offer_install_text"]">
+            <Actions>
                 @if (HomeScreen.Place == "button") { <button type="button" class="mk-btn" @onclick="HomeScreen.AskAsync">@Loc["inst_install"]</button> }
                 else { <button type="button" class="mk-btn" aria-haspopup="dialog" @onclick="HomeScreen.OpenAsync">@Loc["inst_show"]</button> }
                 <button type="button" class="mk-link-btn is-quiet" @onclick="@(() => LaterAsync(Offers.RefuseInstallAsync, "offer_install_later"))">@Loc["nut_not_now"]</button>
-            </div>
-        </section>
+            </Actions>
+        </NxtOfferCard>
         break;
     case HomeOffer.Account:
-        <section class="mk-daycard mk-offer" aria-labelledby="offer-title">
-            <span class="mk-offer-icon"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
-            <div>
-                <h2 id="offer-title">@Loc["offer_account_title"]</h2>
-                <p>@Loc["offer_account_text"]</p>
-            </div>
-            <div class="mk-offer-actions">
+        <NxtOfferCard TitleId="offer-title" Title="@Loc["offer_account_title"]" Text="@Loc["offer_account_text"]">
+            <Icon><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></Icon>
+            <Actions>
                 <a class="mk-btn" href="signin">@Loc["acc_protect"]</a>
                 <button type="button" class="mk-link-btn is-quiet" @onclick="@(() => LaterAsync(Offers.RefuseAccountAsync, "offer_account_later"))">@Loc["nut_not_now"]</button>
                 <a class="mk-link-btn" href="signin?mode=signin">@Loc["acc_have"]</a>
-            </div>
-        </section>
+            </Actions>
+        </NxtOfferCard>
         break;
 }
 

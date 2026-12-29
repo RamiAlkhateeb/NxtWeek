@@ -27,7 +27,8 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="format-detection" content="telephone=no" />
     <script src="_content/Nxt.UI/nxt.js"></script>
-    <script src="install.js"></script>
+    <script src="_content/Nxt.UI/nxt-overlay.js"></script>
+    <script src="_content/Nxt.UI/nxt-install.js" data-known="nxtweek.activeUserKey nxtweek.guestId"></script>
     <script type="importmap"></script>
 </head>
 
@@ -44,7 +45,7 @@
         (function () {
             try {
                 var s = JSON.parse(localStorage.getItem('nxtweek.shell') || 'null');
-                if (!s || (location.pathname.replace(/\/+$/, '') || '/') !== s.path) return;
+                if (!s || s.v !== 2 || (location.pathname.replace(/\/+$/, '') || '/') !== s.path) return;
                 var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
                 var today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
                 var user = localStorage.getItem('nxtweek.activeUserKey') || localStorage.getItem('nxtweek.guestId');

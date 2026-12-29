@@ -52,6 +52,52 @@
     --mk-glass-shadow: 0 0 0 .5px rgb(0 0 0 / .1), 0 12px 30px rgb(0 0 0 / .16), inset 0 1px 1px #fff, inset 0 -8px 14px rgb(0 0 0 / .025);
     --mk-glass-hl: rgb(0 0 0 / .07);
     --mk-glass-ink: #55555a;
+
+    /* How the shared components of Nxt.UI look here. Bar, profile button, menus: */
+    --nxt-nav-gap: var(--mk-bar-gap);
+    --nxt-nav-h: var(--mk-bar-h);
+    --nxt-nav-glass: var(--mk-glass);
+    --nxt-nav-filter: blur(13px) saturate(190%);
+    --nxt-nav-edge: var(--mk-glass-edge);
+    --nxt-nav-shadow: var(--mk-glass-shadow);
+    --nxt-nav-fade: linear-gradient(to top, var(--mk-surface) 25%, transparent);
+    --nxt-nav-ink: var(--mk-glass-ink);
+    --nxt-nav-stroke-on: 2.6;
+    --nxt-nav-mark: var(--mk-glass-hl);
+    --nxt-profile-bg: var(--mk-raised);
+    --nxt-profile-shadow: var(--mk-raised-shadow);
+    --nxt-profile-shadow-on: var(--mk-raised-pressed);
+    --nxt-menu-ink-2: var(--mk-muted);
+    /* offers, the install guide, steps: */
+    --nxt-offer-radius: 26px;
+    --nxt-offer-ink-2: var(--mk-muted);
+    --nxt-install-ink: var(--mk-accent-ink);
+    --nxt-step-on: var(--mk-accent-ink);
+    --nxt-step-on-ink: var(--nxt-card);
+    --nxt-step-done: var(--mk-eaten);
+    --nxt-step-done-ink: var(--mk-on-eaten);
+    --nxt-install-arrow: var(--nxt-accent);
+    --nxt-film-shape: 928 / 800;
+    /* small controls: */
+    --nxt-icon-button-hover: var(--nxt-inset);
+    --nxt-icon-button-ink-hover: var(--nxt-text);
+    --nxt-segmented-pad: 3px;
+    --nxt-segmented-gap: 0px;
+    --nxt-segmented-h: 44px;
+    --nxt-segmented-item-pad: 6px 18px;
+    --nxt-segmented-weight: 600;
+    --nxt-segmented-weight-on: 700;
+    --nxt-segmented-ink: var(--mk-muted);
+    --nxt-segmented-shadow: none;
+    --nxt-switch-w: 52px;
+    --nxt-switch-h: 32px;
+    --nxt-switch-knob: 26px;
+    --nxt-switch-on: var(--mk-ok);
+    --nxt-stat-size: 26px;
+    --nxt-stat-weight: 800;
+    --nxt-stat-radius: var(--mk-radius-row);
+    --nxt-stat-shadow: none;
+
     --mk-radius-card: 24px;
     --mk-radius-hero: 28px;
     --mk-radius-row: 20px;
@@ -72,6 +118,7 @@
 }
 
 :root[data-theme="dark"] {
+    --nxt-popover-bg: #28282b;
     --mk-muted: #98989f;
     --mk-hairline: #2c2c2e;
 
@@ -137,7 +184,7 @@ html, body { background: var(--nxt-page); }
 /* :where, so that a height a button sets for itself counts: this only undoes the 44px that app.css gives every button. */
 :where(.mk-page) button { min-height: 0; }
 .mk-page button:not(:disabled), .mk-page [role="button"] { cursor: pointer; }
-.mk-page svg.i, .mk-pop svg.i, .mk-cele svg.i, .mk-nav svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mk-page svg.i, .nxt-popover svg.i, .mk-cele svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ----- header card ------------------------------------------------------ */
 .mk-header {
@@ -155,23 +202,14 @@ html, body { background: var(--nxt-page); }
 .mk-title-block { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
 
 /* ----- round / pill buttons -------------------------------------------- */
-.mk-icon-btn {
-    flex: none;
-    width: 44px; height: 44px;
-    display: inline-flex; align-items: center; justify-content: center;
-    border: 0; border-radius: 50%;
-    background: var(--nxt-inset); color: var(--nxt-text);
-    position: relative;
-    text-decoration: none;
-}
-.mk-icon-btn.is-plain { background: transparent; }
-.mk-icon-btn.is-muted { color: var(--mk-muted); }
-.mk-icon-btn.is-ink { background: var(--nxt-ink); color: var(--nxt-on-ink); }
-.mk-icon-btn.is-accent { background: var(--nxt-accent); color: #fff; }
-.mk-icon-btn.is-outline { background: var(--nxt-card); box-shadow: inset 0 0 0 1px var(--nxt-border); color: var(--mk-muted); }
-.mk-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
-.mk-icon-btn:active:not(:disabled) { transform: scale(.94); }
-.mk-icon-btn svg { width: 20px; height: 20px; }
+/* NxtIconButton, in the colours a screen needs. */
+.nxt-icon-button { position: relative; text-decoration: none; }
+.nxt-icon-button.is-plain { background: transparent; }
+.nxt-icon-button.is-muted { color: var(--mk-muted); }
+.nxt-icon-button.is-ink { background: var(--nxt-ink); color: var(--nxt-on-ink); }
+.nxt-icon-button.is-accent { background: var(--nxt-accent); color: #fff; }
+.nxt-icon-button.is-outline { background: var(--nxt-card); box-shadow: inset 0 0 0 1px var(--nxt-border); color: var(--mk-muted); }
+.nxt-icon-button:disabled { opacity: .45; cursor: not-allowed; }
 
 .mk-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -200,15 +238,14 @@ html, body { background: var(--nxt-page); }
 .mk-chip.is-active { background: var(--nxt-ink); color: var(--nxt-on-ink); font-weight: 700; }
 .mk-chip.is-outline { background: var(--nxt-card); box-shadow: inset 0 0 0 1px var(--nxt-border); font-size: 13px; }
 
-.mk-seg { display: flex; background: var(--nxt-inset); border-radius: 999px; padding: 3px; }
-.mk-seg > a, .mk-seg > button {
-    flex: 1; height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent;
+/* Links that look like NxtSegmented: Week and Month. */
+.mk-seg { display: inline-flex; background: var(--nxt-inset); border-radius: 999px; padding: 3px; }
+.mk-seg > a {
+    flex: none; height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent;
     display: flex; align-items: center; justify-content: center;
     font: inherit; font-size: 14px; font-weight: 600; color: var(--mk-muted); text-decoration: none; white-space: nowrap;
 }
 .mk-seg > .is-active { background: var(--nxt-ink); color: var(--nxt-on-ink); font-weight: 700; }
-.mk-seg.is-inline { display: inline-flex; }
-.mk-seg.is-inline > a, .mk-seg.is-inline > button { flex: none; }
 
 /* ----- cards & rows ----------------------------------------------------- */
 .mk-card { background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: var(--mk-radius-card); overflow: hidden; }
@@ -229,49 +266,13 @@ html, body { background: var(--nxt-page); }
 .mk-dot.t-vegetarian { background: var(--mk-dot-vegetarian); }
 .mk-dot.t-vegan { background: var(--mk-dot-vegan); }
 
-/* ----- bottom navigation: a floating glass bar -------------------------- */
-.mk-nav {
-    position: fixed; bottom: var(--mk-bar-gap); left: 50%; transform: translateX(-50%);
-    z-index: 1000;
-    width: calc(100% - 28px); max-width: 480px; height: var(--mk-bar-h);
-    padding: 5px; box-sizing: border-box;
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    border: 1px solid var(--mk-glass-edge); border-radius: 26px;
-    background: var(--nxt-card);
-    box-shadow: var(--mk-glass-shadow);
-    transition: transform .2s ease;
-}
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    .mk-nav { background: var(--mk-glass); -webkit-backdrop-filter: blur(13px) saturate(190%); backdrop-filter: blur(13px) saturate(190%); }
-}
-@media (prefers-reduced-transparency: reduce) {
-    .mk-nav { background: var(--nxt-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
-/* What scrolls under the bar fades out towards the edge instead of being cut off below it. */
-.mk-nav-fade { position: fixed; z-index: 900; inset: auto 0 0; height: calc(44px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--mk-surface) 25%, transparent); pointer-events: none; }
-/* The highlight slides to the open tab. */
-.mk-nav-hl { position: absolute; top: 5px; bottom: 5px; width: calc((100% - 10px) / 4); inset-inline-start: calc(5px + var(--i) * (100% - 10px) / 4); border-radius: 21px; background: var(--mk-glass-hl); transition: inset-inline-start .32s cubic-bezier(.3, 1.25, .5, 1); }
-.mk-nav-item { position: relative; display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 0; text-decoration: none; color: var(--mk-glass-ink); }
-.mk-nav-item .mk-nav-label { font-size: 12px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.mk-nav-icon { position: relative; display: grid; place-items: center; transition: transform .12s ease; }
-.mk-nav-icon svg { width: 22px; height: 22px; }
-.mk-nav-item.is-active { color: var(--nxt-text); }
-.mk-nav-item.is-active .mk-nav-icon svg { stroke-width: 2.6; }
-.mk-nav-item:active .mk-nav-icon { transform: scale(.88); }
 /* "A new version is available" (Nxt.UI) sits right above the tab bar, where it covers no header, and under sheets and menus.
    It waits while something else is pinned to that place, while somebody types or drags a meal, and in a chat or while cooking. */
-body:has(.mk-nav) .nxt-version-banner { z-index: 950; top: auto; bottom: calc(var(--mk-nav-h) + 10px + env(safe-area-inset-bottom)); width: min(calc(100% - 28px), 480px); border-radius: 26px; view-transition-name: mk-update; }
-.nxt-version-banner .nxt-icon-button { width: 44px; height: 44px; }
+body:has(.nxt-nav) .nxt-version-banner { z-index: 950; top: auto; bottom: calc(var(--mk-nav-h) + 10px + env(safe-area-inset-bottom)); width: min(calc(100% - 28px), 480px); border-radius: 26px; view-transition-name: mk-update; }
+.nxt-version-banner .nxt-icon-button { --nxt-icon-button-hover: var(--nxt-accent-soft); --nxt-icon-button-ink-hover: var(--nxt-accent); width: 44px; height: 44px; }
 ::view-transition-group(mk-update) { animation: none; }
 body:has(.mk-undo, .nxt-toast, .mk-details-cta, .mk-month-preview, .mk-ai, .mk-cook, .mk-chat) .nxt-version-banner, .kb-open .nxt-version-banner, .mk-is-dragging .nxt-version-banner { display: none; }
-body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { padding-bottom: calc(var(--mk-nav-h) + 100px + env(safe-area-inset-bottom)); }   /* the end of a page can still be reached */
-.mk-nav-badge {
-    position: absolute; top: -4px; inset-inline-start: calc(100% - 7px);
-    min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
-    border-radius: 8px; background: var(--nxt-accent); color: #fff;
-    font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
-}
-
+body:has(.nxt-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { padding-bottom: calc(var(--mk-nav-h) + 100px + env(safe-area-inset-bottom)); }   /* the end of a page can still be reached */
 /* ----- shared bits used across screens ---------------------------------- */
 [dir="ltr"] .mk-chev { transform: scaleX(-1); }      /* chevrons are drawn for RTL */
 .mk-header-actions { display: flex; gap: 8px; }
@@ -346,7 +347,7 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 .mk-details-hero { position: relative; height: 300px; border-radius: 0 0 32px 32px; }
 .mk-details-hero > img { width: 190px; height: 190px; }
 .mk-details-hero > img:not([src^="img/"]) { width: 100%; height: 100%; }
-.mk-hero-float { position: absolute; top: 16px; background: rgba(255,255,255,.9); color: #1c1c1e; }
+.nxt-icon-button.mk-hero-float { --nxt-icon-button-stroke: 2; position: absolute; top: 16px; background: rgba(255,255,255,.9); color: #1c1c1e; }
 .mk-hero-float.is-start { inset-inline-start: 16px; }
 .mk-hero-float.is-end { inset-inline-end: 16px; color: #6c6c70; }
 .mk-hero-float.is-fav { color: #d70f3c; }
@@ -378,7 +379,7 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 .mk-ingredient { display: flex; align-items: center; min-height: 48px; border-bottom: 1px solid var(--mk-hairline); }
 .mk-ingredient:last-child { border-bottom: 0; }
 .mk-ingredient-name { flex: 1; font-size: 15px; font-weight: 600; }
-.mk-ingredient-add { color: var(--mk-accent-ink); }
+.nxt-icon-button.mk-ingredient-add { color: var(--mk-accent-ink); }
 .mk-ingredient-done { width: 28px; height: 28px; border-radius: 50%; background: var(--mk-ok-soft); color: var(--mk-ok-ink); display: flex; align-items: center; justify-content: center; margin-inline: 8px; flex: none; }
 
 /* ----- AI assistant ------------------------------------------------------ */
@@ -482,20 +483,12 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 .mk-sync-who .mk-sync-icon svg { width: 13px; height: 13px; }
 .mk-username-text { flex: 1; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
 .mk-username-text strong { align-self: flex-start; overflow-wrap: anywhere; }
-.mk-avatar-edit .mk-avatar:not(.has-pic) { background: var(--nxt-card); }
+.mk-avatar-edit .nxt-avatar:not(.has-pic) { background: var(--nxt-card); }
 .mk-btn.is-outline { background: var(--nxt-card); color: var(--nxt-text); box-shadow: inset 0 0 0 1px var(--nxt-border); }
 .mk-btn.is-sm { height: 44px; padding: 0 14px; font-size: 13px; }
-.mk-icon-btn.is-outline { background: var(--nxt-card); color: var(--mk-muted); box-shadow: inset 0 0 0 1px var(--nxt-border); }
-.mk-icon-btn.is-lg { width: 44px; height: 44px; }
-.mk-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--nxt-inset); color: var(--nxt-text); font-weight: 800; display: grid; place-items: center; flex: none; }
-.mk-avatar.has-pic { background: var(--nxt-inset); overflow: hidden; }
-.mk-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.mk-avatar svg.i { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.mk-avatar.is-pink { background: var(--mk-accent-soft); color: var(--mk-accent-ink-2, var(--mk-accent-ink)); }
-.mk-avatar.is-ink { background: var(--nxt-ink); color: var(--nxt-on-ink); width: 44px; height: 44px; }
-.mk-avatar.is-xs { width: 22px; height: 22px; font-size: 11px; }
-.mk-avatar.is-lg { width: 48px; height: 48px; font-size: 19px; }
-.mk-avatar.is-xl { width: 96px; height: 96px; font-size: 38px; }
+.nxt-avatar.is-pink { background: var(--mk-accent-soft); color: var(--mk-accent-ink-2, var(--mk-accent-ink)); }
+.nxt-avatar.is-ink { background: var(--nxt-ink); color: var(--nxt-on-ink); }
+:where(.nxt-avatar.is-ink) { --nxt-avatar-size: 44px; }   /* a size of its own still counts */
 .mk-person-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; text-align: start; }
 .mk-person-copy strong { overflow-wrap: anywhere; }
 .mk-request { display: flex; align-items: center; gap: 12px; background: var(--mk-accent-wash); border: 1px solid var(--mk-accent-wash-line); border-radius: 20px; padding: 8px 12px; min-height: 60px; }
@@ -516,7 +509,6 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 .mk-set-card { background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: 24px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .mk-set-card.is-flush { padding: 0; gap: 0; overflow: hidden; }
 .mk-set-card h2 { margin: 0; font-size: 16px; font-weight: 800; }
-.mk-seg.is-inset { background: var(--nxt-inset); }
 .mk-set-row { display: flex; align-items: center; gap: 8px; }
 .mk-set-code { flex: 1; min-width: 0; height: 48px; border-radius: 16px; background: var(--nxt-inset); display: flex; align-items: center; padding: 0 14px; font: inherit; font-size: 15px; color: var(--nxt-text); overflow-wrap: anywhere; }
 .mk-set-row .mk-input { flex: 1; min-width: 0; height: 48px; }
@@ -587,12 +579,15 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 .mk-details-card .mk-nut { padding-block: 12px; }
 
 /* ----- 3.0: touch targets (44 px) and wrapping for long German labels --------------- */
-.mk-page .mk-seg > a, .mk-page .mk-seg > button { min-height: 44px; height: auto; white-space: normal; text-align: center; line-height: 1.2; padding-block: 6px; }
+.mk-page .mk-seg > a { min-height: 44px; height: auto; white-space: normal; text-align: center; line-height: 1.2; padding-block: 6px; }
+.nxt-segmented { flex-wrap: nowrap; }
+.nxt-segmented label { min-width: auto; line-height: 1.2; }
+.mk-page .nxt-segmented label { white-space: normal; }
 .mk-page .mk-chip { min-height: 44px; height: auto; }
 .mk-header-row.is-start { justify-content: flex-start; }
-.mk-header-row > .mk-icon-btn:first-child + .mk-title-block,
-.mk-header-row > .mk-icon-btn:first-child + .mk-ai-heading { flex: 1; }
-.mk-icon-btn.is-pink { background: var(--mk-accent-soft); color: var(--mk-accent-ink); }
+.mk-header-row > .nxt-icon-button:first-child + .mk-title-block,
+.mk-header-row > .nxt-icon-button:first-child + .mk-ai-heading { flex: 1; }
+.nxt-icon-button.is-pink { background: var(--mk-accent-soft); color: var(--mk-accent-ink); }
 .mk-self-start { align-self: flex-start; }
 .mk-section-title { margin: 6px 0 0; font-size: 15px; font-weight: 800; }
 .mk-set-hint { margin: 0; font-size: 13px; color: var(--mk-muted); line-height: 1.45; }
@@ -680,14 +675,13 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 /* ----- 3.0 progress: weight, waist, weekly check and summary ---------------------- */
 .mk-stat-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
 .mk-stat-row > * { flex: 1 1 140px; }
-.mk-stat { background: var(--nxt-card); border: 1px solid var(--nxt-border); border-radius: var(--mk-radius-row); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.mk-stat-label { font-size: 12px; font-weight: 700; color: var(--mk-muted); }
-.mk-stat-value { font-size: 26px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.mk-stat-value small { font-size: 13px; font-weight: 700; color: var(--mk-muted); }
+.nxt-stat-label { font-weight: 700; color: var(--mk-muted); }
+.nxt-stat-value { line-height: 1.1; }
+.nxt-stat-value small { color: var(--mk-muted); }
 .mk-stat-sub { font-size: 12px; color: var(--mk-muted); font-variant-numeric: tabular-nums; }
 .mk-chart-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: visible; }
 .mk-chart-controls { display: flex; gap: 8px; flex-wrap: wrap; }
-.mk-chart-controls .mk-seg { flex: 1 1 150px; }
+.mk-chart-controls .nxt-segmented { flex: 1 1 150px; }
 .mk-chart { width: 100%; overflow: hidden; }
 .mk-chart svg { display: block; width: 100%; height: auto; }
 .mk-wcard { border-radius: var(--mk-radius-card); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -993,8 +987,8 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 .mk-store-head { display: flex; align-items: center; gap: 8px; padding: 12px 0 2px; border-top: 1px solid var(--mk-hairline); margin-top: 6px; }
 .mk-store-head.is-first { border-top: 0; margin-top: 0; }
 .mk-store-head-name { font-weight: 800; font-size: 14px; }
-.mk-store-head .mk-icon-btn { margin-inline-start: auto; }
-.mk-store-head .mk-icon-btn svg { width: 18px; height: 18px; }
+.mk-store-head .nxt-icon-button { margin-inline-start: auto; }
+.mk-store-head .nxt-icon-button svg { width: 18px; height: 18px; }
 .mk-store-empty { margin: 4px 0 8px; }
 .mk-store-rename { display: flex; gap: 8px; align-items: center; }
 .mk-store-rename .mk-search { flex: 1; margin: 0; }
@@ -1043,10 +1037,14 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 .mk-store-head { display: flex; align-items: center; gap: 10px; }
 
 /* ---- Undo bar ---- */
-.mk-undo { position: fixed; z-index: 1310; inset-inline: 16px; margin-inline: auto; max-width: 520px; bottom: calc(var(--mk-nav-h) + 16px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; padding-inline: 16px 6px; border-radius: 18px; background: var(--nxt-ink); color: var(--nxt-on-ink); font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.18); animation: mk-undo-in .2s ease-out; }
-.mk-undo > span { flex: 1; min-width: 0; }
-.mk-undo-btn { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: var(--nxt-accent); font: inherit; font-weight: 800; cursor: pointer; }
-@keyframes mk-undo-in { from { opacity: 0; transform: translateY(8px); } }
+.mk-undo {
+    --nxt-toast-bg: var(--nxt-ink); --nxt-toast-ink: var(--nxt-on-ink);
+    --nxt-toast-bottom: calc(var(--mk-nav-h) + 16px + env(safe-area-inset-bottom)); --nxt-toast-w: auto; --nxt-toast-radius: 18px; --nxt-toast-shadow: 0 8px 24px rgba(0,0,0,.18);
+    z-index: 1310; inset-inline: 16px; max-width: 520px; cursor: auto;
+}
+.mk-undo.has-action { padding: 6px; padding-inline: 16px 6px; }
+.mk-undo .nxt-toast-action { min-height: 44px; }
+.mk-undo .nxt-toast-action:hover { background: none; }
 @media (prefers-reduced-motion: reduce) { .mk-undo { animation: none; } }
 
 /* ---- Swiping shopping rows ---- */
@@ -1156,7 +1154,7 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 .mk-store-chevron { width: 18px; height: 18px; flex: none; margin-inline-start: auto; stroke: var(--mk-muted); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease; }
 .mk-store-head.is-folded .mk-store-chevron { transform: rotate(-90deg); }
 [dir="rtl"] .mk-store-head.is-folded .mk-store-chevron { transform: rotate(90deg); }
-.mk-store-head .mk-store-toggle + .mk-icon-btn { margin-inline-start: 0; }
+.mk-store-head .mk-store-toggle + .nxt-icon-button { margin-inline-start: 0; }
 @media (prefers-reduced-motion: reduce) { .mk-store-chevron { transition: none; } }
 
 /* ======================================================================
@@ -1168,11 +1166,10 @@ body:has(.mk-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { p
 html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 @media (display-mode: standalone) { html, body { overscroll-behavior-y: none; } }
 /* UI chrome is not text to select or long-press for a callout; content (notes, recipes) still is. */
-.mk-nav,
 .mk-header,
 .mk-btn,
 .mk-chip,
-.mk-icon-btn,
+.nxt-icon-button,
 .mk-dchip,
 .mk-shop-item,
 .mk-menu-item,
@@ -1190,22 +1187,20 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 .mk-plan-summary:active { transform: scale(.98); }
 .mk-dchip:active, .mk-chip:active:not(:disabled), .mk-trip-start:active, .mk-tip-ok:active { transform: scale(.95); }
 .mk-shop-item-name:active, .mk-store-toggle:active { opacity: .6; }
-.mk-nav-item { -webkit-user-select: none; user-select: none; }
 .mk-header { padding-top: max(16px, env(safe-area-inset-top)); }
 /* While typing, the tab bar steps aside and bars pinned to the bottom sit on the keyboard (--kb, nxtweek.js). */
-.kb-open .mk-nav { transform: translate(-50%, 220%); pointer-events: none; }
-.kb-open .mk-nav-fade { display: none; }
+.kb-open .nxt-nav { transform: translateY(220%); pointer-events: none; }
+.kb-open .nxt-nav-fade { display: none; }
 .kb-open .mk-details-cta { display: none; }
 @media (prefers-reduced-motion: reduce) {
     .mk-page { animation: none; }
-    .mk-nav, .mk-nav-hl, .mk-nav-icon, .mk-dchip, .mk-chip, .mk-plan-summary, .mk-trip-start, .mk-store-toggle, .mk-tip-ok { transition: none; }
+    .mk-dchip, .mk-chip, .mk-plan-summary, .mk-trip-start, .mk-store-toggle, .mk-tip-ok { transition: none; }
 }
 
 /* ----- calmer Week header: narrow phones fold Friends and Progress into one menu ----- */
 @media (max-width: 419px) {
 }
 .mk-menu-item { text-decoration: none; }
-.mk-nav-badge.is-inline { position: static; min-width: 22px; height: 22px; border-radius: 11px; font-size: 12px; line-height: 22px; padding: 0 6px; }
 
 /* ----- empty states with one action ----- */
 .mk-shop-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
@@ -1278,7 +1273,7 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 
 /* Screen transitions (View Transitions): deeper screens slide in from the reading end and back out; the tab bar stays. */
 .vt-on .mk-page { animation: none; }
-.mk-nav { view-transition-name: mk-tabbar; }
+.nxt-nav { view-transition-name: mk-tabbar; }
 ::view-transition-group(mk-tabbar) { border-radius: 26px; }   /* the glass keeps its corners while a screen slides */
 ::view-transition-group(mk-tabbar) { animation: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); animation-fill-mode: both; mix-blend-mode: normal; }
@@ -1316,7 +1311,7 @@ html[dir="rtl"].vt-back::view-transition-new(root) { animation-name: mk-vt-pop-n
 .mk-ptr.is-refreshing svg { animation: mk-ptr-spin .7s linear infinite; }
 @keyframes mk-ptr-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .mk-ptr.is-refreshing svg { animation-duration: 2s; } }
-#mk-shell .mk-nav { view-transition-name: none; }
+#mk-shell .nxt-nav { view-transition-name: none; }
 
 /* ======================================================================
    3.23: large titles, native sheets, system font, one-surface status
@@ -1364,25 +1359,15 @@ html:not([lang="ar"]), html:not([lang="ar"]) body { font-family: var(--nxt-font)
     .nxt-button-accent:hover:not(:disabled), .nxt-composer-send:hover:not(:disabled) { background: var(--nxt-accent); }
     .nxt-button-secondary:hover:not(:disabled), .nxt-composer-mic:hover { background: transparent; }
     .nxt-composer-mic:hover { color: var(--nxt-text-2); }
-    .nxt-icon-button:hover, .nxt-stepper-button:hover:not(:disabled) { background: var(--nxt-inset); color: var(--nxt-text); }
+    .nxt-version-banner .nxt-icon-button:hover, .nxt-stepper-button:hover:not(:disabled) { background: var(--nxt-inset); color: var(--nxt-text); }
     .nxt-chip:hover { color: var(--nxt-text-2); }
 }
 /* The shared About card ends with the other Nxt apps; Makdous does not show them. */
 .nxt-family { display: none; }
 
-/* Switches: on iPhone (Safari's native switch) the real iOS switch, with its own haptic; elsewhere the same look drawn here. */
-.mk-switch-input { flex: none; margin-block: 6px; cursor: pointer; }
-@supports not selector(::thumb) {
-    .mk-switch-input { -webkit-appearance: none; appearance: none; width: 52px; height: 32px; border-radius: 999px; background: var(--nxt-border);
-      position: relative; transition: background-color .15s ease; }
-    .mk-switch-input::before { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 26px; height: 26px; border-radius: 50%;
-      background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: inset-inline-start .15s ease; }
-    .mk-switch-input:checked { background: var(--mk-ok); }
-    .mk-switch-input:checked::before { inset-inline-start: 23px; }
-    @media (prefers-reduced-motion: reduce) { .mk-switch-input, .mk-switch-input::before { transition: none; } }
-}
-@supports selector(::thumb) { .mk-switch-input { accent-color: var(--mk-ok); } }
-.mk-switch-input:disabled { opacity: .7; cursor: default; }
+/* Switches (NxtToggle Native): on iPhone Safari's own, with its haptic; elsewhere the same look. */
+.nxt-switch { margin-block: 6px; }
+.nxt-switch:disabled { opacity: .7; cursor: default; }
 
 /* ======================================================================
    4.0: minimal. Four tabs on a floating glass bar; Home, Week, Meals and
@@ -1415,30 +1400,16 @@ html[lang="ar"] .mk-flat .mk-title { letter-spacing: 0; line-height: 1.4; }
 .mk-cal-caption { font-size: 12px; color: var(--mk-muted); }
 @media (prefers-reduced-motion: reduce) { .mk-cal-arc, .mk-cal-dial { transition: none; } }
 
-.mk-pop-veil { position: fixed; inset: 0; z-index: 1200; touch-action: none; }
-.mk-pop { position: fixed; z-index: 1210; top: 76px; inset-inline-end: 14px; width: min(320px, calc(100vw - 28px)); box-sizing: border-box; padding: 14px 18px 12px;
-  border-radius: 20px; background: var(--nxt-card); color: var(--nxt-text); box-shadow: 0 0 0 1px var(--nxt-border), 0 18px 44px rgb(0 0 0 / .22); animation: mk-pop-in .16s ease-out; }
-:root[data-theme="dark"] .mk-pop { background: #28282b; }
-.mk-pop:focus { outline: none; }
-@keyframes mk-pop-in { from { opacity: 0; transform: scale(.94); } }
-@media (prefers-reduced-motion: reduce) { .mk-pop { animation: none; } }
 .mk-pop-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
 .mk-meter { padding-block: 8px; }
 .mk-meter p { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 15px; }
 .mk-meter p b { flex: 1; font-weight: 600; }
 .mk-meter p span { color: var(--mk-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .mk-meter .mk-bar.is-thin { height: 6px; }
-:root[data-theme="dark"] .mk-pop .mk-bar { background: #3a3a3e; }
+:root[data-theme="dark"] .nxt-popover .mk-bar { background: #3a3a3e; }
 .mk-meter.is-water { padding-bottom: 0; }
 .mk-meter.is-water p { margin-bottom: 0; }
 .mk-meter-row { display: flex; align-items: center; gap: 4px; margin-inline: -12px; }
-.mk-pop.is-menu { width: 236px; padding: 8px; }
-.mk-pop-menu a { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border-radius: 12px; color: inherit; text-decoration: none; font-size: 16px; font-weight: 500; }
-.mk-pop-menu a > span { flex: 1; min-width: 0; }
-.mk-pop-menu a > svg { flex: none; width: 21px; height: 21px; color: var(--mk-muted); }
-.mk-pop-menu a:active { background: var(--nxt-inset); }
-.mk-pop-menu hr { margin: 4px 12px; border: 0; border-top: 1px solid var(--nxt-border); }
-
 /* ----- 4.1: Home and Week are cards of meal photos on a grey page ----- */
 html:has(.mk-cards) { --mk-surface: var(--mk-board); }
 html:has(.mk-cards), html:has(.mk-cards) body, .mk-page.mk-flat.mk-cards { background: var(--mk-board); }
@@ -1456,16 +1427,12 @@ html:has(.mk-cards), html:has(.mk-cards) body, .mk-page.mk-flat.mk-cards { backg
 .mk-home .mk-header-row.is-home { margin-bottom: 22px; }
 .mk-home .mk-header:has(.mk-home-line) { padding-bottom: 14px; }
 .mk-home .mk-header:has(.mk-home-line) .mk-header-row.is-home { margin-bottom: 10px; }
-/* Both ends of the row are buttons, so both are raised from the page: a rim and a soft shadow that go flat under the finger,
-   and stay flat while the menu is open. */
-.mk-me-btn, .mk-header-row.is-home .mk-cal { flex: none; box-sizing: border-box; width: 48px; height: 48px; padding: 3px; border: 0; border-radius: 50%; background: var(--mk-raised); box-shadow: var(--mk-raised-shadow); transition: transform .12s ease, box-shadow .12s ease; }
-.mk-me-btn:active, .mk-me-btn[aria-expanded="true"], .mk-header-row.is-home .mk-cal:active { transform: scale(.95); box-shadow: var(--mk-raised-pressed); }
+/* Both ends of the row are buttons, so both are raised from the page: a rim and a soft shadow that go flat under the finger. The
+   other one is NxtProfileButton, which stays flat while its menu is open; it gets the same size and shadows in :root. */
+.mk-header-row.is-home .mk-cal { flex: none; box-sizing: border-box; width: 48px; height: 48px; padding: 3px; border: 0; border-radius: 50%; background: var(--mk-raised); box-shadow: var(--mk-raised-shadow); transition: transform .12s ease, box-shadow .12s ease; }
+.mk-header-row.is-home .mk-cal:active { transform: scale(.95); box-shadow: var(--mk-raised-pressed); }
 .mk-header-row.is-home .mk-cal:active .mk-cal-dial { transform: none; }
 :root[data-theme="dark"] .mk-header-row.is-home .mk-cal-track { stroke: #505056; }
-.mk-me-btn { position: relative; font: inherit; color: inherit; cursor: pointer; }
-.mk-me-btn .mk-avatar { width: 100%; height: 100%; font-size: 18px; }
-.mk-me-btn .mk-avatar:not(.has-pic) { background: none; }
-.mk-me-btn .mk-dot { top: 0; inset-inline-end: 0; width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--mk-raised); }
 .mk-days { display: grid; gap: 12px; padding: 2px 14px 0; }
 .mk-daycard { min-width: 0; padding: 12px; border-radius: 26px; background: var(--nxt-card); }
 
@@ -1626,7 +1593,7 @@ html[lang="ar"] .mk-ms h2 { letter-spacing: 0; line-height: 1.4; }
 .mk-ms-row > svg { width: 18px; height: 18px; color: var(--mk-muted); }
 .mk-ms-row.is-danger { color: var(--mk-accent-ink); }
 button.mk-ms-row:active, a.mk-ms-row:active { opacity: .55; }
-.mk-ms-row .mk-seg { flex: 0 1 200px; }
+.mk-ms-row .nxt-segmented { flex: 0 1 200px; }
 .mk-ms-options .mk-nut { margin-bottom: 10px; }
 
 /* ----- Meals: a plain list ----- */
@@ -1646,7 +1613,7 @@ button.mk-ms-row:active, a.mk-ms-row:active { opacity: .55; }
 .mk-meal-line { display: flex; align-items: center; }
 .mk-fav { width: 13px; height: 13px; margin-inline-start: 6px; color: var(--mk-accent); vertical-align: -1px; }
 .mk-fits { color: var(--mk-ok-ink); font-weight: 600; }
-.mk-meal-line .mk-icon-btn { margin-inline-end: -10px; }
+.mk-meal-line .nxt-icon-button { margin-inline-end: -10px; }
 .mk-meal-end { display: grid; justify-items: center; padding: 10px 20px 0; }
 
 /* ----- Shopping: the add box on top, then one plain list ----- */
@@ -1671,7 +1638,7 @@ button.mk-ms-row:active, a.mk-ms-row:active { opacity: .55; }
 .mk-flat .mk-shop-item-name { font-size: 16px; font-weight: 500; }
 .mk-flat .mk-shop-amount { color: var(--mk-muted); font-weight: 500; }
 .mk-flat .mk-trip-bar { margin-bottom: 8px; }
-.mk-flat .mk-store-head .mk-icon-btn { margin-inline-end: -10px; }
+.mk-flat .mk-store-head .nxt-icon-button { margin-inline-end: -10px; }
 .mk-shopping.mk-flat .mk-stack { gap: 0; padding-top: 0; }
 
 /* ----- 4.3: an invite link, and hearts from friends ----- */
@@ -1706,7 +1673,7 @@ html[lang="ar"] .mk-invite h1 { line-height: 1.45; }
 .mk-hearts .mk-heart-icon { width: 20px; height: 20px; }
 .mk-ms-hearts { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 14.5px; color: var(--mk-muted); }
 .mk-faces { flex: none; display: flex; }
-.mk-faces .mk-avatar + .mk-avatar { margin-inline-start: -7px; box-shadow: 0 0 0 2px var(--nxt-card); }
+.mk-faces .nxt-avatar + .nxt-avatar { margin-inline-start: -7px; box-shadow: 0 0 0 2px var(--nxt-card); }
 
 /* ----- 4.4: the chat with a friend, from a comment on a meal ----- */
 /* New messages on Home: a white row per friend between the header and the meals */
@@ -1717,7 +1684,7 @@ html[lang="ar"] .mk-invite h1 { line-height: 1.45; }
 .mk-home-msg + .mk-home-msg { border-top: 1px solid var(--nxt-border); }
 .mk-home-msg:active { background: var(--nxt-inset); }
 .mk-home-msg:focus-visible { outline-offset: -3px; }
-.mk-home-msg .mk-avatar { flex: none; width: 42px; height: 42px; }
+.mk-home-msg .nxt-avatar { flex: none; width: 42px; height: 42px; }
 .mk-home-msg .mk-person-copy { flex: 1; min-width: 0; }
 .mk-home-msg strong, .mk-home-msg-text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mk-home-msg strong { font-size: 15px; font-weight: 700; }
@@ -1827,53 +1794,15 @@ html[lang="ar"] .mk-account-head h1 { line-height: 1.45; }
 .mk-acc-links .mk-link-btn { min-height: 40px; }
 
 /* ----- 4.9 the Home Screen and the account: the offer on Home, the guide, the steps after signing in ----- */
-.mk-offer { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px 14px; align-items: center; padding: 16px; }
-.mk-offer > img { display: block; border-radius: 11px; }
-.mk-offer-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: var(--nxt-ink); color: var(--nxt-on-ink); }
-.mk-offer-icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.mk-offer h2, .mk-welcome h2 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
-.mk-offer p, .mk-welcome p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--mk-muted); }
-.mk-offer-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-.mk-offer-actions .mk-btn { height: auto; min-height: 44px; padding: 8px 20px; font-size: 15px; white-space: normal; text-align: center; }
-.mk-offer-actions .mk-link-btn { display: inline-grid; align-items: center; min-height: 44px; font-size: 14.5px; text-align: start; text-decoration: none; }
-.mk-welcome { display: grid; gap: 12px; padding: 16px; }
+.nxt-offer-actions .mk-btn { height: auto; min-height: 44px; padding: 8px 20px; font-size: 15px; white-space: normal; text-align: center; }
+.nxt-offer-actions .mk-link-btn { display: inline-grid; align-items: center; min-height: 44px; font-size: 14.5px; text-align: start; text-decoration: none; }
+.mk-welcome .nxt-offer-copy { display: grid; gap: 12px; }
 .mk-setup-body > .mk-welcome { box-shadow: inset 0 0 0 1px var(--nxt-border); }
 
-.mk-inst { gap: 16px; }
-.mk-inst-steps, .mk-film ol, .mk-next { margin: 0; padding: 0; list-style: none; }
-.mk-inst-steps { display: grid; gap: 10px; }
-.mk-inst-steps li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 14px; align-items: center; font-size: 16px; line-height: 1.4; }
-.mk-inst-steps svg { width: 46px; height: 46px; padding: 11px; box-sizing: border-box; border-radius: 14px; background: var(--nxt-inset); fill: none; stroke: var(--mk-accent-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-/* The recording of the taps in Safari, and its steps, numbered like the rings in it. */
-.mk-film { display: grid; gap: 12px; }
-.mk-film-screen { position: relative; overflow: hidden; border-radius: 18px; background: #0b0b0c; }
-.mk-film video { display: block; width: 100%; height: auto; aspect-ratio: 928 / 800; }
-.mk-film-toggle { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
-.mk-film-toggle:focus-visible { outline-offset: -3px; }
-.mk-film-toggle svg { width: 64px; height: 64px; padding: 14px; box-sizing: border-box; border-radius: 50%; background: rgb(0 0 0 / .6); fill: #fff; transition: opacity .2s; }
-.mk-film[data-playing] .mk-film-toggle svg { opacity: 0; }
-.mk-film ol { counter-reset: step; }
-.mk-film li { counter-increment: step; }
-.mk-film li button { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 44px; padding: 5px 0; border: 0; border-radius: 10px; background: none; color: var(--nxt-text); font: inherit; font-size: 16px; line-height: 1.35; text-align: start; cursor: pointer; }
-.mk-film li button::before, .mk-next li::before { content: counter(step); display: grid; place-items: center; width: 28px; height: 28px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; font-size: 14px; font-weight: 700; transition: background .2s; }
-.mk-film li button[aria-current="step"]::before { border-color: var(--mk-accent-ink); background: var(--mk-accent-ink); color: var(--nxt-card); }
-.mk-next { display: grid; gap: 16px; counter-reset: step; }
-.mk-next li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px 12px; align-items: start; font-size: 16px; line-height: 1.45; counter-increment: step; }
-.mk-next li[data-done]::before { content: "\2713"; border-color: var(--mk-eaten); background: var(--mk-eaten); color: var(--mk-on-eaten); }
-.mk-next span { align-self: center; overflow-wrap: anywhere; }
-.mk-next .mk-btn { grid-column: 2; justify-self: start; height: 44px; font-size: 15px; }
-.mk-inst-tips { position: relative; display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--nxt-border); }
-.mk-inst-tips .mk-link-btn { display: inline-grid; align-items: center; min-height: 44px; font-size: 14.5px; text-decoration: none; }
-/* Safari's button is right below the sheet, outside the page, so the arrow stops at its edge. On its side Safari has other bars. */
-.mk-inst-arrow { display: none; width: 60px; height: 60px; fill: none; stroke: var(--nxt-accent); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; animation: mk-inst-nudge .9s ease-in-out infinite alternate; }
-@keyframes mk-inst-nudge { to { transform: translateY(7px); } }
-@media (orientation: portrait) and (max-width: 560px) {
-    .mk-inst-arrow { display: block; }
-    .mk-inst-tips[data-points="corner"] { min-height: 78px; padding-right: 72px; }
-    .mk-inst-tips[data-points="corner"] .mk-inst-arrow { position: absolute; right: 0; bottom: -10px; }
-    .mk-inst-tips[data-points="middle"] .mk-inst-arrow { margin: 4px auto -10px; }
-}
-@media (prefers-reduced-motion: reduce) { .mk-inst-arrow { animation: none; } }
+.mk-next { gap: 16px; }
+.mk-next .nxt-steps { font-size: 16px; }
+.mk-next .nxt-steps .mk-btn { height: 44px; font-size: 15px; }
+.nxt-install-tips .mk-link-btn { display: inline-grid; align-items: center; min-height: 44px; font-size: 14.5px; text-decoration: none; }
 /* Settings: the row is a button now, and inside the installed app there is nothing left to install. */
 button.mk-set-link { width: 100%; font: inherit; text-align: start; cursor: pointer; }
 @media (display-mode: standalone) { button.mk-set-link { display: none; } }

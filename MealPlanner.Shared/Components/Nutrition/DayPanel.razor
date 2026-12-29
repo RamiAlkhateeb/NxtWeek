@@ -23,13 +23,13 @@ else
     <div class="mk-meter is-water">
         <p><b>@Loc["nut_water"]</b><span aria-live="polite">@Loc.T("nut_x_of_y_glasses", Loc.Num(Water), Loc.Num(DayStatus.WaterGoal))</span></p>
         <div class="mk-meter-row">
-            <button type="button" class="mk-icon-btn is-plain" aria-label="@Loc["nut_glass_remove"]" disabled="@(Water <= 0)" @onclick="() => OnWater.InvokeAsync(Water - 1)">
+            <NxtIconButton CssClass="is-plain" Label="@Loc["nut_glass_remove"]" Disabled="@(Water <= 0)" OnClick="() => OnWater.InvokeAsync(Water - 1)">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
-            </button>
+            </NxtIconButton>
             <MacroBar Eaten="Water" Target="DayStatus.WaterGoal" Colour="var(--mk-water)" Thin="true" />
-            <button type="button" class="mk-icon-btn is-plain mk-glass-add" aria-label="@Loc["nut_glass_add"]" disabled="@(Water >= DayStatus.WaterMax)" @onclick="() => OnWater.InvokeAsync(Water + 1)">
+            <NxtIconButton CssClass="is-plain mk-glass-add" Label="@Loc["nut_glass_add"]" Disabled="@(Water >= DayStatus.WaterMax)" OnClick="() => OnWater.InvokeAsync(Water + 1)">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
+            </NxtIconButton>
         </div>
     </div>
 }

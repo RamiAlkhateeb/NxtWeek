@@ -32,9 +32,9 @@
                 }
                 else
                 {
-                    <button class="mk-icon-btn is-plain mk-ingredient-add" aria-label="@Loc.T("meal_add_ingredient_to_list", ingredient)" disabled="@busy.Contains(ingredient)" @onclick="() => AddAsync(ingredient)">
+                    <NxtIconButton CssClass="is-plain mk-ingredient-add" Label="@Loc.T("meal_add_ingredient_to_list", ingredient)" Disabled="@busy.Contains(ingredient)" OnClick="() => AddAsync(ingredient)">
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
-                    </button>
+                    </NxtIconButton>
                 }
             </div>
         }

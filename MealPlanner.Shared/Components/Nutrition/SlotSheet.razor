@@ -72,13 +72,8 @@
                     {
                         <div class="mk-ms-row">
                             <span>@Loc["nut_prep"]</span>
-                            <div class="mk-seg is-inset" role="group" aria-label="@Loc["nut_prep"]">
-                                @foreach (var k in new[] { 1, 2, 3 })
-                                {
-                                    var batches = k;
-                                    <button type="button" class="@(Entry.PrepBatches == batches ? "is-active" : "")" aria-pressed="@(Entry.PrepBatches == batches ? "true" : "false")" @onclick="() => OnPrep.InvokeAsync(batches)">@(batches == 1 ? Loc["nut_off"] : NutFormat.Times(batches.ToString()))</button>
-                                }
-                            </div>
+                            <NxtSegmented TValue="int" Label="@Loc["nut_prep"]" Value="@Entry.PrepBatches" ValueChanged="OnPrep"
+                                          Options="@([(1, Loc["nut_off"]), (2, NutFormat.Times("2")), (3, NutFormat.Times("3"))])" />
                         </div>
                     }
                     @if (nutrition is not null)

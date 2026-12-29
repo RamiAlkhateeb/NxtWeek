@@ -11,7 +11,7 @@
         var always = s == MealSlot.Meal1;
         var name = Loc[Prefs.NameKey(s)];
         <div class="mk-times-row @(on ? "" : "is-off")">
-            <ToggleSwitch Checked="on" Disabled="always" DescribedBy="@(always ? $"always-{s}" : null)" Label="@Loc.T("nut_meal_on_for", name)" CheckedChanged="v => SetOn(s, v)" />
+            <NxtToggle Native="true" Value="on" Disabled="always" aria-describedby="@(always ? $"always-{s}" : null)" aria-label="@Loc.T("nut_meal_on_for", name)" ValueChanged="v => SetOn(s, v)" />
             <label for="tm-@s" class="mk-times-name">
                 @name
                 @if (always) { <small id="always-@s">@Loc["nut_always_on"]</small> }

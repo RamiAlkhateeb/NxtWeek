@@ -26,7 +26,7 @@
     else if (meal is null)
     {
         <header class="mk-header"><div class="mk-header-row">
-            <button class="mk-icon-btn" aria-label="@Loc["meal_close"]" @onclick="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <NxtIconButton Label="@Loc["meal_close"]" OnClick="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></NxtIconButton>
         </div></header>
         <NxtEmptyState Icon="🍽️" Title="@Loc["meal_not_found"]">
             <a class="mk-btn" href="">@Loc["meal_back_home"]</a>
@@ -37,12 +37,12 @@
         var hasOwnPhoto = MealImages.HasPhoto(meal.Id);
         <section class="mk-details-hero mk-tile @MealTypeStyle.T(meal.MealType)" aria-busy="@(isGenerating ? "true" : "false")">
             <MealPhoto Meal="meal" Alt="@meal.Name" Lazy="false" />
-            <button class="mk-icon-btn mk-hero-float is-start" aria-label="@Loc["meal_close"]" @onclick="Close">
+            <NxtIconButton CssClass="mk-hero-float is-start" Label="@Loc["meal_close"]" OnClick="Close">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-            </button>
-            <button class="mk-icon-btn mk-hero-float is-end @(isFavorite ? "is-fav" : "")" aria-pressed="@isFavorite" aria-label="@(isFavorite ? Loc["meal_remove_favorite_short"] : Loc["meal_favorite"])" @onclick="ToggleFavorite">
+            </NxtIconButton>
+            <NxtIconButton CssClass="@($"mk-hero-float is-end {(isFavorite ? "is-fav" : "")}")" aria-pressed="@(isFavorite ? "true" : "false")" Label="@(isFavorite ? Loc["meal_remove_favorite_short"] : Loc["meal_favorite"])" OnClick="ToggleFavorite">
                 <svg viewBox="0 0 24 24" fill="@(isFavorite ? "currentColor" : "none")" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-5-9.5-10A5 5 0 0 1 12 7a5 5 0 0 1 9.5 4C20 16 12 21 12 21z"/></svg>
-            </button>
+            </NxtIconButton>
             <div class="mk-hero-photo">
                 @if (!hasOwnPhoto && (!hasSharedPhoto || mayChange))
                 {

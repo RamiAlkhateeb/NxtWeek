@@ -82,12 +82,12 @@
                         <strong>@request.SenderDisplayName</strong>
                         <span class="mk-subtitle">@Loc["friends_wants_to_add"]</span>
                     </div>
-                    <button class="mk-icon-btn is-ink is-lg" @onclick="() => AcceptRequest(request.SenderUid)" aria-label="@Loc.T("nut_slot_entry", Loc["friends_accept"], request.SenderDisplayName)">
+                    <NxtIconButton CssClass="is-ink is-lg" OnClick="() => AcceptRequest(request.SenderUid)" Label="@Loc.T("nut_slot_entry", Loc["friends_accept"], request.SenderDisplayName)">
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
-                    </button>
-                    <button class="mk-icon-btn is-outline is-lg" @onclick="() => DeclineRequest(request.SenderUid)" aria-label="@Loc.T("nut_slot_entry", Loc["friends_decline"], request.SenderDisplayName)">
+                    </NxtIconButton>
+                    <NxtIconButton CssClass="is-outline is-lg" OnClick="() => DeclineRequest(request.SenderUid)" Label="@Loc.T("nut_slot_entry", Loc["friends_decline"], request.SenderDisplayName)">
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-                    </button>
+                    </NxtIconButton>
                 </article>
             }
 
@@ -99,12 +99,12 @@
                         <strong>@NameOf(sr.From, sr.FromName)</strong>
                         <span class="mk-subtitle">@Loc["nut_sync_request_body"]</span>
                     </div>
-                    <button class="mk-icon-btn is-ink is-lg" disabled="@isBusy" @onclick="OpenAcceptAsync" aria-label="@Loc.T("nut_slot_entry", Loc["friends_accept"], NameOf(sr.From, sr.FromName))">
+                    <NxtIconButton CssClass="is-ink is-lg" Disabled="@isBusy" OnClick="OpenAcceptAsync" Label="@Loc.T("nut_slot_entry", Loc["friends_accept"], NameOf(sr.From, sr.FromName))">
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
-                    </button>
-                    <button class="mk-icon-btn is-outline is-lg" disabled="@isBusy" @onclick="DeclineSyncAsync" aria-label="@Loc.T("nut_slot_entry", Loc["friends_decline"], NameOf(sr.From, sr.FromName))">
+                    </NxtIconButton>
+                    <NxtIconButton CssClass="is-outline is-lg" Disabled="@isBusy" OnClick="DeclineSyncAsync" Label="@Loc.T("nut_slot_entry", Loc["friends_decline"], NameOf(sr.From, sr.FromName))">
                         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-                    </button>
+                    </NxtIconButton>
                 </article>
             }
 
@@ -131,7 +131,7 @@
                         <span class="mk-sheet-row-title">@Loc["nut_share_title"]</span>
                         <span class="mk-sheet-row-hint">@Loc["nut_share_body"]</span>
                     </span>
-                    <ToggleSwitch Checked="shareNutrition" CheckedChanged="SetShareAsync" Label="@Loc["nut_share_title"]" />
+                    <NxtToggle Native="true" Value="shareNutrition" ValueChanged="SetShareAsync" aria-label="@Loc["nut_share_title"]" />
                 </div>
             </section>
 
@@ -177,10 +177,10 @@
                     @if (chatOn)
                     {
                         var news = Chats.IsUnread(inbox.GetValueOrDefault(friend.Uid));
-                        <a class="mk-icon-btn mk-has-dot mk-friend-chat" href="@($"chat/{Uri.EscapeDataString(friend.Uid)}")" aria-label="@Loc.T(news ? "nut_chat_new_from" : "nut_chat_with", NutFormat.Isolate(friend.DisplayName))">
+                        <NxtIconButton CssClass="mk-has-dot mk-friend-chat" Href="@($"chat/{Uri.EscapeDataString(friend.Uid)}")" Label="@Loc.T(news ? "nut_chat_new_from" : "nut_chat_with", NutFormat.Isolate(friend.DisplayName))">
                             @ChatIcon
                             @if (news) { <span class="mk-dot" aria-hidden="true"></span> }
-                        </a>
+                        </NxtIconButton>
                     }
                     </div>
 
@@ -256,14 +256,14 @@
                 @foreach (var user in discoverable)
                 {
                     <article class="mk-request is-plain">
-                        <span class="mk-avatar" aria-hidden="true">@Avatars.Initial(user.DisplayName)</span>
+                        <NxtAvatar Name="@user.DisplayName" />
                         <div class="mk-person-copy">
                             <strong>@user.DisplayName</strong>
                             <span class="mk-subtitle" dir="ltr">@@@user.Username</span>
                         </div>
-                        <button class="mk-icon-btn is-ink is-lg" @onclick="() => AddDiscovered(user)" disabled="@isBusy" aria-label="@Loc.T("friends_add_named", user.Username)">
+                        <NxtIconButton CssClass="is-ink is-lg" OnClick="() => AddDiscovered(user)" Disabled="@isBusy" Label="@Loc.T("friends_add_named", user.Username)">
                             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                        </button>
+                        </NxtIconButton>
                     </article>
                 }
             }
@@ -446,9 +446,9 @@
             <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
             <input dir="ltr" @bind="friendUsername" @bind:event="oninput" placeholder="@Loc["friends_add_placeholder"]" aria-label="@Loc["friends_add_placeholder"]" disabled="@isBusy" autocomplete="off" />
         </label>
-        <button type="submit" class="mk-icon-btn is-ink is-lg" disabled="@(isBusy || string.IsNullOrWhiteSpace(friendUsername))" aria-label="@Loc["friends_send_request"]">
+        <NxtIconButton type="submit" CssClass="is-ink is-lg" Disabled="@(isBusy || string.IsNullOrWhiteSpace(friendUsername))" Label="@Loc["friends_send_request"]">
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        </button>
+        </NxtIconButton>
     </form>;
 
     private RenderFragment ChallengeRow(string name, int days) => __builder =>

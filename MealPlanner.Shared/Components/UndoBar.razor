@@ -6,10 +6,7 @@
 @* The undo bar sits above the bottom tabs: the message and an Undo button, for a few seconds. *@
 @if (Undo.Current is { } offer)
 {
-    <div @key="offer.Id" class="mk-undo" role="status" aria-live="polite" dir="@Loc.Direction">
-        <span>@offer.Text</span>
-        <button type="button" class="mk-undo-btn" @onclick="UndoAsync">@Loc["nut_undo"]</button>
-    </div>
+    <NxtToast @key="offer.Id" CssClass="mk-undo" Text="@offer.Text" ActionLabel="@Loc["nut_undo"]" OnAction="UndoAsync" dir="@Loc.Direction" />
 }
 
 @code {
