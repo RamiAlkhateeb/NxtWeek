@@ -12,19 +12,19 @@
     <header class="mk-header">
         <div class="mk-header-row">
             <h1 class="mk-title">@Loc["app_title"]</h1>
-            <div class="mk-seg is-inline" role="tablist">
+            <div class="mk-seg" role="tablist">
                 <a href="week" role="tab">@Loc["month_seg_week"]</a>
                 <a href="month" role="tab" class="is-active" aria-selected="true">@Loc["month_seg_month"]</a>
             </div>
         </div>
         <div class="mk-week-nav">
-            <button class="mk-icon-btn is-plain" aria-label="@Loc["month_prev"]" @onclick="PreviousMonth">
+            <NxtIconButton CssClass="is-plain" Label="@Loc["month_prev"]" OnClick="PreviousMonth">
                 <svg class="i mk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-            </button>
+            </NxtIconButton>
             <span class="mk-month-label">@MonthLabel</span>
-            <button class="mk-icon-btn is-plain" aria-label="@Loc["month_next"]" @onclick="NextMonth">
+            <NxtIconButton CssClass="is-plain" Label="@Loc["month_next"]" OnClick="NextMonth">
                 <svg class="i mk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-            </button>
+            </NxtIconButton>
         </div>
     </header>
 
@@ -67,9 +67,9 @@
                     <span class="mk-row-date">@PreviewDate(selected.Value)</span>
                     <span class="mk-preview-name">@chosen.Meal.Name</span>
                 </div>
-                <a class="mk-icon-btn is-ink" href="meal/@chosen.Meal.Id?day=@selected.Value.ToString("yyyy-MM-dd")" aria-label="@Loc["month_open_details"]">
+                <NxtIconButton CssClass="is-ink" Href="@($"meal/{chosen.Meal.Id}?day={selected.Value.ToString("yyyy-MM-dd")}")" Label="@Loc["month_open_details"]">
                     <svg class="i mk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-                </a>
+                </NxtIconButton>
             }
             else
             {
@@ -78,9 +78,9 @@
                     <span class="mk-row-date">@PreviewDate(selected.Value)</span>
                     <span class="mk-preview-name is-add">@Loc["week_add_meal"]</span>
                 </div>
-                <a class="mk-icon-btn is-accent" href="meals?day=@selected.Value.ToString("yyyy-MM-dd")" aria-label="@Loc["week_add_meal"]">
+                <NxtIconButton CssClass="is-accent" Href="@($"meals?day={selected.Value.ToString("yyyy-MM-dd")}")" Label="@Loc["week_add_meal"]">
                     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                </a>
+                </NxtIconButton>
             }
         </div>
     }

@@ -41,7 +41,7 @@ window.nxtweek = {
 (function sheetKeyboardSupport() {
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    const backdrops = document.querySelectorAll('.nxt-sheet-backdrop, .mk-pop-veil');
+    const backdrops = document.querySelectorAll('.nxt-sheet-backdrop, .nxt-popover-veil');
     const top = backdrops[backdrops.length - 1];
     if (top) { e.preventDefault(); top.click(); }
   });
@@ -504,28 +504,6 @@ window.nxtweek.swipeWeeks = (() => {
     };
 })();
 
-// A panel that opens under the button it belongs to (Popover.razor): centred on the button as far as the screen allows, and
-// above it when there is no room between the button and the tab bar. Closing gives the focus back to the button.
-window.nxtweek.popover = {
-    open(panel, anchorId) {
-        const anchor = document.getElementById(anchorId);
-        if (!panel) return;
-        if (anchor) {
-            const r = anchor.getBoundingClientRect(), gap = 8, edge = 14;
-            const w = panel.offsetWidth, h = panel.offsetHeight;
-            const floor = (document.querySelector('.mk-nav')?.getBoundingClientRect().top ?? window.innerHeight) - gap;
-            const left = Math.max(edge, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - edge));
-            const above = r.bottom + gap + h > floor && r.top - gap - h > edge;
-            const top = above ? r.top - gap - h : Math.max(edge, Math.min(r.bottom + gap, floor - h));
-            // right, not inset-inline-end: in Arabic that is the left edge, and would undo it.
-            Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, right: 'auto', transformOrigin: `${r.left + r.width / 2 - left}px ${above ? '100%' : '0'}` });
-        }
-        panel.classList.add('is-placed');
-        panel.focus({ preventScroll: true });
-    },
-    closed(anchorId) { document.getElementById(anchorId)?.focus({ preventScroll: true }); }
-};
-
 // Drag a meal: hold a planned meal of the week ([data-cell][data-drag]) until it lifts, then drag it onto any other
 // place ([data-cell], "yyyy-MM-dd/Slot"). Before it lifts, moving the finger scrolls as usual; once
 // lifted the page does not scroll (it creeps near the top and bottom edges instead). Release over a target calls
@@ -823,7 +801,7 @@ window.nxtweek.nav = (() => {
         if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
         const url = new URL(a.href, location.href);
         if (url.origin !== location.origin) return;
-        const tab = a.classList.contains('mk-nav-item');
+        const tab = a.classList.contains('nxt-nav-tab');
         if (tab) window.nxtweek.buzz(8);
         const from = pathOf(location.href), to = pathOf(url.href);
         if (tab && from === to) {
@@ -959,7 +937,7 @@ window.nxtweek.pullRefresh = (() => {
     window.addEventListener('touchstart', e => {
         s = null;
         if (!current || busy || e.touches.length !== 1 || window.scrollY > 0) return;
-        if (e.target.closest?.('.nxt-sheet-backdrop, .mk-pop-veil, .mk-pop, .mk-addtop, input, textarea')) return;
+        if (e.target.closest?.('.nxt-sheet-backdrop, .nxt-popover-veil, .nxt-popover, .mk-addtop, input, textarea')) return;
         s = { x: e.touches[0].clientX, y: e.touches[0].clientY, active: false, armed: false };
     }, { passive: true });
     window.addEventListener('touchmove', e => {
@@ -1008,17 +986,18 @@ window.nxtweek.shell = (() => {
             timer = setTimeout(() => {
                 try {
                     const shell = document.querySelector('#app .app-shell');
-                    if (!shell || document.querySelector('.nxt-sheet-backdrop, .mk-pop') || !document.querySelector('#app .mk-home')) return;
+                    if (!shell || document.querySelector('.nxt-sheet-backdrop, .nxt-popover') || !document.querySelector('#app .mk-home')) return;
                     const copy = shell.cloneNode(true);
-                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-friend, .mk-home-msgs, .mk-offer, .mk-welcome, .mk-cal-arc, .mk-drag-ghost')
+                    copy.querySelectorAll('.nxt-sheet-backdrop, .mk-tip, .mk-cele, .mk-offline, .mk-home-line.is-friend, .mk-home-msgs, .nxt-offer, .mk-cal-arc, .mk-drag-ghost')
                         .forEach(n => n.remove());
                     copy.querySelectorAll('.mk-health').forEach(n => { n.textContent = '\u00a0'; });
                     copy.querySelectorAll('img[src^="data:"]').forEach(n => n.removeAttribute('src'));
                     copy.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
                     const html = copy.outerHTML;
                     if (html.length > 250000) return;
+                    // v: what the page's code expects of the copy. Raise it here and in index.html when class names in it change.
                     localStorage.setItem('nxtweek.shell', JSON.stringify({
-                        path: '/', day: today(), user: localStorage.getItem('nxtweek.activeUserKey') || localStorage.getItem('nxtweek.guestId'),
+                        v: 2, path: '/', day: today(), user: localStorage.getItem('nxtweek.activeUserKey') || localStorage.getItem('nxtweek.guestId'),
                         dir: document.documentElement.dir, lang: document.documentElement.lang, html
                     }));
                 } catch { /* a full or blocked storage: no instant start next time */ }

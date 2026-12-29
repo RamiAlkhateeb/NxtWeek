@@ -37,12 +37,12 @@
             <div class="mk-set-item">
                 <span class="mk-set-icon" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
                 <span class="mk-set-link-copy"><strong id="set-macros">@Loc["settings_track_macros"]</strong><span>@Loc["settings_track_macros_hint"]</span></span>
-                <ToggleSwitch Checked="prefs.TrackMacros" Label="@Loc["settings_track_macros"]" CheckedChanged="SetTrackMacrosAsync" />
+                <NxtToggle Native="true" Value="prefs.TrackMacros" aria-label="@Loc["settings_track_macros"]" ValueChanged="SetTrackMacrosAsync" />
             </div>
             <div class="mk-set-item">
                 <span class="mk-set-icon is-night" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg></span>
                 <span class="mk-set-link-copy"><strong>@Loc["settings_ramadan"]</strong><span>@Loc["settings_ramadan_hint"]</span></span>
-                <ToggleSwitch Checked="prefs.Ramadan" Label="@Loc["settings_ramadan"]" CheckedChanged="SetRamadanAsync" />
+                <NxtToggle Native="true" Value="prefs.Ramadan" aria-label="@Loc["settings_ramadan"]" ValueChanged="SetRamadanAsync" />
             </div>
             <a class="mk-set-item" href="setup">
                 <span class="mk-set-icon" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg></span>
@@ -54,21 +54,11 @@
         <h2 class="mk-set-section">@Loc["settings_app"]</h2>
         <section class="mk-set-card">
             <h3>@Loc["settings_lang_title"]</h3>
-            <div class="mk-seg is-inset" role="radiogroup" aria-label="@Loc["settings_lang_title"]">
-                @foreach (var language in Loc.AvailableLanguages)
-                {
-                    var code = language.Code;
-                    <button role="radio" aria-checked="@(Loc.CurrentLanguage == code)" class="@(Loc.CurrentLanguage == code ? "is-active" : "")" @onclick="() => Loc.SetLanguageAsync(code)">@language.NativeName</button>
-                }
-            </div>
+            <NxtSegmented TValue="string" Label="@Loc["settings_lang_title"]" Value="@Loc.CurrentLanguage" ValueChanged="Loc.SetLanguageAsync"
+                          Options="@([.. Loc.AvailableLanguages.Select(language => (language.Code, language.NativeName))])" />
             <h3>@Loc["settings_theme_title"]</h3>
-            <div class="mk-seg is-inset" role="radiogroup" aria-label="@Loc["settings_theme_title"]">
-                @foreach (var mode in new[] { "system", "light", "dark" })
-                {
-                    var value = mode;
-                    <button role="radio" aria-checked="@(themeMode == value)" class="@(themeMode == value ? "is-active" : "")" @onclick="() => SetThemeAsync(value)">@Loc["settings_theme_" + value]</button>
-                }
-            </div>
+            <NxtSegmented TValue="string" Label="@Loc["settings_theme_title"]" Value="@themeMode" ValueChanged="SetThemeAsync"
+                          Options="@([.. new[] { "system", "light", "dark" }.Select(mode => (mode, Loc["settings_theme_" + mode]))])" />
         </section>
 
         <button type="button" class="mk-set-link" aria-haspopup="dialog" @onclick="HomeScreen.OpenAsync">

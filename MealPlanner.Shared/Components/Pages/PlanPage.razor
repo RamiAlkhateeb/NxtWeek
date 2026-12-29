@@ -46,25 +46,25 @@
     else { @HomeView }
 </div>
 
-<Popover IsOpen="panelDay is not null" AnchorId="@panelAnchor" Label="@(panelDay is { } pl ? PanelLabel(pl) : "")" OnDismiss="() => panelDay = null">
+<NxtPopover CloseOnEscape="false" IsOpen="panelDay is not null" AnchorId="@panelAnchor" Label="@(panelDay is { } pl ? PanelLabel(pl) : "")" OnDismiss="() => panelDay = null">
     @if (panelDay is { } pd)
     {
         <DayPanel Title="@PanelTitle(pd)" Totals="TotalsOf(pd)" ShowTargets="!profileMissing" TrackMacros="prefs.TrackMacros"
                   ShowWater="pd <= Today" Water="days.GetValueOrDefault(pd)?.Water ?? 0" OnWater="g => SetWaterAsync(pd, g)" />
     }
-</Popover>
+</NxtPopover>
 
-<Popover IsOpen="showMenu" AnchorId="home-menu" Label="@Loc["home_menu"]" Class="is-menu" OnDismiss="() => showMenu = false">
-    <nav class="mk-pop-menu">
-        @MenuLink("settings/profile", "nut_profile", @<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>)
+<NxtPopover CloseOnEscape="false" IsOpen="showMenu" AnchorId="home-menu" Label="@Loc["home_menu"]" CssClass="is-menu" OnDismiss="() => showMenu = false">
+    <nav>
+        @MenuLink("settings/profile", "nut_profile", @<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>)
         <hr />
-        @MenuLink("friends", "nut_friends", @<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.4 2.9-5.5 6.5-5.5s6.5 2.1 6.5 5.5M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18.2 15c2 .8 3.3 2.6 3.3 5"/></svg>, friendRequests)
-        @if (chatOn) { @MenuLink("chat", "nut_messages", @<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5z"/></svg>, newChats.Count) }
-        @MenuLink("progress", "nut_progress", @<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17l5.5-5.5 4 4 7.5-8M15 7.5h5.5V13"/></svg>)
-        @MenuLink("month", "nut_month_view", @<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg>)
+        @MenuLink("friends", "nut_friends", @<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.4 2.9-5.5 6.5-5.5s6.5 2.1 6.5 5.5M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18.2 15c2 .8 3.3 2.6 3.3 5"/></svg>, friendRequests)
+        @if (chatOn) { @MenuLink("chat", "nut_messages", @<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5z"/></svg>, newChats.Count) }
+        @MenuLink("progress", "nut_progress", @<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17l5.5-5.5 4 4 7.5-8M15 7.5h5.5V13"/></svg>)
+        @MenuLink("month", "nut_month_view", @<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg>)
         @MenuLink("settings", "settings_title", @<NxtIcon Name="settings" />)
     </nav>
-</Popover>
+</NxtPopover>
 
 <SlotSheet IsOpen="open is not null"
            Slot="open?.Slot ?? MealSlot.Meal1"
@@ -141,16 +141,15 @@
 
     /// <summary>A line of the menu under your picture: icon, name and how much is new there.</summary>
     private RenderFragment MenuLink(string href, string name, RenderFragment icon, int news = 0) =>
-        @<a href="@href" @onclick="() => showMenu = false">@icon<span>@Loc[name]</span>@if (news > 0) { <b class="mk-nav-badge is-inline">@Loc.Num(news)</b> }</a>;
+        @<NxtMenuItem Href="@href" Text="@Loc[name]" Icon="icon" Badge="@(news > 0 ? Loc.Num(news) : null)" OnClick="() => showMenu = false" />;
 
     private RenderFragment HomeHeader => @<text><header class="mk-header">
         <div class="mk-header-row is-home">
             @* Your picture opens the menu: profile, friends, messages, progress, month view and settings. *@
-            <button type="button" id="home-menu" class="mk-me-btn mk-has-dot" aria-haspopup="dialog" aria-expanded="@(showMenu ? "true" : "false")"
-                    aria-label="@(FriendNews > 0 ? $"{Loc["home_menu"]}. {Loc.T("nut_friends_news", FriendNews)}" : Loc["home_menu"])" @onclick="() => showMenu = true">
+            <NxtProfileButton id="home-menu" Open="showMenu" HasNews="FriendNews > 0"
+                              Label="@(FriendNews > 0 ? $"{Loc["home_menu"]}. {Loc.T("nut_friends_news", FriendNews)}" : Loc["home_menu"])" OnClick="() => showMenu = true">
                 <UserAvatar User="@uid" Name="@View.Me?.Name" Value="@View.Me?.Avatar" />
-                @if (FriendNews > 0) { <span class="mk-dot" aria-hidden="true"></span> }
-            </button>
+            </NxtProfileButton>
             <div class="mk-title-block">
                 <h1 class="mk-title">@Loc.GetDayName(Today)</h1>
                 <p class="mk-subtitle">@Loc.T("nut_day_month", Today.Day, Loc.GetMonthName(Today.Month))</p>
@@ -331,12 +330,12 @@
                 {
                     <button type="button" class="mk-link-btn" @onclick="() => GoToWeek(0)">@Loc["nut_week_this"]</button>
                 }
-                <button type="button" class="mk-icon-btn is-plain" aria-label="@Loc["week_prev"]" disabled="@(weekOffset <= -WeeksBack)" @onclick="() => GoToWeek(weekOffset - 1)">
+                <NxtIconButton CssClass="is-plain" Label="@Loc["week_prev"]" Disabled="@(weekOffset <= -WeeksBack)" OnClick="() => GoToWeek(weekOffset - 1)">
                     <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-                </button>
-                <button type="button" class="mk-icon-btn is-plain" aria-label="@Loc["week_next"]" disabled="@(weekOffset >= 1)" @onclick="() => GoToWeek(weekOffset + 1)">
+                </NxtIconButton>
+                <NxtIconButton CssClass="is-plain" Label="@Loc["week_next"]" Disabled="@(weekOffset >= 1)" OnClick="() => GoToWeek(weekOffset + 1)">
                     <svg class="i mk-flip-rtl" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-                </button>
+                </NxtIconButton>
             </div>
         </div>
     </header>;

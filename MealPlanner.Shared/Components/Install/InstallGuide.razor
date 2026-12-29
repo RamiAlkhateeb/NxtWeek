@@ -3,88 +3,27 @@
 @inject IUserService UserService
 @inject ILocalizationService Loc
 
-@* The one guide: how to put the app on the Home Screen in this browser, or the browser's own question where it has one. *@
+@* The one guide: how to put the app on the Home Screen in this browser, or the browser's own question where it has one. The steps
+   and their pictures are NxtInstallGuide's; the words are the inst_ texts. *@
 <NxtBottomSheet IsOpen="true" CssClass="mk-full-sheet" Title="@Heading" OnDismiss="HomeScreen.Close">
-    <div class="mk-sheet-body mk-inst" dir="@Loc.Direction">
-        @if (HomeScreen.Place == "safari") { <InstallFilm /> }
-        @if (Steps.Count > 0)
-        {
-            <ol class="mk-inst-steps">
-                @foreach (var (icon, text) in Steps)
-                {
-                    <li @key="text">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">@((MarkupString)Icons[icon])</svg>
-                        <span><StepText Text="@Loc[text]" /></span>
-                    </li>
-                }
-            </ol>
-        }
-        @if (HomeScreen.Place == "safari" || Steps.Count > 0)
-        {
-            @if (HomeScreen.Place != "inapp")
-            {
-                <div class="mk-inst-tips" data-points="@Points">
-                    <p>@(HomeScreen.Place switch { "safari" => $"{Loc["inst_tip_lines"]} ", "safari-more" => $"{Loc["inst_tip_dots"]} ", _ => "" })@Loc["inst_tip_edit"]</p>
-                    @if (Session.Email is not null) { <p>@Loc["inst_plan_signed_in"]</p> }
-                    else if (hasPlan) { <p>@Loc["inst_plan"] <a class="mk-link-btn" href="signin?return=%2F">@Loc["acc_protect"]</a></p> }
-                    @if (Points is not null) { <svg class="mk-inst-arrow" viewBox="0 0 60 60" aria-hidden="true"><path d="@(Points == "corner" ? "M8 8C34 12 46 28 46 50M30 37l16 15 11-19" : "M30 6v44M14 35l16 16 16-16")" /></svg> }
-                </div>
-            }
-        }
-        else
-        {
-            <p>@Loc[HomeScreen.Place switch { "button" => "inst_button_text", "installed" or "app" => "inst_installed_text", _ => "inst_none_text" }]</p>
-            @if (HomeScreen.Place == "button") { <button type="button" class="mk-btn is-lg is-block" @onclick="HomeScreen.AskAsync">@Loc["inst_install"]</button> }
-        }
+    <div class="mk-sheet-body" dir="@Loc.Direction">
+        <NxtInstallGuide Place="@HomeScreen.Place" IsMirrored="HomeScreen.IsMirrored" Text="@(name => Loc[$"inst_{name}"])" FilmTimes="FilmTimes">
+            <Notes>
+                @if (Session.Email is not null) { <p>@Loc["inst_plan_signed_in"]</p> }
+                else if (hasPlan) { <p>@Loc["inst_plan"] <a class="mk-link-btn" href="signin?return=%2F">@Loc["acc_protect"]</a></p> }
+            </Notes>
+            <Ask><button type="button" class="mk-btn is-lg is-block" @onclick="HomeScreen.AskAsync">@Loc["inst_install"]</button></Ask>
+        </NxtInstallGuide>
     </div>
 </NxtBottomSheet>
 
 @code {
-    /// <summary>Drawn like the buttons in Safari, so they can be recognised.</summary>
-    private static readonly Dictionary<string, string> Icons = new()
-    {
-        ["dots"] = """<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/>""",
-        ["share"] = """<path d="M12 15V3.5M8 7l4-4 4 4M8 10.5H6.5A1.5 1.5 0 0 0 5 12v7.5A1.5 1.5 0 0 0 6.500 21h11a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5H16"/>""",
-        ["add"] = """<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M12 8.5v7M8.500 12h7"/>""",
-        ["done"] = """<circle cx="12" cy="12" r="8.5"/><path d="m8.500 12.3 2.5 2.5 4.700-5"/>""",
-        ["safari"] = """<circle cx="12" cy="12" r="8.5"/><path d="m15.500 8.500-2.200 4.800-4.800 2.200 2.200-4.800z"/>"""
-    };
-
-    private static readonly (string Icon, string Text) Add = ("add", "inst_step_add"), Confirm = ("done", "inst_step_confirm");
+    /// <summary>The second each step starts at in install/iphone.mp4.</summary>
+    private static readonly double[] FilmTimes = [0, 3.77, 7.53, 11.5];
 
     private bool hasPlan;
 
-    private string Heading => HomeScreen.Place switch
-    {
-        "safari" or "safari-more" => Loc.T("inst_four", "Safari"),
-        "safari-share" or "ipad" => Loc.T("inst_three", "Safari"),
-        "chrome" => Loc.T("inst_three", "Chrome"),
-        "other" or "none" => Loc["inst_menu"],
-        "inapp" => Loc["inst_inapp"],
-        "button" => Loc["inst_button"],
-        _ => Loc["inst_installed"]
-    };
-
-    /// <summary>Empty for "safari", where the recording has its own.</summary>
-    private IReadOnlyList<(string Icon, string Text)> Steps => HomeScreen.Place switch
-    {
-        "safari-more" => [("dots", "inst_step_dots"), ("share", "inst_step_share"), Add, ("done", "inst_step_confirm_app")],
-        "safari-share" => [("share", "inst_step_share_bar"), Add, Confirm],
-        "ipad" => [("share", "inst_step_share_top"), Add, Confirm],
-        "chrome" => [("share", "inst_step_share_address"), Add, Confirm],
-        "other" => [("share", "inst_step_share_menu"), Add, Confirm],
-        "inapp" => [("dots", "inst_step_app_menu"), ("safari", "inst_step_open_safari"), ("add", "inst_step_again")],
-        _ => []
-    };
-
-    /// <summary>Where Safari's button is, right below the sheet. In the corner it is on the other side on a phone set to
-    /// Arabic, so nothing points there.</summary>
-    private string? Points => HomeScreen.Place switch
-    {
-        "safari-more" when !HomeScreen.IsMirrored => "corner",
-        "safari-share" => "middle",
-        _ => null
-    };
+    private string Heading => NxtInstallGuide.Heading(HomeScreen.Place) is var (name, browser) && browser is null ? Loc[$"inst_{name}"] : Loc.T($"inst_{name}", browser!);
 
     // The app on an iPhone's Home Screen starts empty, so what was planned here needs the account.
     protected override async Task OnInitializedAsync()

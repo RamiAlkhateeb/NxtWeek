@@ -22,9 +22,9 @@
                 <span class="mk-ai-badge" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" width="18" height="18"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg></span>
                 <h1 class="mk-title is-md">@Loc["nut_assistant"]</h1>
             </div>
-            <button class="mk-icon-btn" aria-label="@Loc["ai_new_chat"]" disabled="@(entries.Count == 0 || isBusy)" @onclick="() => entries.Clear()">
+            <NxtIconButton Label="@Loc["ai_new_chat"]" Disabled="@(entries.Count == 0 || isBusy)" OnClick="() => entries.Clear()">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
+            </NxtIconButton>
         </div>
     </header>
 
@@ -68,9 +68,9 @@
                                         <span class="mk-proposal-name">@pick.Meal.Name</span>
                                         <span class="mk-row-date">@Loc.T("nut_pick_line", pick.Meal.Name, Loc.Num(pick.Nutrition.Kcal), Loc.Num(pick.Nutrition.Protein))</span>
                                     </div>
-                                    <button class="mk-icon-btn is-plain is-muted" aria-label="@Loc.T("nut_slot_entry", Loc["nut_proposal_remove"], pick.Meal.Name)" @onclick="() => entry.Picks.Remove(pick)">
+                                    <NxtIconButton CssClass="is-plain is-muted" Label="@Loc.T("nut_slot_entry", Loc["nut_proposal_remove"], pick.Meal.Name)" OnClick="() => entry.Picks.Remove(pick)">
                                         <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-                                    </button>
+                                    </NxtIconButton>
                                 </div>
                             }
                             <div class="mk-plan-total">@Loc.T("nut_plan_total", Loc.Num(entry.Picks.Sum(x => x.Nutrition.Protein)), Loc.Num(entry.Picks.Sum(x => x.Nutrition.Kcal)))</div>

@@ -51,13 +51,7 @@
             }
 
             <section class="mk-set-card">
-                <div class="mk-seg is-inset" role="group" aria-label="@Loc["nut_sex"]">
-                    @foreach (var sex in new[] { Sex.Male, Sex.Female })
-                    {
-                        var v = sex;
-                        <button type="button" class="@(p.Sex == v ? "is-active" : "")" aria-pressed="@(p.Sex == v ? "true" : "false")" @onclick="() => p.Sex = v">@(v == Sex.Male ? Loc["nut_male"] : Loc["nut_female"])</button>
-                    }
-                </div>
+                <NxtSegmented TValue="Sex" Label="@Loc["nut_sex"]" @bind-Value="p.Sex" Options="@([(Sex.Male, Loc["nut_male"]), (Sex.Female, Loc["nut_female"])])" />
                 <div class="mk-nut-form is-three">
                     <label class="mk-field">
                         <span class="mk-label">@Loc["nut_age"]</span>
@@ -78,13 +72,7 @@
                 </div>
                 <div class="mk-field">
                     <span class="mk-label">@Loc["nut_goal"]</span>
-                    <div class="mk-seg is-inset" role="group" aria-label="@Loc["nut_goal"]">
-                        @foreach (var goal in new[] { Goal.Lose, Goal.Keep, Goal.Gain })
-                        {
-                            var g = goal;
-                            <button type="button" class="@(p.Goal == g ? "is-active" : "")" aria-pressed="@(p.Goal == g ? "true" : "false")" @onclick="() => p.Goal = g">@Loc["nut_goal_" + g]</button>
-                        }
-                    </div>
+                    <NxtSegmented TValue="Goal" Label="@Loc["nut_goal"]" @bind-Value="p.Goal" Options="@([.. new[] { Goal.Lose, Goal.Keep, Goal.Gain }.Select(g => (g, Loc["nut_goal_" + g]))])" />
                 </div>
             </section>
 

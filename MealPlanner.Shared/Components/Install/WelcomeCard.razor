@@ -7,14 +7,12 @@
    seems to be gone; signing in brings it back. *@
 @if (asks && HomeScreen.IsNew)
 {
-    <section class="mk-daycard mk-welcome" aria-labelledby="welcome-title">
-        <h2 id="welcome-title">@Loc["welc_title"]</h2>
-        <p>@Loc["welc_text"]</p>
-        <div class="mk-offer-actions">
+    <NxtOfferCard CssClass="mk-welcome" TitleId="welcome-title" Title="@Loc["welc_title"]" Text="@Loc["welc_text"]">
+        <Actions>
             <a class="mk-btn" href="signin?mode=signin">@Loc["nut_sign_in"]</a>
             <button type="button" class="mk-link-btn is-quiet" @onclick="HomeScreen.WelcomedAsync">@Loc["nut_not_now"]</button>
-        </div>
-    </section>
+        </Actions>
+    </NxtOfferCard>
 }
 
 @code {

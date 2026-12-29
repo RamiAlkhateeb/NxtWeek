@@ -141,8 +141,8 @@
                 <NutritionChips Nutrition="nutrition" />
                 @if (reason is not null) { <span class="mk-suggest-reason @(dashed ? "is-muted" : "")">@reason</span> }
             </span>
-            <button type="button" class="mk-icon-btn is-ink" aria-label="@Loc.T("nut_slot_entry", Loc.T("nut_add_to", SlotName), meal.Name)" @onclick="() => OnAdd.InvokeAsync(meal)">
+            <NxtIconButton CssClass="is-ink" Label="@Loc.T("nut_slot_entry", Loc.T("nut_add_to", SlotName), meal.Name)" OnClick="() => OnAdd.InvokeAsync(meal)">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
+            </NxtIconButton>
         </div>;
 }

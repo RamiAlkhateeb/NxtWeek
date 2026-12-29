@@ -5,36 +5,25 @@
 @inject IChatService ChatStore
 @implements IDisposable
 
-@* A floating glass bar with the four tabs: Home, Week, Meals and Shopping. The page scrolls underneath and shows through;
-   the highlight slides to the open tab. Profile, Settings, Friends and Progress open from the picture on Home. *@
-@if (!IsHidden())
-{
-    var active = Array.FindIndex(Tabs, t => IsActive(t.Path));
-    <div class="mk-nav-fade" aria-hidden="true"></div>
-    <nav class="mk-nav" dir="@Loc.Direction" aria-label="@Loc["app_title"]">
-        @if (active >= 0) { <i class="mk-nav-hl" style="--i:@active" aria-hidden="true"></i> }
-        @for (var i = 0; i < Tabs.Length; i++)
-        {
-            var tab = Tabs[i];
-            var on = i == active;
-            <a href="@tab.Path" class="mk-nav-item @(on ? "is-active" : "")" aria-current="@(on ? "page" : null)">
-                <span class="mk-nav-icon" aria-hidden="true">
-                    <svg class="i" viewBox="0 0 24 24">@((MarkupString)tab.Icon)</svg>
-                    @if (i == 0 && friendNews > 0) { <span class="mk-nav-badge" aria-label="@Loc.T("nut_friends_news", friendNews)">@Loc.Num(friendNews)</span> }
-                </span>
-                <span class="mk-nav-label">@Loc[tab.Name]</span>
-            </a>
-        }
-    </nav>
-}
+@* The four tabs: Home, Week, Meals and Shopping, in the bar of Nxt.UI. Here it is glass (the --nxt-nav-* variables in mk.css): the
+   page scrolls underneath and shows through, and the highlight slides to the open tab. Profile, Settings, Friends and Progress
+   open from the picture on Home. *@
+<NxtBottomNav Tabs="Tabs" Label="@Loc["app_title"]" Mark="NxtNavMark.Slide" Fade="true" Hidden="IsHidden()" dir="@Loc.Direction" />
 
 @code {
-    private static readonly (string Path, string Name, string Icon)[] Tabs =
+    // Friends, an invite, a chat, Progress, Settings, the Sunday review and the assistant open from Home; Month view belongs to Week.
+    // The same map is in nxtweek.nav.
+    private IReadOnlyList<NxtNavTab> Tabs =>
     [
-        ("", "nav_home", """<path d="M4 11l8-7 8 7v9H4z"/>"""),
-        ("week", "nav_week", """<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M10 10v10M15 10v10"/>"""),
-        ("meals", "nav_meals", """<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3"/><path d="M17 21V3c-3 2-4 5-4 9h4"/>"""),
-        ("shopping", "nut_shopping", """<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>""")
+        new("", Loc["nav_home"], @<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z" /></svg>)
+        {
+            Children = ["friends", "invite", "chat", "progress", "settings", "signin", "review", "ai-plan"],
+            Badge = friendNews > 0 ? Loc.Num(friendNews) : null,
+            BadgeLabel = Loc.T("nut_friends_news", friendNews)
+        },
+        new("week", Loc["nav_week"], @<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 10h16M10 10v10M15 10v10" /></svg>) { Children = ["month"] },
+        new("meals", Loc["nav_meals"], @<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3" /><path d="M17 21V3c-3 2-4 5-4 9h4" /></svg>) { Children = ["meal"] },
+        new("shopping", Loc["nut_shopping"], @<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z" /><path d="M9 8a3 3 0 0 1 6 0" /></svg>)
     ];
 
     private int friendNews;
@@ -93,24 +82,6 @@
             || path.Equals("signin", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("invite", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("chat/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    // Friends, an invite, a chat, Progress, Settings, the Sunday review and the assistant open from Home; Month view belongs to Week.
-    // The same map is in nxtweek.nav.
-    private static readonly Dictionary<string, string[]> TabChildren = new()
-    {
-        [""] = ["friends", "invite", "chat", "progress", "settings", "signin", "review", "ai-plan"],
-        ["week"] = ["month"],
-        ["meals"] = ["meal"]
-    };
-
-    private bool IsActive(string path)
-    {
-        var current = RelativePath();
-        if (current.Equals(path, StringComparison.OrdinalIgnoreCase)) return true;
-        if (path.Length > 0 && current.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)) return true;
-        return TabChildren.TryGetValue(path, out var children)
-            && children.Any(c => current.Equals(c, StringComparison.OrdinalIgnoreCase) || current.StartsWith(c + "/", StringComparison.OrdinalIgnoreCase));
     }
 
     public void Dispose()

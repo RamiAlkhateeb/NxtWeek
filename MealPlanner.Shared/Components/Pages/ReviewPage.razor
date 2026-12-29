@@ -71,17 +71,17 @@
             else
             {
                 <div class="mk-stat-row">
-                    <StatTile Label="@Loc["nut_days_on"]" Value="@Loc.T("nut_days_on_count", Loc.Num(summary.WithinTarget), Loc.Num(7))" />
-                    <StatTile Label="@Loc["nut_avg_protein"]" Value="@Loc.Num(summary.AverageProtein)" Unit="@Loc["nut_g"]" Colour="var(--mk-pro-ink)" />
+                    <NxtStatTile IsText="true" Label="@Loc["nut_days_on"]" Value="@Loc.T("nut_days_on_count", Loc.Num(summary.WithinTarget), Loc.Num(7))" />
+                    <NxtStatTile IsText="true" Label="@Loc["nut_avg_protein"]" Value="@Loc.Num(summary.AverageProtein)" Unit="@Loc["nut_g"]" Color="var(--mk-pro-ink)" />
                 </div>
                 <div class="mk-stat-row">
-                    <StatTile Label="@Loc["nut_avg_kcal"]" Value="@Loc.Num(summary.AverageKcal)" Unit="@Loc["nut_kcal"]" />
+                    <NxtStatTile IsText="true" Label="@Loc["nut_avg_kcal"]" Value="@Loc.Num(summary.AverageKcal)" Unit="@Loc["nut_kcal"]" />
                     @if (!isGuest)
                     {
                         var end = monday.AddDays(6);
                         var a = WeightTrend.SevenDayAverage(logs, end);
                         var b = WeightTrend.SevenDayAverage(logs, end.AddDays(-7));
-                        <StatTile Label="@Loc["nut_weight_trend"]" Value="@(a is not null && b is not null ? Signed(a.Value - b.Value) : "–")" Unit="@Loc["nut_kg"]" Colour="@(a is not null && b is not null ? "var(--mk-ok-ink)" : "var(--mk-muted)")" />
+                        <NxtStatTile IsText="true" Label="@Loc["nut_weight_trend"]" Value="@(a is not null && b is not null ? Signed(a.Value - b.Value) : "–")" Unit="@Loc["nut_kg"]" Color="@(a is not null && b is not null ? "var(--mk-ok-ink)" : "var(--mk-muted)")" />
                     }
                 </div>
 
