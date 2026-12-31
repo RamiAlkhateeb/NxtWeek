@@ -129,7 +129,7 @@
             @if (!string.IsNullOrWhiteSpace(usernameFeedback)) { <p class="mk-notice @(usernameError ? "is-error" : "")">@usernameFeedback</p> }
         </section>
     </main>
-    <NxtFeedback @ref="feedback" App="makdous" AppName="@(Loc.CurrentLanguage == "ar" ? "مكدوس" : "Makdous")" Language="@Loc.CurrentLanguage" />
+    <NxtFeedback @ref="feedback" App="makdous" AppName="@Loc["app_title"]" Language="@Loc.CurrentLanguage" />
 </div>
 
 @code {

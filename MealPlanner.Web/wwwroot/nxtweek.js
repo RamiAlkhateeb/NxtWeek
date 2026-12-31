@@ -312,7 +312,7 @@ window.nxtweek.turn = name => new Promise(resolve => {
 // Another account opens on this phone, or this one leaves it: everything kept of it goes, so nobody finds it later.
 // The language, the look and the gesture tips are the phone's own and stay. The Gemini key is a person's, so it goes.
 window.nxtweek.forgetAccount = () => {
-    const mine = ['nxt.ai.key', 'nxtweek.geminiApiKey', 'nxtweek.shell', 'nxtweek.heartsSeen', 'nxtweek.shopTrip', 'nxtweek.shopCollapsed', 'nxtweek.photoOwnerCode'];
+    const mine = ['nxt.ai.key', 'nxtweek.geminiApiKey', 'nxtweek.shell', 'nxtweek.heartsSeen', 'nxtweek.shopTrip', 'nxtweek.shopCollapsed', 'nxtweek.photoOwnerCode', 'nxt.feedback'];
     for (const key of Object.keys(localStorage))
         if (mine.includes(key) || key.startsWith('nxtweek.offline.')) localStorage.removeItem(key);
 };
