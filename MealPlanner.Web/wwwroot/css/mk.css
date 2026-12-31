@@ -791,6 +791,7 @@ body:has(.nxt-nav):has(.nxt-version-banner) .mk-page:not(.mk-details, .mk-ai) { 
 .mk-set-card h3 { margin: 0; font-size: 14px; font-weight: 700; }
 .mk-set-list { gap: 0; padding-block: 4px; }
 .mk-set-item { display: flex; align-items: center; gap: 12px; min-height: 60px; padding-block: 10px; border-bottom: 1px solid var(--nxt-border); color: var(--nxt-text); text-decoration: none; }
+button.mk-set-item { width: 100%; padding-inline: 0; border-width: 0 0 1px; background: none; font: inherit; text-align: start; cursor: pointer; }
 .mk-set-item:last-child { border-bottom: 0; }
 .mk-page .mk-set-me { width: 100%; min-height: 68px; padding-inline: 0; background: none; border: 0; font: inherit; text-align: start; cursor: pointer; }
 .mk-set-item .mk-set-link-copy strong { font-size: 15px; font-weight: 700; }

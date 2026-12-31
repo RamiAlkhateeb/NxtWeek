@@ -520,6 +520,7 @@ public class LocalizationService : ILocalizationService
         ["nut_meal_times_hint"] = new() { ["ar"] = "فعّل الوجبات التي تأكلها وحدّد أوقاتها المعتادة. تُرتَّب الوجبات حسب الوقت. يبقى ما خطّطته في وجبة تطفئها محفوظًا.", ["en"] = "Turn on the meals you eat and set your usual times. Meals are sorted by time. Food planned in a meal you turn off is kept.", ["de"] = "Schalte die Mahlzeiten ein, die du isst, und stelle deine üblichen Zeiten ein. Die Mahlzeiten werden nach Zeit sortiert. Geplantes Essen in einer ausgeschalteten Mahlzeit bleibt erhalten." },
         ["nut_save_error"] = new() { ["ar"] = "تعذّر الحفظ. تحقّق من الاتصال وحاول مرة أخرى.", ["en"] = "Couldn't save. Check your connection and try again.", ["de"] = "Speichern fehlgeschlagen. Prüfe deine Verbindung und versuch es erneut." },
         ["settings_you"] = new() { ["ar"] = "أنت", ["en"] = "You", ["de"] = "Du" },
+        ["settings_help"] = new() { ["ar"] = "المساعدة", ["en"] = "Help", ["de"] = "Hilfe" },
         ["settings_app"] = new() { ["ar"] = "التطبيق", ["en"] = "App", ["de"] = "App" },
         ["settings_meals_a_day"] = new() { ["ar"] = "عدد الوجبات في اليوم: {0}", ["en"] = "Meals a day: {0}", ["de"] = "Mahlzeiten am Tag: {0}" },
         ["settings_track_macros"] = new() { ["ar"] = "تتبّع الكربوهيدرات والدهون", ["en"] = "Track carbs and fat", ["de"] = "Kohlenhydrate und Fett erfassen" },
