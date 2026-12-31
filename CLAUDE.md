@@ -117,7 +117,7 @@ calorie circle at the other end are raised buttons (`--mk-raised`, flat while pr
 `BottomNav` (`NxtNavTab.Children`) and `nxtweek.nav` (`tabRoots`, `children`): keep them the same.
 A new user starts at `/setup` (goal, about you, meal times, targets; `/welcome` is the same page). Meal times
 save for everyone; goal and body data are saved only for a signed-in user. A guest who entered some is asked for an account
-at the end, one who changed nothing is not, and without one the default targets apply. Settings is grouped as You, App and Account; the picture, body data
+at the end, one who changed nothing is not, and without one the default targets apply. Settings is grouped as You, App, Help (feedback to the developer) and Account; the picture, body data
 and targets are on Profile (`/settings/profile`), not in Settings.
 
 Home (`/`) and Week (`/week`) are one component, `PlanPage`, so they share data and sheets and switching is instant; it draws
@@ -356,6 +356,10 @@ item and swiping one away give a short vibration (`nxtweek.buzz`) where the phon
 Gestures are taught once each by a `GestureTip` (`GestureTips`, seen list in `nxtweek.tipsSeen` on the device): swipe
 to buy and fold a store on Shopping (not during a trip), and drag a meal on Week.
 A tip goes for good on "Got it" or when the gesture is used; pages show at most one at a time (`FirstToShow`).
+
+Feedback to the developer (Settings, Help) is the library's `NxtFeedback`; its words are the library's `FeedbackTexts`. It sends to the
+feedback Worker in the Nxt.UI repository, which e-mails it and only takes messages from the live site, so a preview or a local run
+cannot send. The bar after an error is the library's `nxt-error.js` and links to `settings?feedback=problem`.
 
 ## Recipe steps and cooking mode
 
